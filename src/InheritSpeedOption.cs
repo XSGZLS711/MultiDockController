@@ -8,7 +8,7 @@ namespace MultiDockController
     /// 原版里机器人干活用的属性表（工作速度、技能许可）本来就取自正在操作的复制人
     /// （RemoteWorker.GetAttributes 返回操作者的属性），只有移动速度是机器人自己的：导航速度固定 1。
     /// 复制人的移动倍率是 max(0.1, 1 + 运动属性 × 0.1)（BipedTransitionLayer.GetMovementSpeedMultiplier）。
-    /// 开关打开时：会话开始把机器人的导航速度设成操作者的这个倍率，会话结束恢复原值；换人 = 先结束再开始。
+    /// 开关打开时：会话开始把机器人的导航速度设成操作者的这个倍率；收工后机器人仍按这个速度走回坞，进坞后才恢复原值。换人时新的操作者开工会直接覆盖。
     /// </summary>
     internal static class InheritSpeedOption
     {

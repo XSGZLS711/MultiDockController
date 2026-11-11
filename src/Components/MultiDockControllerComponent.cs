@@ -152,11 +152,7 @@ namespace MultiDockController.Components
             {
                 return;
             }
-            if (speedBoostedDock != null)
-            {
-                InheritSpeedOption.Restore(speedBoostedDock);
-                speedBoostedDock = null;
-            }
+            // 收工时不恢复速度：机器人用操作者的速度走回坞，进坞后才恢复（见 Sim1000ms）。
             // 一单结束：同优先级时从刚用过的坞的下一个开始轮。
             List<RemoteWorkerDock> docks = DockPool.WorldDocks(terminal);
             int idx = docks.IndexOf(terminal.CurrentDock);
@@ -169,6 +165,7 @@ namespace MultiDockController.Components
 
         public void Sim1000ms(float dt)
         {
+            RestoreSpeedOnceDocked();
             DockPool.Snapshot snapshot = DockPool.Evaluate(this);
             LastSnapshot = snapshot;
             if (!snapshot.SessionActive)
@@ -183,6 +180,21 @@ namespace MultiDockController.Components
             UpdateDockStatus();
             UpdateControllerStatus(snapshot.StatusText);
             RefreshUiIfSelected(snapshot);
+        }
+
+        /// <summary>#8：机器人回到坞里（且没人在操作）之后，把速度恢复成原版的 1。</summary>
+        private void RestoreSpeedOnceDocked()
+        {
+            if (speedBoostedDock == null)
+            {
+                return;
+            }
+            RemoteWorkerSM robot = speedBoostedDock.RemoteWorker;
+            if (robot == null || (robot.Docked && !robot.ActivelyControlled))
+            {
+                InheritSpeedOption.Restore(speedBoostedDock);
+                speedBoostedDock = null;
+            }
         }
 
         private void ApplyTarget(RemoteWorkerDock target)

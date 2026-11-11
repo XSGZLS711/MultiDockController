@@ -243,6 +243,6 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 - **机器人自己的**：移动速度。`Navigator.defaultSpeed` 固定为 1，没有运动属性加成。
 - **做法**：
   - `Workable.WorkableEvent.WorkStarted` 时，把当前坞机器人的 `defaultSpeed` 设成 `BipedTransitionLayer.GetMovementSpeedMultiplier(操作者的 MovementSpeed 换算)`，也就是 max(0.1, 1 + 运动 × 0.1)；
-  - `WorkStopped` 时恢复为 1。
+  - 收工（`WorkStopped`）后机器人仍按操作者的速度走回坞，组件每秒检查，机器人进坞且没人操作时才恢复为 1。
   - 换人 = 先 Stopped 再 Started。不需要补丁。
 - 已知限制：走路动画的播放速度没有跟着变，机器人快的时候脚步会显得有点滑。
