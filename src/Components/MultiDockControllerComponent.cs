@@ -86,6 +86,7 @@ namespace MultiDockController.Components
             MdcStrings.EnsureLanguage();
             TechProbe.LogOnce();
             Migrate();
+            DataDiskOption.DropStoredDisks(gameObject);
             All.Add(this);
             terminal.OnWorkableEventCB += OnWorkableEvent;
             Subscribe(RefreshUserMenuEvent, OnRefreshUserMenu);

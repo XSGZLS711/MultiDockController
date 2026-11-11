@@ -27,6 +27,14 @@ namespace MultiDockController
             StringBuilder sb = new StringBuilder("[RemoteControllerPlus] tech probe (id / tier / unlocks):\n");
             HashSet<Tech> seen = new HashSet<Tech>();
             Walk(tech, 0, sb, seen);
+            sb.Append("all tier-3 techs:\n");
+            foreach (Tech t in Db.Get().Techs.resources)
+            {
+                if (t.tier == 3)
+                {
+                    sb.Append("  ").Append(t.Id).Append(" unlocks=").Append(string.Join(",", t.unlockedItemIDs)).Append('\n');
+                }
+            }
             Debug.Log(sb.ToString());
         }
 
