@@ -84,6 +84,7 @@ namespace MultiDockController.Components
         {
             base.OnSpawn();
             MdcStrings.EnsureLanguage();
+            TechProbe.LogOnce();
             Migrate();
             All.Add(this);
             terminal.OnWorkableEventCB += OnWorkableEvent;
