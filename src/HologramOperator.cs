@@ -47,6 +47,7 @@ namespace MultiDockController
 #pragma warning restore CS0649
 
         private Storage diskStorage;
+        private WhaleGirlView girl;
         private ElementConverter vanillaConverter;
         private RemoteWorkerDock activeDock;
         private Guid statusHandle;
@@ -71,6 +72,7 @@ namespace MultiDockController
             // 原版控制器只有一个 Storage，就是放数据磁盘的那个。
             diskStorage = GetComponent<Storage>();
             vanillaConverter = GetComponent<ElementConverter>();
+            girl = new WhaleGirlView(transform);
         }
 
         protected override void OnCleanUp()
@@ -81,6 +83,7 @@ namespace MultiDockController
             }
             SetStatus(null);
             HologramRegistry.SetControlled(terminal, false);
+            girl?.Destroy();
             base.OnCleanUp();
         }
 
@@ -101,6 +104,25 @@ namespace MultiDockController
                 TryStartSession(dt);
             }
             UpdateStatus();
+            UpdateGirl();
+        }
+
+        /// <summary>#18：全息在干活或马上要干（有磁盘、没有复制人在操作）时显示啾啾，否则藏起来。</summary>
+        private void UpdateGirl()
+        {
+            if (girl == null)
+            {
+                return;
+            }
+            bool show = Active || (HasDisks && terminal.worker == null);
+            if (show)
+            {
+                girl.ShowWorking();
+            }
+            else
+            {
+                girl.Hide();
+            }
         }
 
         // ---- 会话 ----
@@ -155,6 +177,7 @@ namespace MultiDockController
             dock.StartWorking(terminal);
             activeDock = dock;
             SetVanillaConsumption(false);
+            girl?.PlayEatThenWork();
             Debug.Log($"[RemoteControllerPlus] hologram: {terminal.GetProperName()} -> {dock.GetProperName()} : {DockPool.TaskName(best.chore)}");
         }
 

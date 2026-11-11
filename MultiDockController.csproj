@@ -48,6 +48,11 @@
   <Target Name="DeployMod" AfterTargets="MergePLib" Condition="$(Configuration.Contains('Release'))">
     <MakeDir Directories="$(ModDeployDir)" />
     <Copy SourceFiles="$(TargetPath);$(ProjectDir)mod.yaml;$(ProjectDir)mod_info.yaml" DestinationFolder="$(ModDeployDir)" SkipUnchangedFiles="false" />
+    <!-- mod 自带的动画（anim/assets/<名字>/），游戏里叫 <名字>_kanim -->
+    <ItemGroup>
+      <ModAnimFiles Include="$(ProjectDir)anim\**\*.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ModAnimFiles)" DestinationFiles="@(ModAnimFiles->'$(ModDeployDir)\anim\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="false" />
     <Message Importance="high" Text="RemoteControllerPlus -&gt; $(ModDeployDir)" />
   </Target>
   <Target Name="DeployModDebug" AfterTargets="Build" Condition="!$(Configuration.Contains('Release'))">
