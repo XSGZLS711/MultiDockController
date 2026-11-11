@@ -1,6 +1,6 @@
 # MultiDockController v2 设计说明
 
-这份文档说三件事：原版「远程控制器 ↔ 工作坞」是怎么配对、怎么派活的；v1.0.0 的 22 个 Harmony 补丁各自在挡什么、真正的病根在哪；v2 打算怎么用最少的补丁实现「一个控制器带多个工作坞」。
+这份文档说三件事：原版「远程控制器 ↔ 工作坞」是怎么配对、怎么派活的；v1.0.0 的 22 个 Harmony 补丁各自在挡什么、真正的病根在哪；v2 打算怎么用最少的补丁实现「作业坞大池子」：控制器不再配对，复制人坐到任何一个控制器前，都能去做本星球所有作业坞能做的活。
 
 对照的代码：
 
@@ -87,96 +87,118 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 
 **结论**：真正的病根只有一个——**会话进行中，「控制器认的坞」不是一个稳定、真实的值**（被反射临时改写，又不走 setter）。#3–#13 都是在下游一个个补症状。v2 只要守住「换坞只在空闲时、只走原版 setter」，这一整串补丁都不需要。
 
+> 2026-11-11 方案调整：Lucian把需求从「一个控制器配多个坞」改成「所有坞放进一个大池子，控制器只是通道」。下面第 3 节起按新方案写。
+
 ---
 
-## 3. v2 的一对多设计
 
-### 3.1 核心思路
+## 3. v2 设计：作业坞大池子
 
-**不碰原版派活逻辑，只在安全的时刻，用原版 setter 把 `CurrentDock` 换成另一个配对坞。**
+### 3.1 需求
 
-- 在任何时刻，`CurrentDock` 都是配对表里某个真实存在的坞。原版的前置条件、收集、预约、Tick、结束全都照常跑，读到的始终是同一个坞。
-- 「一对多」的效果来自换坞：当前坞没活、或者机器人不可用时，换到下一个有活、机器人可用的坞。另外每完成一次会话，轮转下标往后推一位，让各个坞轮流干（v1 也是这个行为）。
+- 本星球所有作业坞能做的远程任务，放在一个统一的池子里。控制器只是给复制人提供一个通道。
+- 一个坞可以被多个控制器使用，只是不能同时用；一个控制器也可以使用多个坞。
+- 默认不用配对：造好控制器，复制人坐上去，就能做所有坞的活。
+- 可以选择「仅限选中的作业坞」，把某个控制器限定在几个坞上。
+- 按任务优先级先做高的，再做低的；优先级一样时，几个坞轮流做。
+- 不打断正在进行的任务。优先级最高的那个坞要是机器人在充电，先去做次一级的。
 
-### 3.2 什么时候算「安全，可以换」
+### 3.2 核心思路
 
-以下全部满足才换：
+**不碰原版的派活逻辑，只在安全的时候，用原版 setter 把 `CurrentDock` 换成「池子里最该做的那个坞」。**
 
-1. `terminal.worker == null`：没有复制人正坐在控制器前作业（也排除了开工前那一帧）。
-2. 旧坞（如果有）的机器人：`!ActivelyControlled && !HasChoreQueued()`。没受控，也没有通过 `SetNextChore` 排着队的活。复制人已经领了 RemoteChore、正在往控制器走的时候，`HasChoreQueued()` 为真，**这时候不换**，否则原版自己就会留下一个没解除的预约。原版里玩家手动换坞也有同样的窗口期问题，v2 顺带把它挡住了。
-3. 控制器处于一对多模式，并且配对表里至少有两个能解析出来的坞。
+原版坞身上的锁（`terminal` 字段 + `AvailableForWorkBy`）本来就保证同一时刻一个坞只被一个控制器操作，所以多个控制器共用多个坞，不需要我们自己做互斥。N 个控制器、M 个坞，最多同时有 min(N, M) 台机器人在干活。机器人用的是「这一单操作它的复制人」的属性，原版也已经处理好。
 
-### 3.3 换到哪个坞
+### 3.3 每秒一次的调度（`MultiDockControllerComponent.Sim1000ms`，主线程）
 
-从 `roundRobinIndex` 开始，按配对表顺序找第一个满足下面条件的坞：
+1. **会话中不动**：下面任何一条成立就跳过：
+   - `terminal.worker != null`（有复制人在操作）；
+   - 当前坞没被别的控制器锁住，且它的机器人 `ActivelyControlled` 或 `HasChoreQueued()`。后者表示复制人已经领了活、正往控制器走。
+2. **列出候选坞**：`Components.RemoteWorkerDocks.GetItems(本星球)`；限定模式下只留勾选的。每个坞的状态：
+   - 无机器人：`!HasWorker()`
+   - 停用：`!IsOperational`
+   - 被其他控制器占用：`!AvailableForWorkBy(terminal)`，或者已被别的控制器选为当前坞（认领表，见第 4 步）
+   - 工作中：是本控制器的当前坞，且机器人在受控
+   - 充电中：`!Available || RequiresMaintnence`（包括回坞、充电、排污、加油）
+   - 空闲：以上都不是
+3. **按优先级找活**：只看「空闲」的坞。以坞里机器人的身份调原版 `dock.CollectChores(robot.ConsumerState, ...)`，在主线程跑，所有前置条件都会完整执行。取成功列表里 `CompareTo` 最大的上下文，作为这个坞的「最好的活」。这个比较规则和复制人自己挑活用的是同一套：优先级类别 → 个人优先级 → 优先级数值 → 任务类型 → 路程。
+4. **选坞**：
+   - 在所有有活的坞里取「最好的活」最高的那个。
+   - **优先级一样时**：从 `roundRobinIndex` 开始，按坞列表顺序轮流。每次会话结束（`Workable.WorkableEvent.WorkStopped`），把下标推到刚用过的坞的下一个。
+   - **防抖**：当前坞本身还有活、并且不比别的差，就不换。会话刚结束时不防抖，好让同优先级的坞轮流做。
+   - **认领**：一个控制器的 `CurrentDock` 就是它的认领。别的控制器把它当作「被占用」跳过，免得两个控制器同时盯上同一个坞、两个复制人白跑。认领不单独存数据，每次用的时候从所有控制器组件的 `CurrentDock` 现算，不会有残留。
+5. **没有可做的活**：保持当前坞，前提是它还在允许范围内、没被别人占。否则换成任意一个允许且没被占的坞；一个都没有就设为 null，这时原版会显示「没有作业坞」状态。
+6. **执行**：目标和当前不同才用 `terminal.CurrentDock = 目标` 切换。setter 会调旧坞的 `StopWorking(this)`；这时会话已经不在进行，这个调用是无害的。
 
-- 坞存在，并且跟控制器在同一个世界：用 `Components.RemoteWorkerDocks.GetItems(worldId)` 按格子号匹配。
-- `IsOperational`。
-- 机器人可用：`HasWorker() && RemoteWorker.Available && !RemoteWorker.RequiresMaintnence`，跟原版前置条件一致。
-- `AvailableForWorkBy(terminal)`，也就是没被别的控制器占着。
-- 坞的范围里至少有一个没被预约的远程活：遍历 `Components.RemoteDockWorkTargets.GetItems(worldId)`，按原版 `canWork` 的规则（同一行、横向距离不超过 12 格）过滤，再看 `RemoteDockChore != null && RemoteDockChore.driver == null`。这只是粗筛，最终能不能做，仍由原版 `CollectChores` 用机器人的 `ConsumerState` 判断。粗筛错了，最坏的结果是这一轮没派出活，下次检查再换。
-
-找到了就 `terminal.CurrentDock = 新坞`。当前坞本身就满足条件的话，不换（避免来回抖）。
-
-### 3.4 放在哪里执行（不靠补丁）
-
-在 `MultiDockControllerComponent` 上实现 `ISim1000ms`（Sim 回调在主线程，不会遇到 `CollectChores` 那样的并发问题），每秒检查一次 3.2 和 3.3 的条件。
-
-轮转推进：在组件 `OnSpawn` 时订阅 `terminal.OnWorkableEventCB`，收到 `WorkableEvent.WorkStopped` 就把 `roundRobinIndex` 往后推一位。这也不需要补丁。
-
-### 3.5 补丁清单（目标 3 个，上限 5 个）
+### 3.4 补丁清单（3 个）
 
 | # | 补丁 | 作用 |
 |---|---|---|
-| P1 | `RemoteWorkTerminalConfig.DoPostConfigureComplete` 后缀 | `AddOrGet<MultiDockControllerComponent>()`（同时挂上兼容用的 `TerminalDeferredDockSwitch` 空壳，见第 4 节） |
-| P2 | `RemoteWorkTerminalSidescreen.SetTarget` 后缀 | 在原版侧边栏上加「一对一 / 一对多」两个按钮（不克隆 prefab） |
-| P3 | `RemoteWorkTerminalSidescreen.SetRow` 后缀 | 一对多模式下：行的选中状态显示成「在不在配对表里」，点击切换增删；改完立刻按 3.2 和 3.3 选一个坞，用 setter 同步 `CurrentDock`（不满足安全条件就等下一次 Sim1000ms 检查） |
+| P1 | `RemoteWorkTerminalConfig.DoPostConfigureComplete` 后缀 | 给控制器 `AddOrGet<MultiDockControllerComponent>()` |
+| P2 | `RemoteWorkTerminalSidescreen.RefreshOptions` 前缀（返回 false） | 用新的侧边栏内容替换原版的「选一个坞」列表（见第 5 节） |
+| P3 | `RemoteWorkTerminalSidescreen.GetTitle` 前缀 | 标题改成「远程控制器 · 作业坞」 |
 
-不再需要：`HasAssignedDock`、延迟切换、孤儿清扫、StrictBusy、SetNextChore 防护、全局 `StandardChoreBase.Begin`、`StandardWorker.StartWork` 拦截、全局坞表、克隆侧边栏、吞异常的 Finalizer。
+其余功能都不靠补丁：
+- 调度用 `ISim1000ms`。
+- 会话结束用 `OnWorkableEventCB`。
+- 侧边栏实时刷新：选中控制器时，组件发现状态变了就 `Trigger(1980521255)`，这是原版侧边栏自己订阅的刷新事件。
+- 坞上的状态条用 `KSelectable.AddStatusItem / RemoveStatusItem`。
 
-代码约束：
+反射只用两处：`RemoteWorkTerminalSidescreen.targetTerminal`（私有字段，只读）和补丁目标方法名。不写吞掉所有异常的 `try/catch`。
 
-- 只对 `RemoteWorkTerminal.dock` 这一个私有字段用反射读写；能不用就不用，换坞一律走公开的 `CurrentDock` setter。
-- 不写吞掉所有异常的 `try { } catch { }`。出了问题就让它在日志里报出来。
-- 日志只在状态变化时打一行（换坞、模式切换）。
+### 3.5 已知的效果和限制
 
-### 3.6 待确认的取舍
-
-- **一个坞能不能同时配给多个控制器**：v1 强制一个坞只属于一个控制器（`EnsureDockUniqueAndSyncOthersSafe`）。原版本身允许多个控制器指向同一个坞，靠坞的锁互斥。v2 建议沿用 v1 的独占规则，UI 上更好理解，同时避免两个控制器抢一个坞。
-- **策略**：默认「每次会话后轮转，跳过没活或机器人不可用的坞」。以后可以加一个「粘住当前坞，直到它没活」的选项。
+- 不打断正在进行的任务。高优先级的活要等当前这一单结束。
+- 只要高优先级的活源源不断，低优先级的就一直等，和复制人自己挑活一样。
+- 控制器比坞多时，多出来的控制器没有坞，会显示原版的「没有作业坞」。
+- 只在同一个星球内调度。每个坞仍然只能做自己同一行、左右 12 格以内的活。
+- 第 3 步是每秒一次的选择，复制人去领活的那一刻，池子可能已经有变化。最坏的结果是这次领的不是全局最高的那件，或者这一秒没派出活，下一秒会自己纠正。
 
 ---
 
 ## 4. 存档兼容
 
-v1 存档里控制器身上有这两个组件，KSerialization 按**类型全名**匹配：
-
-```
-MultiDockController.Components.MultiDockControllerComponent
-  [Serialize] bool       oneToManyMode
-  [Serialize] List<int>  pairedDockCells
-  [Serialize] int        roundRobinIndex   (private)
-
-MultiDockController.Components.TerminalDeferredDockSwitch
-  [Serialize] int  pendingDockCell
-  [Serialize] bool hasPending
-```
-
-v2 的做法：
-
-1. **`MultiDockControllerComponent` 原样保留**：命名空间、类名、三个字段的名字和类型都不变（`roundRobinIndex` 可以继续是 private），类上保留 `[SerializationConfig(MemberSerialization.OptIn)]`。新加的字段要能接受「读不到时用默认值」。
-2. **`TerminalDeferredDockSwitch` 保留一个空壳**：两个字段照留，不做任何事，`OnSpawn` 时如果 `hasPending` 就清掉。这样 v1 存档读进来不会因为缺类型报错，也不会执行旧的延迟逻辑。以后确认没人用了再删。
-3. 配对表继续存格子号。坞不会移动；拆掉后在同一格重建，会被自动重新认作同一个坞，这跟 v1 的行为一致，可以接受。
-4. 原版 `RemoteWorkTerminal.dock` 照常存读。v2 第一次 Sim1000ms 时，如果 `CurrentDock` 不在配对表里，就按 3.3 换一个。
-5. **正式发布时 mod.yaml 的 `staticID` 必须改回 `Lucian.MultiDockController`**（现在开发版是 `Lucian.MultiDockController.Dev`），这样已经订阅、启用了 v1 的玩家，升级后会被认作同一个 mod。
+- `MultiDockController.Components.MultiDockControllerComponent` 的类型全名和三个旧字段（`oneToManyMode`、`pairedDockCells`、`roundRobinIndex`）原样保留。新增 `restrictToSelected`、`schemaVersion` 两个字段。
+- **迁移**：读到 `schemaVersion < 2` 的数据（v1 存档，或者新造的控制器），如果 `pairedDockCells` 非空，就设成「仅限选中的作业坞」，列表照用；空的就是「自动」。然后把 `schemaVersion` 记为 2。`oneToManyMode` 以后不再读。
+- v1 存档里的 `TerminalDeferredDockSwitch` 组件，v2 **不需要空壳**。原版 `SaveLoadRoot` 遇到 prefab 上没有的组件类型，会直接跳过那段数据（`reader.SkipBytes`），不报错。
+- 原版 `RemoteWorkTerminal.dock` 照常存读；加载后第一次调度会按第 3 节纠正。
+- **正式发布时 `mod.yaml` 的 `staticID` 必须改回 `Lucian.MultiDockController`**（现在开发版是 `Lucian.MultiDockController.Dev`），这样升级后会被认作同一个 mod。
 
 ---
 
-## 5. 测试计划（实现阶段再细化）
+## 5. 侧边栏 UI
 
-- 1 个控制器配 2–3 个坞，每个坞旁边都有活：观察会话之间是不是在轮转、机器人干完能不能回家充电。
-- 一个坞没活或者机器人在充电：控制器能不能跳到下一个坞。
-- 复制人领了活、正在往控制器走的时候改配对：不应该立刻换坞，等这次会话结束才换。
-- 拆掉一个配对坞、坞的机器人被毁：不报错，自动跳过。
-- 用 v1 的存档加载：配对表、模式都还在，日志里没有缺类型的错误。
-- 多个世界（太空小行星）：只用同一世界的坞。
+选中控制器，右侧「远程控制器 · 作业坞」面板从上到下：
+
+1. **模式**（两行单选，样式用原版行）
+   - 「自动：所有作业坞」。提示：这个控制器可以使用本星球上所有的远程作业坞，按任务优先级自动选。
+   - 「仅限选中的作业坞」。提示：只使用下面勾选的作业坞，没勾选的不会用。
+2. **状态行**（不可点，每秒刷新），几种情况：
+   - 「当前：作业坞 #123 · 优先级 7 · 正在执行：挖掘」
+   - 「待命：作业坞 #123 · 优先级 5 · 下一项：建造」（选好了坞，等复制人来）
+   - 「空闲：没有可执行的任务」
+   - 「所有作业坞都在被其他控制器使用」
+   - 「限定模式：还没有勾选作业坞」 / 「这个星球上还没有远程作业坞」
+3. **作业坞列表**（本星球每个坞一行，图标、名字都用原版的）
+   - 限定模式下行首有勾选框 `[√]` / `[  ]`，点一下勾选或取消；自动模式下不显示勾选框，点一下镜头移到那个坞。
+   - 名字后面有彩色状态标签：空闲（绿）、工作中（蓝）、充电中（黄）、被其他控制器占用（橙）、无机器人 / 停用（灰）。
+   - 本控制器正在用的那个坞，整行高亮。
+   - 任何模式下双击都会把镜头移到那个坞（和原版一样）。
+   - 鼠标悬停有说明：这个状态是什么意思，点击会做什么。
+4. **作业坞上的状态条**：被某个控制器选中的坞，在它自己的状态栏里显示「远程控制器：<控制器名>」，悬停提示会说明是正在操作还是待命。
+
+文字都放在 `MultiDockController.MdcStrings` 里（`LocString`，默认英文）。游戏语言是中文时，用内置的中文覆盖；其它语言的翻译包也可以按同样的 key 翻译。
+
+---
+
+## 6. 测试计划
+
+见交付时的游戏内测试清单。重点：
+- 自动模式下多个控制器、多个坞并行；
+- 优先级顺序；
+- 充电时回退到次一级的活；
+- 限定模式；
+- 复制人在路上时不换坞；
+- 拆坞、机器人被毁；
+- 用 v1 存档加载；
+- 多个星球。
