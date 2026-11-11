@@ -32,3 +32,13 @@ dotnet build -c Release -p:GameManagedDir="X:\...\OxygenNotIncluded_Data\Managed
 - `src/Mod.cs`：入口（`UserMod2`），加载时在 Player.log 里写一行 `MultiDockController v2 loaded`
 - `mod.yaml`、`mod_info.yaml`：mod 元数据
 - 游戏程序集引用都设了 `Private=false`，不会被拷进输出
+
+## 开发流程
+
+代码用 GitHub 管理，`main` 分支始终是"能编译、能进游戏"的状态。
+
+1. **先建 issue**：每个 bug 或新功能先在 [Issues](https://github.com/XSGZLS711/MultiDockController/issues) 里建一条（有现成模板）。
+2. **开分支**：从最新的 `main` 拉一个分支，命名用 `feat/…`（新功能）、`fix/…`（修 bug）、`chore/…`（杂项）。
+3. **提交 PR**：改完推分支、开 Pull Request，描述里写 `Closes #编号`，按模板勾完检查项。
+4. **合并**：进游戏测过没问题再合并到 `main`，对应的 issue 会自动关闭。
+5. **发版**：要更新创意工坊时，把 `CHANGELOG.md` 里 `[Unreleased]` 改成版本号，打 tag（如 `v2.0.0`），在 GitHub 上发一个 Release，附上编译好的 mod 压缩包，再上传到创意工坊。正式版的 `mod.yaml` 要把 `staticID` 改回 `Lucian.MultiDockController`。
