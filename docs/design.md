@@ -249,3 +249,15 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   - P9 `RemoteWorkerSM.States.InitializeStates` 后缀：在 `drain_gunk` / `fill_oil` 两个状态的 Enter 最前面插一个 `GoTo`，原版的 `ToggleWork`（连动画）不会开始。
   - P10 `RemoteWorkerOilMonitor.Oil` getter 后缀：不需要油时，当成油是满的，不出缺油提示。
 - 两个开关都打开时，以上补丁都直接放行，行为和原版完全一致。
+
+### 7.2 #8 继承操作者属性
+
+- **原版已经继承的**：
+  - `RemoteWorker.GetAttributes` / `GetAttributeConverter` 返回「家坞的占用控制器上，坐着的复制人」的属性表，所以工作速度、各种工作属性换算都取自操作者。
+  - 收集任务时，`consumerState.resume` 用的是操作者的履历，所以技能许可也取自操作者。
+- **机器人自己的**：移动速度。`Navigator.defaultSpeed` 固定为 1，没有运动属性加成。
+- **做法**：
+  - `Workable.WorkableEvent.WorkStarted` 时，把当前坞机器人的 `defaultSpeed` 设成 `BipedTransitionLayer.GetMovementSpeedMultiplier(操作者的 MovementSpeed 换算)`，也就是 max(0.1, 1 + 运动 × 0.1)；
+  - 收工（`WorkStopped`）后机器人仍按操作者的速度走回坞，组件每秒检查，机器人进坞且没人操作时才恢复为 1。坞的格子和速度记在控制器组件的存档字段里（`speedBoostedDockCell` / `speedBoost`），回坞路上存读档后第一次每秒检查时重新设回去。
+  - 换人 = 先 Stopped 再 Started。不需要补丁。
+- 已知限制：走路动画的播放速度没有跟着变，机器人快的时候脚步会显得有点滑。
