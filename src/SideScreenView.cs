@@ -11,25 +11,37 @@ using UnityEngine.UI;
 namespace MultiDockController
 {
     /// <summary>
-    /// 远程控制器侧边栏（简化版）。沿用原版的行 prefab，不自己画图。
+    /// 远程控制器侧边栏（第三版，issue #1）。沿用原版的行 prefab，不自己画图。
     ///
-    ///   [ 自动 | 指定 ]                ← 模式切换，单独一行，跟列表分开
-    ///   ──────────────
-    ///   自动：将自动使用本星球 N 个作业坞（灰字，不显示列表）
-    ///   指定：作业坞
-    ///         [√] 炼钢1                ← 只有勾选框 + 名字，状态在悬停提示里
+    ///   ┌ 状态区（两种模式都有，不可点）────────┐
+    ///   │ 正在使用：炼钢1                       │
+    ///   │ 挖掘 · 优先级 7                       │
+    ///   │ 模式：自动 · 本星球 5 个作业坞        │
+    ///   └──────────────────────────────────────┘
+    ///   本星球的作业坞（勾选要使用的）          ← 仅指定模式
+    ///   [√] 炼钢1   空闲                        ← 彩色状态标签，实时更新
     ///
-    /// 控制器在做什么，放在控制器自己的状态栏里（ControllerStatus），不在这里。
+    /// 模式切换不在这里，在详情面板右下角的建筑按钮（MultiDockControllerComponent.OnRefreshUserMenu）。
     /// </summary>
     internal static class SideScreenView
     {
         private static readonly AccessTools.FieldRef<RemoteWorkTerminalSidescreen, RemoteWorkTerminal> TargetTerminal =
             AccessTools.FieldRefAccess<RemoteWorkTerminalSidescreen, RemoteWorkTerminal>("targetTerminal");
 
-        private const string BarName = "MDC_ModeBar";
-        private const string DividerName = "MDC_Divider";
-        private const float ModeButtonHeight = 34f;
-        private const float DockRowHeight = 30f;
+        private const string StatusCardName = "MDC_StatusCard";
+        private const float StatusCardMinHeight = 56f;
+        /// <summary>状态区左右留白 + 图标宽度，算文字可用宽度时扣掉。</summary>
+        private const float StatusCardChrome = 72f;
+        private const float FallbackPanelWidth = 300f;
+        /// <summary>坞名 / 任务名超过这么多字就截断加「…」，完整文字在悬停提示里。</summary>
+        private const int MaxNameChars = 16;
+        /// <summary>作业坞行：图标 + 滚动条 + 留白，算文字宽度时扣掉。</summary>
+        private const float DockRowChrome = 88f;
+        private const float DockRowMinHeight = 50f;
+
+        private const string ColorOff = "#9a9a9a";
+        private const string ColorDim = "#7a7a7a";
+
         private static bool hierarchyLogged;
 
         /// <summary>画好了返回 true（原版 RefreshOptions 就不跑了）；拿不到目标时返回 false，交回原版。</summary>
@@ -49,49 +61,74 @@ namespace MultiDockController
             LogHierarchyOnce(screen);
             DockPool.Snapshot snap = owner.SnapshotForUi();
 
-            Transform bar = EnsureModeBar(screen);
-            LocText caption = FindCaption(screen, bar);
+            string statusText = "<b>" + snap.StatusTitle + "</b>"
+                + (string.IsNullOrEmpty(snap.StatusDetail) ? "" : "\n" + snap.StatusDetail)
+                + (string.IsNullOrEmpty(snap.ModeLine) ? "" : "\n<color=" + ColorDim + "><size=85%>" + snap.ModeLine + "</size></color>");
+            // 悬停提示里放完整文字（名字被截断时也能看全）。
+            string statusTooltip = snap.StatusTitleFull
+                + (string.IsNullOrEmpty(snap.StatusDetailFull) ? "" : "\n" + snap.StatusDetailFull)
+                + (string.IsNullOrEmpty(snap.ModeLine) ? "" : "\n" + snap.ModeLine) + "\n\n" + MdcStrings.CONTROLLER_STATUS.TOOLTIP;
+            // 状态区图标：正在用的坞的图标；没在用坞时用控制器图标。
+            Sprite terminalIcon = terminal.CurrentDock != null
+                ? Def.GetUISprite(terminal.CurrentDock.gameObject)?.first
+                : Def.GetUISprite(terminal.gameObject)?.first;
 
-            if (bar != null)
-            {
-                SetModeButton(bar.GetChild(0).gameObject, MdcStrings.UI.MODE_AUTO, !owner.restrictToSelected,
-                    MdcStrings.UI.MODE_AUTO_TOOLTIP, () => owner.SetRestrict(false));
-                SetModeButton(bar.GetChild(1).gameObject, MdcStrings.UI.MODE_RESTRICT, owner.restrictToSelected,
-                    MdcStrings.UI.MODE_RESTRICT_TOOLTIP, () => owner.SetRestrict(true));
-            }
-
+            GameObject card = EnsureStatusCard(screen);
+            LocText caption = FindCaption(screen, card);
             int idx = 0;
-            if (bar == null)
+            if (card != null)
             {
-                // 找不到放模式栏的位置时退回：模式按钮放在列表最上面。
-                SetRow(screen, idx++, MdcStrings.UI.MODE_AUTO, !owner.restrictToSelected, MdcStrings.UI.MODE_AUTO_TOOLTIP,
-                    () => owner.SetRestrict(false), null);
-                SetRow(screen, idx++, MdcStrings.UI.MODE_RESTRICT, owner.restrictToSelected, MdcStrings.UI.MODE_RESTRICT_TOOLTIP,
-                    () => owner.SetRestrict(true), null);
-            }
-
-            if (!owner.restrictToSelected)
-            {
-                if (caption != null)
-                {
-                    caption.text = "<color=#888888>" + ((string)MdcStrings.UI.AUTO_SUMMARY).Replace("{Count}", snap.Entries.Count.ToString()) + "</color>";
-                }
+                FillRow(card, statusText, terminalIcon, false, statusTooltip, null, null);
+                FitStatusCard(screen, card);
+                UpdateProgressBar(screen, card, snap.Progress);
             }
             else
             {
-                if (caption != null)
+                // 找不到放状态区的位置时退回：状态作为列表第一行。
+                GameObject statusRow = GetRow(screen, idx++);
+                FillRow(statusRow, statusText, terminalIcon, false, statusTooltip, null, null);
+                FitStatusCard(screen, statusRow);
+            }
+
+            if (caption != null)
+            {
+                caption.gameObject.SetActive(true);
+                Transform captionBlock = caption.transform.parent;
+                if (captionBlock != null && captionBlock != screen.transform)
                 {
-                    caption.text = "<b>" + MdcStrings.UI.LIST_HEADER + "</b>";
+                    captionBlock.gameObject.SetActive(true);
                 }
-                foreach (DockPool.Entry entry in snap.Entries)
-                {
-                    RemoteWorkerDock dock = entry.Dock;
-                    string label = (entry.Checked ? "[√]  " : "[    ]  ") + UI.StripLinkFormatting(dock.GetProperName());
-                    string tooltip = StateTooltip(entry) + "\n" + MdcStrings.UI.TIP_CLICK_TOGGLE;
-                    SetRow(screen, idx++, label, entry.Checked, tooltip,
-                        () => owner.ToggleChecked(dock),
-                        () => { Focus(dock); return true; });
-                }
+                caption.text = "<b>" + (owner.restrictToSelected
+                    ? (string)MdcStrings.UI.LIST_HEADER
+                    : ((string)MdcStrings.UI.LIST_HEADER_AUTO).Replace("{Count}", snap.Entries.Count.ToString())) + "</b>";
+            }
+
+            // 两种模式都列出本星球所有作业坞。
+            bool restrict = owner.restrictToSelected;
+            foreach (DockPool.Entry entry in snap.Entries)
+            {
+                RemoteWorkerDock dock = entry.Dock;
+                bool dim = restrict && !entry.Checked;
+                string name = Shorten(UI.StripLinkFormatting(dock.GetProperName()));
+                string task = entry.HasTopTask
+                    ? ((string)MdcStrings.UI.ROW_TASK)
+                        .Replace("{Task}", Shorten(DockPool.TaskName(entry.TopTask.chore)))
+                        .Replace("{Priority}", DockPool.PriorityText(entry.TopTask.masterPriority))
+                    : (string)MdcStrings.UI.NO_TASK;
+                string label = (restrict ? (entry.Checked ? "[√] " : "[    ] ") : "")
+                    + (dim ? "<color=" + ColorOff + ">" + name + "</color>" : name)
+                    + "  <color=" + ColorDim + "><size=85%>" + task + "</size></color>"
+                    + "\n" + Badge(entry);
+                string tooltip = UI.StripLinkFormatting(dock.GetProperName()) + "\n" + StateTooltip(entry) + "\n"
+                    + (restrict ? (string)MdcStrings.UI.TIP_CLICK_TOGGLE : (string)MdcStrings.UI.TIP_CLICK_FOCUS);
+                System.Action onClick = restrict
+                    ? (System.Action)(() => owner.ToggleChecked(dock))
+                    : () => Focus(dock);
+                GameObject row = GetRow(screen, idx++);
+                // 本控制器正在用的那一行高亮。
+                FillRow(row, label, Def.GetUISprite(dock.gameObject)?.first, entry.IsCurrent, tooltip, onClick,
+                    () => { Focus(dock); return true; });
+                FitHeight(screen, row, DockRowChrome, DockRowMinHeight);
             }
 
             for (int i = idx; i < screen.rowContainer.childCount; i++)
@@ -101,69 +138,120 @@ namespace MultiDockController
             return true;
         }
 
-        // ---- 模式栏 ----
+        // ---- 状态区 ----
 
-        /// <summary>在列表（ScrollRect）上方插一行「自动 | 指定」，再加一条细分隔线。只建一次。</summary>
-        private static Transform EnsureModeBar(RemoteWorkTerminalSidescreen screen)
+        /// <summary>
+        /// 在侧边栏最外层的纵向布局里、原版说明文字（HeaderContainer）前面插一块状态区。只建一次。
+        /// 原版层级（Player.log 里记的）：
+        ///   RemoteWorkTerminalSideScreen [VerticalLayoutGroup]
+        ///     HeaderContainer / Header [LocText]   ← 说明文字
+        ///     ValidContent / Contents / ContentScrollRect / RowContainer / Rows ← 列表
+        /// </summary>
+        private static GameObject EnsureStatusCard(RemoteWorkTerminalSidescreen screen)
         {
-            Transform list = ListRoot(screen);
-            Transform parent = list.parent;
-            if (parent == null || parent.GetComponent<VerticalLayoutGroup>() == null)
+            Transform root = screen.transform;
+            if (root.GetComponent<VerticalLayoutGroup>() == null)
             {
                 return null;
             }
-            Transform existing = parent.Find(BarName);
+            Transform existing = root.Find(StatusCardName);
             if (existing != null)
             {
-                return existing;
+                return existing.gameObject;
             }
 
-            // 模式栏放在说明文字（如果和列表同级）或列表的前面。
-            int insertAt = list.GetSiblingIndex();
-            LocText caption = parent.GetComponentsInChildren<LocText>(true)
-                .FirstOrDefault(t => t.transform.parent == parent);
+            // 插在「说明文字所在的那一块」或「列表所在的那一块」前面，取更靠前的。
+            int insertAt = TopLevelIndex(root, ListRoot(screen));
+            LocText caption = FindCaption(screen, null);
             if (caption != null)
             {
-                insertAt = Math.Min(insertAt, caption.transform.GetSiblingIndex());
+                int captionAt = TopLevelIndex(root, caption.transform);
+                if (captionAt >= 0 && (insertAt < 0 || captionAt < insertAt))
+                {
+                    insertAt = captionAt;
+                }
             }
-
-            GameObject bar = new GameObject(BarName, typeof(RectTransform));
-            bar.transform.SetParent(parent, false);
-            bar.transform.SetSiblingIndex(insertAt);
-            HorizontalLayoutGroup h = bar.AddComponent<HorizontalLayoutGroup>();
-            h.spacing = 6f;
-            h.childControlWidth = true;
-            h.childControlHeight = true;
-            h.childForceExpandWidth = true;
-            h.childForceExpandHeight = true;
-            LayoutElement barLayout = bar.AddComponent<LayoutElement>();
-            barLayout.minHeight = ModeButtonHeight;
-            barLayout.preferredHeight = ModeButtonHeight;
-
-            for (int i = 0; i < 2; i++)
+            if (insertAt < 0)
             {
-                GameObject btn = Util.KInstantiateUI(screen.rowPrefab, bar, force_active: true);
-                HideIcon(btn);
-                LayoutElement le = btn.GetComponent<LayoutElement>() ?? btn.AddComponent<LayoutElement>();
-                le.flexibleWidth = 1f;
-                le.minWidth = 0f;
-                le.preferredWidth = 0f;
-                le.minHeight = ModeButtonHeight;
-                le.preferredHeight = ModeButtonHeight;
-                LocText label = btn.GetComponent<HierarchyReferences>().GetReference<LocText>("label");
-                label.alignment = TextAlignmentOptions.Center;
+                insertAt = 0;
             }
 
-            GameObject divider = new GameObject(DividerName, typeof(RectTransform));
-            divider.transform.SetParent(parent, false);
-            divider.transform.SetSiblingIndex(bar.transform.GetSiblingIndex() + 1);
-            Image line = divider.AddComponent<Image>();
-            line.color = new UnityEngine.Color(0.6f, 0.6f, 0.6f, 0.5f);
-            LayoutElement lineLayout = divider.AddComponent<LayoutElement>();
-            lineLayout.minHeight = 1f;
-            lineLayout.preferredHeight = 1f;
+            GameObject card = Util.KInstantiateUI(screen.rowPrefab, root.gameObject, force_active: true);
+            card.name = StatusCardName;
+            card.transform.SetSiblingIndex(insertAt);
+            LayoutElement le = card.GetComponent<LayoutElement>() ?? card.AddComponent<LayoutElement>();
+            le.minHeight = StatusCardMinHeight;
+            le.preferredHeight = StatusCardMinHeight;
+            le.flexibleHeight = 0f;
+            // 状态区只显示，不响应点击和悬停高亮。
+            MultiToggle toggle = card.GetComponent<MultiToggle>();
+            if (toggle != null)
+            {
+                toggle.enabled = false;
+            }
+            return card;
+        }
 
-            return bar.transform;
+        /// <summary>
+        /// 状态区文字自动换行、不出框：文字列吃满剩余宽度，按换行后的实际高度撑高整块。
+        /// （原版行 prefab 的文字列固定 150 宽、整行固定 50 高，长文字会溢出边框。）
+        /// </summary>
+        private static void FitStatusCard(RemoteWorkTerminalSidescreen screen, GameObject card)
+        {
+            FitHeight(screen, card, StatusCardChrome, StatusCardMinHeight);
+        }
+
+        /// <summary>文字栏吃满剩余宽度并换行，整行按文字高度撑开（不低于 minHeight）。</summary>
+        private static void FitHeight(RemoteWorkTerminalSidescreen screen, GameObject card, float chrome, float minHeight)
+        {
+            LocText label = card.GetComponent<HierarchyReferences>().GetReference<LocText>("label");
+            label.textWrappingMode = TextWrappingModes.Normal;
+            label.overflowMode = TextOverflowModes.Overflow;
+            LayoutElement labelLayout = label.GetComponent<LayoutElement>();
+
+            float panelWidth = ((RectTransform)screen.transform).rect.width;
+            if (panelWidth <= 1f)
+            {
+                panelWidth = FallbackPanelWidth;
+            }
+            float textWidth = Mathf.Max(80f, panelWidth - chrome);
+            float textHeight = label.GetPreferredValues(label.text, textWidth, 0f).y;
+
+            if (labelLayout != null)
+            {
+                labelLayout.minWidth = 0f;
+                labelLayout.preferredWidth = textWidth;
+                labelLayout.flexibleWidth = 1f;
+                labelLayout.minHeight = textHeight;
+                labelLayout.preferredHeight = textHeight;
+            }
+            LayoutElement cardLayout = card.GetComponent<LayoutElement>();
+            if (cardLayout != null)
+            {
+                float height = Mathf.Max(minHeight, textHeight + 12f);
+                cardLayout.minHeight = height;
+                cardLayout.preferredHeight = height;
+            }
+        }
+
+        /// <summary>太长的名字截断加「…」。</summary>
+        public static string Shorten(string text)
+        {
+            if (string.IsNullOrEmpty(text) || text.Length <= MaxNameChars)
+            {
+                return text;
+            }
+            return text.Substring(0, MaxNameChars - 1) + "…";
+        }
+
+        /// <summary>t 所在的、root 的直接子节点的序号；不在 root 下返回 -1。</summary>
+        private static int TopLevelIndex(Transform root, Transform t)
+        {
+            while (t != null && t.parent != root)
+            {
+                t = t.parent;
+            }
+            return t == null ? -1 : t.GetSiblingIndex();
         }
 
         private static Transform ListRoot(RemoteWorkTerminalSidescreen screen)
@@ -172,76 +260,59 @@ namespace MultiDockController
             return scroll != null ? scroll.transform : screen.rowContainer.transform;
         }
 
-        /// <summary>原版的说明文字（「为这台控制器选择一个远程作业坞目标。」），拿来当分区标题 / 灰字说明。</summary>
-        private static LocText FindCaption(RemoteWorkTerminalSidescreen screen, Transform bar)
+        /// <summary>原版的说明文字（「为这台控制器选择一个远程作业坞目标。」），指定模式下当列表标题用。</summary>
+        private static LocText FindCaption(RemoteWorkTerminalSidescreen screen, GameObject card)
         {
             Transform rows = screen.rowContainer.transform;
             return screen.GetComponentsInChildren<LocText>(true).FirstOrDefault(t =>
-                !t.transform.IsChildOf(rows) && (bar == null || !t.transform.IsChildOf(bar)));
+                !t.transform.IsChildOf(rows) && (card == null || !t.transform.IsChildOf(card.transform)));
         }
 
-        private static void SetModeButton(GameObject btn, string text, bool selected, string tooltip, System.Action onClick)
-        {
-            LocText label = btn.GetComponent<HierarchyReferences>().GetReference<LocText>("label");
-            label.text = text;
-            label.ApplySettings();
-            SetTooltip(btn, tooltip);
-            MultiToggle toggle = btn.GetComponent<MultiToggle>();
-            toggle.ChangeState(selected ? 1 : 0);
-            toggle.onClick = onClick;
-            toggle.onDoubleClick = null;
-        }
+        // ---- 行 ----
 
-        // ---- 作业坞行 ----
-
-        private static void SetRow(RemoteWorkTerminalSidescreen screen, int idx, string text, bool selected,
-            string tooltip, System.Action onClick, Func<bool> onDoubleClick)
+        private static GameObject GetRow(RemoteWorkTerminalSidescreen screen, int idx)
         {
             RectTransform container = screen.rowContainer;
-            GameObject row = idx >= container.childCount
+            return idx >= container.childCount
                 ? Util.KInstantiateUI(screen.rowPrefab, container.gameObject, force_active: true)
                 : container.GetChild(idx).gameObject;
+        }
 
-            HideIcon(row);
-            LayoutElement le = row.GetComponent<LayoutElement>();
-            if (le != null)
-            {
-                le.minHeight = DockRowHeight;
-                le.preferredHeight = DockRowHeight;
-            }
-
-            LocText label = row.GetComponent<HierarchyReferences>().GetReference<LocText>("label");
+        /// <summary>照原版 RemoteWorkTerminalSidescreen.SetRow 的写法填一行。</summary>
+        private static void FillRow(GameObject row, string text, Sprite icon, bool selected, string tooltip,
+            System.Action onClick, Func<bool> onDoubleClick)
+        {
+            HierarchyReferences refs = row.GetComponent<HierarchyReferences>();
+            LocText label = refs.GetReference<LocText>("label");
             label.text = text;
             label.ApplySettings();
-            SetTooltip(row, tooltip);
-
-            MultiToggle toggle = row.GetComponent<MultiToggle>();
-            toggle.ChangeState(selected ? 1 : 0);
-            toggle.onClick = onClick ?? (() => { });
-            toggle.onDoubleClick = onDoubleClick;
-
-            if (!row.activeSelf)
+            Image image = refs.GetReference<Image>("icon");
+            if (image != null)
             {
-                row.SetActive(true);
+                image.gameObject.SetActive(true);
+                image.sprite = icon;
+                image.color = UnityEngine.Color.white;
             }
-        }
 
-        private static void HideIcon(GameObject row)
-        {
-            Image icon = row.GetComponent<HierarchyReferences>().GetReference<Image>("icon");
-            if (icon != null && icon.gameObject != row)
-            {
-                icon.gameObject.SetActive(false);
-            }
-        }
-
-        private static void SetTooltip(GameObject row, string tooltip)
-        {
             ToolTip tip = row.GetComponentsInChildren<ToolTip>(true).FirstOrDefault();
             if (tip != null)
             {
                 tip.SetSimpleTooltip(tooltip);
                 tip.enabled = !string.IsNullOrEmpty(tooltip);
+            }
+
+            MultiToggle toggle = row.GetComponent<MultiToggle>();
+            if (toggle != null)
+            {
+                toggle.ChangeState(selected ? 1 : 0);
+                toggle.onClick = onClick ?? (() => { });
+                toggle.onDoubleClick = onDoubleClick;
+                toggle.play_sound_on_click = onClick != null;
+            }
+
+            if (!row.activeSelf)
+            {
+                row.SetActive(true);
             }
         }
 
@@ -253,19 +324,81 @@ namespace MultiDockController
             }
         }
 
-        private static string StateTooltip(DockPool.Entry e)
+        // ---- 状态标签（第一版的彩色标签） ----
+
+        /// <summary>浅色底 + 深色字的小标签（TextMeshPro 的 mark 标签画底色）。</summary>
+        private static string Badge(DockPool.Entry e)
         {
-            string state;
             switch (e.State)
             {
-                case DockState.Idle: state = MdcStrings.UI.BADGE_IDLE; break;
-                case DockState.Working: state = MdcStrings.UI.BADGE_WORKING; break;
-                case DockState.Maintenance: state = MdcStrings.UI.BADGE_MAINTENANCE; break;
-                case DockState.Busy: state = MdcStrings.UI.BADGE_BUSY; break;
-                case DockState.NoWorker: state = MdcStrings.UI.BADGE_NO_WORKER; break;
-                default: state = MdcStrings.UI.BADGE_DISABLED; break;
+                case DockState.Idle: return Tag("#5fae5f55", "#1f5a1f", MdcStrings.UI.BADGE_IDLE);
+                case DockState.Working: return Tag("#4a90d955", "#1d4f8a", MdcStrings.UI.BADGE_WORKING);
+                case DockState.Maintenance: return Tag("#e0b83a66", "#6b5200", MdcStrings.UI.BADGE_MAINTENANCE);
+                case DockState.Busy: return Tag("#e0803a55", "#7a3a0a", MdcStrings.UI.BADGE_BUSY);
+                case DockState.NoWorker: return Tag("#9a9a9a44", "#555555", MdcStrings.UI.BADGE_NO_WORKER);
+                default: return Tag("#9a9a9a44", "#555555", MdcStrings.UI.BADGE_DISABLED);
             }
-            return ((string)MdcStrings.UI.TIP_STATE).Replace("{State}", state);
+        }
+
+        private static string Tag(string background, string foreground, string text)
+        {
+            return "<size=85%><mark=" + background + "><color=" + foreground + "> " + text + " </color></mark></size>";
+        }
+
+        // ---- 状态区下面的细进度条 ----
+
+        private const string ProgressName = "MDC_Progress";
+
+        private static void UpdateProgressBar(RemoteWorkTerminalSidescreen screen, GameObject card, float progress)
+        {
+            Transform root = card.transform.parent;
+            Transform bar = root.Find(ProgressName);
+            if (bar == null)
+            {
+                GameObject go = new GameObject(ProgressName, typeof(RectTransform));
+                go.transform.SetParent(root, false);
+                Image background = go.AddComponent<Image>();
+                background.color = new UnityEngine.Color(0.75f, 0.75f, 0.75f, 0.6f);
+                LayoutElement le = go.AddComponent<LayoutElement>();
+                le.minHeight = 4f;
+                le.preferredHeight = 4f;
+                GameObject fill = new GameObject("Fill", typeof(RectTransform));
+                fill.transform.SetParent(go.transform, false);
+                Image fillImage = fill.AddComponent<Image>();
+                fillImage.color = new UnityEngine.Color(0.29f, 0.56f, 0.85f, 1f);
+                RectTransform rt = (RectTransform)fill.transform;
+                rt.anchorMin = Vector2.zero;
+                rt.anchorMax = new Vector2(0f, 1f);
+                rt.offsetMin = Vector2.zero;
+                rt.offsetMax = Vector2.zero;
+                bar = go.transform;
+            }
+            bar.SetSiblingIndex(card.transform.GetSiblingIndex() + 1);
+            bool show = progress >= 0f;
+            bar.gameObject.SetActive(show);
+            if (show)
+            {
+                RectTransform fillRect = (RectTransform)bar.Find("Fill");
+                fillRect.anchorMax = new Vector2(Mathf.Clamp01(progress), 1f);
+            }
+        }
+
+        private static string StateTooltip(DockPool.Entry e)
+        {
+            switch (e.State)
+            {
+                case DockState.Idle:
+                    return e.HasWork
+                        ? ((string)MdcStrings.UI.TIP_IDLE_WORK)
+                            .Replace("{Task}", DockPool.TaskName(e.Best.chore))
+                            .Replace("{Priority}", DockPool.PriorityText(e.Best.masterPriority))
+                        : (string)MdcStrings.UI.TIP_IDLE;
+                case DockState.Working: return MdcStrings.UI.TIP_WORKING;
+                case DockState.Maintenance: return MdcStrings.UI.TIP_MAINTENANCE;
+                case DockState.Busy: return MdcStrings.UI.TIP_BUSY;
+                case DockState.NoWorker: return MdcStrings.UI.TIP_NO_WORKER;
+                default: return MdcStrings.UI.TIP_DISABLED;
+            }
         }
 
         /// <summary>第一次打开侧边栏时把界面层级写进日志，方便以后调布局。</summary>

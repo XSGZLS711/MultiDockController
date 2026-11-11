@@ -29,6 +29,10 @@ namespace MultiDockController
             public bool Allowed;
             public bool Checked;
             public bool IsCurrent;
+            /// <summary>这个坞现在能做、优先级最高的活（不管坞的状态，列表里显示用）。</summary>
+            public bool HasTopTask;
+            public Chore.Precondition.Context TopTask;
+            /// <summary>可以作为本控制器的候选：允许 + 空闲 + 有活。</summary>
             public bool HasWork;
             public Chore.Precondition.Context Best;
             public int WorldIndex;
@@ -41,16 +45,28 @@ namespace MultiDockController
             public bool Restricted;
             /// <summary>本次选中的有活的坞；没有可做的活时为 null。</summary>
             public Entry Pick;
+            /// <summary>控制器信息面板状态栏的一行（空 = 不显示）。</summary>
             public string StatusText = "";
+            /// <summary>侧边栏状态区：标题、说明、模式行。</summary>
+            public string StatusTitle = "";
+            public string StatusDetail = "";
+            /// <summary>当前远程任务进度 0~1；没有在干活时为 -1（进度条隐藏）。</summary>
+            public float Progress = -1f;
+            /// <summary>不截断名字的完整版本，放悬停提示。</summary>
+            public string StatusTitleFull = "";
+            public string StatusDetailFull = "";
+            public string ModeLine = "";
 
             public string Signature()
             {
-                StringBuilder sb = new StringBuilder(StatusText);
+                StringBuilder sb = new StringBuilder(StatusTitle).Append('|').Append(StatusDetail).Append('|').Append(ModeLine)
+                    .Append('|').Append(Progress < 0f ? -1 : (int)(Progress * 50f));
                 sb.Append('|').Append(Restricted ? 1 : 0);
                 foreach (Entry e in Entries)
                 {
                     sb.Append('|').Append(e.Dock.GetInstanceID()).Append(':').Append((int)e.State)
-                      .Append(e.Checked ? 'c' : '-').Append(e.IsCurrent ? 'x' : '-').Append(e.HasWork ? 'w' : '-');
+                      .Append(e.Checked ? 'c' : '-').Append(e.IsCurrent ? 'x' : '-').Append(e.HasWork ? 'w' : '-')
+                      .Append(e.HasTopTask ? TaskName(e.TopTask.chore) + PriorityText(e.TopTask.masterPriority) : "");
                 }
                 return sb.ToString();
             }
@@ -84,14 +100,20 @@ namespace MultiDockController
                     IsCurrent = dock == terminal.CurrentDock,
                 };
                 e.State = StateOf(owner, terminal, dock, e.IsCurrent);
-                if (e.Allowed && e.State == DockState.Idle && TryFindBest(dock, out Chore.Precondition.Context best))
+                if (TopTaskCached(dock, out Chore.Precondition.Context best))
                 {
-                    e.HasWork = true;
-                    e.Best = best;
+                    e.HasTopTask = true;
+                    e.TopTask = best;
+                    if (e.Allowed && e.State == DockState.Idle)
+                    {
+                        e.HasWork = true;
+                        e.Best = best;
+                    }
                 }
                 snap.Entries.Add(e);
             }
             snap.StatusText = BuildStatus(terminal, snap);
+            BuildPanel(terminal, snap);
             return snap;
         }
 
@@ -135,6 +157,33 @@ namespace MultiDockController
                 return DockState.Maintenance;
             }
             return DockState.Idle;
+        }
+
+        private struct TopTaskEntry
+        {
+            public int Frame;
+            public bool Found;
+            public Chore.Precondition.Context Best;
+        }
+
+        /// <summary>每个坞「最该做的活」按帧缓存：同一帧里所有控制器共用一次扫描（结果和是哪个控制器无关）。</summary>
+        private static readonly Dictionary<RemoteWorkerDock, TopTaskEntry> TopTaskCache = new Dictionary<RemoteWorkerDock, TopTaskEntry>();
+
+        private static bool TopTaskCached(RemoteWorkerDock dock, out Chore.Precondition.Context best)
+        {
+            int frame = UnityEngine.Time.frameCount;
+            if (TopTaskCache.TryGetValue(dock, out TopTaskEntry cached) && cached.Frame == frame)
+            {
+                best = cached.Best;
+                return cached.Found;
+            }
+            if (TopTaskCache.Count > 256)
+            {
+                TopTaskCache.Clear();
+            }
+            bool found = TryFindBest(dock, out best);
+            TopTaskCache[dock] = new TopTaskEntry { Frame = frame, Found = found, Best = best };
+            return found;
         }
 
         /// <summary>
@@ -242,7 +291,115 @@ namespace MultiDockController
         public static void RefreshStatus(RemoteWorkTerminal terminal, Snapshot snap)
         {
             snap.SessionActive = IsSessionActive(terminal);
+            foreach (Entry e in snap.Entries)
+            {
+                e.IsCurrent = e.Dock == terminal.CurrentDock;
+            }
             snap.StatusText = BuildStatus(terminal, snap);
+            BuildPanel(terminal, snap);
+        }
+
+        public static string PriorityText(PrioritySetting p)
+        {
+            return p.priority_class == PriorityScreen.PriorityClass.topPriority
+                ? (string)MdcStrings.UI.PRIORITY_EMERGENCY
+                : p.priority_value.ToString();
+        }
+
+        public static string TaskName(Chore chore) => chore?.choreType?.Name ?? "?";
+
+        /// <summary>侧边栏状态区的三行文字：一份名字完整（悬停提示用），一份名字截断（面板里显示）。</summary>
+        private static void BuildPanel(RemoteWorkTerminal terminal, Snapshot snap)
+        {
+            BuildPanelTexts(terminal, snap, s => s);
+            snap.StatusTitleFull = snap.StatusTitle;
+            snap.StatusDetailFull = snap.StatusDetail;
+            BuildPanelTexts(terminal, snap, SideScreenView.Shorten);
+            snap.Progress = CurrentProgress(terminal, snap);
+        }
+
+        /// <summary>机器人正在做的那件活的进度；没在干、或者是没有进度的活（比如无限时长）时返回 -1。</summary>
+        private static float CurrentProgress(RemoteWorkTerminal terminal, Snapshot snap)
+        {
+            RemoteWorkerDock current = terminal.CurrentDock;
+            if (!snap.SessionActive || current == null || current.RemoteWorker == null)
+            {
+                return -1f;
+            }
+            WorkerBase worker = current.RemoteWorker.GetComponent<WorkerBase>();
+            Workable workable = worker != null ? worker.GetWorkable() : null;
+            if (workable == null)
+            {
+                return -1f;
+            }
+            float p = workable.GetPercentComplete();
+            return p >= 0f && p <= 1f ? p : -1f;
+        }
+
+        private static void BuildPanelTexts(RemoteWorkTerminal terminal, Snapshot snap, System.Func<string, string> name)
+        {
+            int checkedCount = 0;
+            int allowedCount = 0;
+            bool allBusy = true;
+            foreach (Entry e in snap.Entries)
+            {
+                if (e.Checked)
+                {
+                    checkedCount++;
+                }
+                if (e.Allowed)
+                {
+                    allowedCount++;
+                    if (e.State != DockState.Busy)
+                    {
+                        allBusy = false;
+                    }
+                }
+            }
+            snap.ModeLine = snap.Restricted
+                ? ((string)MdcStrings.UI.MODE_LINE_RESTRICT).Replace("{Checked}", checkedCount.ToString()).Replace("{Count}", snap.Entries.Count.ToString())
+                : "";
+
+            RemoteWorkerDock current = terminal.CurrentDock;
+            if (current != null)
+            {
+                string dockName = name(UI.StripLinkFormatting(current.GetProperName()));
+                if (snap.SessionActive)
+                {
+                    snap.StatusTitle = ((string)MdcStrings.UI.STATUS_WORKING).Replace("{Dock}", dockName);
+                    ChoreDriver driver = current.RemoteWorker != null ? current.RemoteWorker.GetComponent<ChoreDriver>() : null;
+                    Chore chore = driver != null ? driver.GetCurrentChore() : null;
+                    snap.StatusDetail = chore == null
+                        ? (string)MdcStrings.UI.STATUS_STARTING_DETAIL
+                        : ((string)MdcStrings.UI.STATUS_WORKING_DETAIL)
+                            .Replace("{Task}", name(TaskName(chore)))
+                            .Replace("{Priority}", PriorityText(chore.masterPriority));
+                    return;
+                }
+                snap.StatusTitle = ((string)MdcStrings.UI.STATUS_STANDBY).Replace("{Dock}", dockName);
+                Entry cur = snap.Entries.Find(e => e.IsCurrent);
+                snap.StatusDetail = cur != null && cur.HasWork
+                    ? ((string)MdcStrings.UI.STATUS_STANDBY_DETAIL)
+                        .Replace("{Task}", name(TaskName(cur.Best.chore)))
+                        .Replace("{Priority}", PriorityText(cur.Best.masterPriority))
+                    : "";
+                return;
+            }
+            if (allowedCount == 0)
+            {
+                bool noneChecked = snap.Restricted && snap.Entries.Count > 0;
+                snap.StatusTitle = noneChecked ? (string)MdcStrings.UI.STATUS_NONE_CHECKED : (string)MdcStrings.UI.STATUS_NO_DOCKS;
+                snap.StatusDetail = noneChecked ? (string)MdcStrings.UI.STATUS_NONE_CHECKED_DETAIL : (string)MdcStrings.UI.STATUS_NO_DOCKS_DETAIL;
+                return;
+            }
+            if (allBusy)
+            {
+                snap.StatusTitle = MdcStrings.UI.STATUS_WAITING;
+                snap.StatusDetail = MdcStrings.UI.STATUS_ALL_BUSY_DETAIL;
+                return;
+            }
+            snap.StatusTitle = MdcStrings.UI.STATUS_IDLE;
+            snap.StatusDetail = MdcStrings.UI.STATUS_IDLE_DETAIL;
         }
 
         private static string BuildStatus(RemoteWorkTerminal terminal, Snapshot snap)
