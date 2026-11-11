@@ -132,17 +132,47 @@ namespace MultiDockController
         }
     }
 
-    /// <summary>作业坞生成时：按开关把坞里存着、已经用不上的润滑油 / 粘渣油掉出来（旧存档）。炼机器人用的钢不动。</summary>
-    internal sealed class LubricantCleanup : KMonoBehaviour
+    /// <summary>
+    /// 旧存档清理：按开关把已经用不上的润滑油 / 粘渣油掉出来。
+    /// - 作业坞自己的存储：坞生成时清一次（炼机器人用的钢不动）。
+    /// - 坞里机器人身上的存储：机器人可能比坞晚生成，所以每秒看一眼，每台机器人清一次。
+    /// </summary>
+    internal sealed class LubricantCleanup : KMonoBehaviour, ISim1000ms
     {
+#pragma warning disable CS0649 // 由游戏注入
+        [MyCmpGet]
+        private RemoteWorkerDock dock;
+#pragma warning restore CS0649
+
+        private RemoteWorkerSM cleanedRobot;
+
         protected override void OnSpawn()
         {
             base.OnSpawn();
-            if (LubricantOption.IsVanilla)
+            if (!LubricantOption.IsVanilla)
+            {
+                DropUnused(GetComponent<Storage>());
+            }
+        }
+
+        public void Sim1000ms(float dt)
+        {
+            if (LubricantOption.IsVanilla || dock == null)
             {
                 return;
             }
-            Storage storage = GetComponent<Storage>();
+            RemoteWorkerSM robot = dock.RemoteWorker;
+            if (robot == null || robot == cleanedRobot)
+            {
+                return;
+            }
+            cleanedRobot = robot;
+            DropUnused(robot.GetComponent<Storage>());
+        }
+
+        /// <summary>把存储里用不上的润滑油 / 粘渣油掉出来（液体会装成瓶掉在地上）。</summary>
+        private static void DropUnused(Storage storage)
+        {
             if (storage == null)
             {
                 return;

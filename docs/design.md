@@ -244,7 +244,7 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 - **两个开关的关系**：粘渣油只能由消耗的润滑油变来，所以关「需要润滑油」就等于也不产粘渣油。「排放粘渣油」只在需要润滑油时才有意义。
 - **新增补丁**（P6–P10）：
   - P6 `RemoteWorkerDockConfig.CreateBuildingDef` 后缀：去掉接口。
-  - P7 `DoPostConfigureComplete` 后缀：去掉 consumer / dispenser，挂 `LubricantCleanup`，旧存档的油 / 渣排到地上，钢不动。
+  - P7 `DoPostConfigureComplete` 后缀：去掉 consumer / dispenser，挂 `LubricantCleanup`：旧存档里坞的存储（生成时）和坞里机器人身上的存储（每秒检查，每台机器人一次）中用不上的油 / 渣装瓶掉出来，钢不动。
   - P8 `RemoteWorkerSM.TickResources` 前缀：只耗电，或者耗电 + 耗油但不产渣。
   - P9 `RemoteWorkerSM.States.InitializeStates` 后缀：在 `drain_gunk` / `fill_oil` 两个状态的 Enter 最前面插一个 `GoTo`，原版的 `ToggleWork`（连动画）不会开始。
   - P10 `RemoteWorkerOilMonitor.Oil` getter 后缀：不需要油时，当成油是满的，不出缺油提示。
