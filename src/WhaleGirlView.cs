@@ -3,27 +3,27 @@ using UnityEngine;
 namespace MultiDockController
 {
     /// <summary>
-    /// #18 控制器里的啾啾：控制 WhaleGirlPuppetConfig 那个人偶在控制器上演什么。
-    /// - 开工：先播原版「蹲着吃」（anim_eat_floor，手里的食物换成数据磁盘），再接原版操作动画
-    ///   working_pre → 随机 working_loop_N 循环；收工：working_pst。
-    /// - 待命（有磁盘、没人操作）：直接循环操作动画。
-    /// - 没磁盘或复制人在操作：隐藏。
-    /// 人偶站在控制器的操作格（和复制人操作时同一个位置、同一层）。不存档，每次按全息的状态现算。
+    /// #18 控制器里的啾啾。动画是 mod 自带的 rcplus_whale_kanim（anim/assets/rcplus_whale/，由 tools/build-kanim 生成）：
+    /// - eat：拿出一张数据磁盘，磁盘发光变成三角饭团，吃掉（约 4.5 秒，播一次）；
+    /// - work：站在圆台上操作的循环（约 5 秒一圈）。
+    /// 什么时候演：
+    /// - 全息开工时她刚出现（或出现后还没吃过）：先 eat，再一直 work；
+    /// - 连着接下一件活：不再吃，继续 work；
+    /// - 待命（有磁盘、没人操作）：work；
+    /// - 没磁盘或复制人在操作：隐藏，下次出现时重新吃。
+    /// 她的位置已经烘进动画里（站在圆台中间、头盔下面），所以特效物体放在控制器的原点，层级和复制人操作时一样（BuildingUse）。
+    /// 不存档：每次根据全息的状态现算。
     /// </summary>
     internal sealed class WhaleGirlView
     {
-        private const string EatAnimFile = "anim_eat_floor_kanim";
-        /// <summary>吃饭动画里手上食物的符号名。</summary>
-        private const string HeldSymbol = "object";
-
-        private enum Phase { Hidden, Eating, Starting, Looping, Ending }
+        public const string AnimName = "rcplus_whale_kanim";
+        private const string EatAnim = "eat";
+        private const string WorkAnim = "work";
 
         private readonly RemoteWorkTerminal terminal;
         private KBatchedAnimController kbac;
-        private KAnimFile eatFile;
-        private Phase phase = Phase.Hidden;
-        private bool stopAfterLoop;
-        private int loopCount = -1;
+        /// <summary>这次出现以后吃过没有。</summary>
+        private bool fed;
 
         public WhaleGirlView(RemoteWorkTerminal terminal)
         {
@@ -36,115 +36,61 @@ namespace MultiDockController
             {
                 return true;
             }
-            GameObject prefab = Assets.GetPrefab(new Tag(WhaleGirlPuppetConfig.ID));
-            if (prefab == null)
+            if (terminal == null || Assets.GetAnim(AnimName) == null)
             {
                 return false;
             }
-            int cell = Grid.PosToCell(terminal);
-            Vector3 pos = Grid.CellToPosCBC(cell, Grid.SceneLayer.BuildingUse);
-            GameObject go = GameUtil.KInstantiate(prefab, pos, Grid.SceneLayer.BuildingUse);
-            go.SetActive(true);
-            kbac = go.GetComponent<KBatchedAnimController>();
-            kbac.onAnimComplete += OnAnimComplete;
-            eatFile = Assets.GetAnim(EatAnimFile);
-            HoldDataDisk(go);
-            CountLoops();
-            go.SetActive(false);
+            Vector3 pos = terminal.transform.GetPosition();
+            pos.z = Grid.GetLayerZ(Grid.SceneLayer.BuildingUse);
+            kbac = FXHelpers.CreateEffect(AnimName, pos, null, false, Grid.SceneLayer.BuildingUse, true);
+            kbac.destroyOnAnimComplete = false;
+            kbac.gameObject.SetActive(false);
             return true;
         }
 
-        /// <summary>吃饭动画里手上的食物换成数据磁盘（占位；以后换成「磁盘 → 三角饭团」）。</summary>
-        private static void HoldDataDisk(GameObject go)
-        {
-            GameObject disk = Assets.GetPrefab(DatabankHelper.TAG);
-            KBatchedAnimController diskAnim = disk != null ? disk.GetComponent<KBatchedAnimController>() : null;
-            KAnimFile file = diskAnim != null && diskAnim.AnimFiles != null && diskAnim.AnimFiles.Length > 0 ? diskAnim.AnimFiles[0] : null;
-            KAnim.Build build = file != null ? file.GetData().build : null;
-            if (build == null || build.symbols == null || build.symbols.Length == 0)
-            {
-                return;
-            }
-            KAnim.Build.Symbol symbol = build.GetSymbol("object") ?? build.symbols[0];
-            go.GetComponent<SymbolOverrideController>().AddSymbolOverride(HeldSymbol, symbol, 0);
-        }
+        private bool Visible => kbac != null && kbac.gameObject.activeSelf;
 
-        private void CountLoops()
-        {
-            KAnimFile interacts = Assets.GetAnim("anim_interacts_remote_terminal_kanim");
-            KAnimFileData data = interacts != null ? interacts.GetData() : null;
-            loopCount = 0;
-            while (data != null && data.GetAnim("working_loop_" + (loopCount + 1)) != null)
-            {
-                loopCount++;
-            }
-        }
-
-        private void PlayRandomLoop()
-        {
-            int n = loopCount > 0 ? Random.Range(1, loopCount + 1) : 1;
-            kbac.Play("working_loop_" + n, KAnim.PlayMode.Once);
-        }
-
-        /// <summary>全息开工：先吃磁盘，再上岗。</summary>
+        /// <summary>全息开工：这次出现后还没吃过就先吃一口，然后一直工作。</summary>
         public void StartSession()
         {
             if (!Ensure())
             {
                 return;
             }
+            if (fed && Visible)
+            {
+                return;
+            }
             Show();
-            stopAfterLoop = false;
-            if (eatFile != null)
-            {
-                phase = Phase.Eating;
-                kbac.AddAnimOverrides(eatFile, 10f);
-                kbac.Play("working_pre", KAnim.PlayMode.Once);
-                kbac.Queue("working_loop", KAnim.PlayMode.Once);
-                kbac.Queue("working_pst", KAnim.PlayMode.Once);
-            }
-            else
-            {
-                phase = Phase.Starting;
-                kbac.Play("working_pre", KAnim.PlayMode.Once);
-            }
+            fed = true;
+            kbac.Play(EatAnim, KAnim.PlayMode.Once);
+            kbac.Queue(WorkAnim, KAnim.PlayMode.Loop);
         }
 
         /// <summary>待命或正在干：保持在岗（已经在演就不打断）。</summary>
         public void ShowStandby()
         {
-            if (!Ensure())
+            if (!Ensure() || Visible)
             {
                 return;
             }
-            stopAfterLoop = false;
-            if (phase == Phase.Hidden || phase == Phase.Ending)
-            {
-                Show();
-                phase = Phase.Starting;
-                kbac.Play("working_pre", KAnim.PlayMode.Once);
-            }
+            Show();
+            kbac.Play(WorkAnim, KAnim.PlayMode.Loop);
         }
 
         public void Hide()
         {
-            if (kbac == null || phase == Phase.Hidden)
+            if (Visible)
             {
-                return;
+                kbac.gameObject.SetActive(false);
             }
-            if (eatFile != null)
-            {
-                kbac.RemoveAnimOverrides(eatFile);
-            }
-            phase = Phase.Hidden;
-            kbac.gameObject.SetActive(false);
+            fed = false;
         }
 
         public void Destroy()
         {
             if (kbac != null)
             {
-                kbac.onAnimComplete -= OnAnimComplete;
                 Util.KDestroyGameObject(kbac.gameObject);
                 kbac = null;
             }
@@ -155,36 +101,6 @@ namespace MultiDockController
             if (!kbac.gameObject.activeSelf)
             {
                 kbac.gameObject.SetActive(true);
-            }
-        }
-
-        private void OnAnimComplete(HashedString anim)
-        {
-            switch (phase)
-            {
-                case Phase.Eating:
-                    if (anim == (HashedString)"working_pst")
-                    {
-                        kbac.RemoveAnimOverrides(eatFile);
-                        phase = Phase.Starting;
-                        kbac.Play("working_pre", KAnim.PlayMode.Once);
-                    }
-                    break;
-                case Phase.Starting:
-                    phase = Phase.Looping;
-                    PlayRandomLoop();
-                    break;
-                case Phase.Looping:
-                    if (stopAfterLoop)
-                    {
-                        phase = Phase.Ending;
-                        kbac.Play("working_pst", KAnim.PlayMode.Once);
-                    }
-                    else
-                    {
-                        PlayRandomLoop();
-                    }
-                    break;
             }
         }
     }

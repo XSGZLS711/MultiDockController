@@ -5,18 +5,19 @@
 ## 流程
 
 1. **准备帧**：一个目录里放透明底 PNG 和一个 `clips.json`（写清楚有哪些动画、每帧用哪张图、停多久、放在哪）。格式见 `make_scml.py` 开头的说明。
-   - #18 的原型帧由 `prepare_prototype.py` 生成：
+   - #18 啾啾的帧由 `key_frames.py` 从即梦视频抠出来（纯色背景抠像、去溢色、统一颜色、脚底对齐），顺手写好 `clips.json`：
      ```
-     python3 tools/build-kanim/prepare_prototype.py art/whale-girl/src build/whale-frames
+     # 工作目录里先放好 raw/eat1、raw/eat2、raw/work 三段 24 帧/秒的抽帧，见脚本开头
+     python3 tools/build-kanim/key_frames.py
      ```
-     需要 Pillow。
+     需要 numpy、Pillow。输出在工作目录的 `frames/`。
 2. **生成 scml**（只用 Python 标准库）：
    ```
-   python3 tools/build-kanim/make_scml.py build/whale-frames build/whale-scml
+   python3 tools/build-kanim/make_scml.py frames scml
    ```
 3. **转 kanim**（Windows，PowerShell）：
    ```
-   powershell -File tools\build-kanim\build.ps1 -Scml build\whale-scml\rcplus_whale.scml
+   powershell -File tools\build-kanim\build.ps1 -Scml scml\rcplus_whale.scml
    ```
    结果写到 `anim/assets/rcplus_whale/`，有三个文件：`rcplus_whale_anim.bytes`、`rcplus_whale_build.bytes`、`rcplus_whale_0.png`。这三个文件提交进仓库，编译时会拷进 mod 目录，游戏里就是 `rcplus_whale_kanim`。
 
@@ -24,4 +25,9 @@
 
 - 1 格 = 100 像素，y 向上，原点是建筑的原点（远程控制器 3×3 格，原点在底边中间偏左）。
 - 帧图的枢轴在底边中点，所以 `anchor` 就是她脚下的位置。
-- 远程控制器上她站在圆台中间、头盔下面：`anchor = [36, 31]`，人物高约 175 像素。对位图见 `docs/art-preview/alignment.png`。
+- 远程控制器上她站在圆台中间、头盔下面：脚底在 `[36, 31]`，人物高约 175 像素。帧图里脚底离底边 6 像素，所以 `clips.json` 的 `anchor` 写 `[36, 25]`。对位图见 `docs/art-preview/alignment.png`。
+
+## 注意
+
+- 从 Mac 打包 scml 目录传到 Windows 时用 `COPYFILE_DISABLE=1 tar …`，否则会夹带 `._xxx.png`，kanimal 读图时报 `Parameter is not valid`。
+- 现在的图集：84 张 200×220 帧，打包成一张 2048×2048（约 3.6 MB）。再加帧就会超出，到时候要裁透明边或降帧。

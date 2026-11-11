@@ -12,5 +12,9 @@ $tmp = Join-Path $env:TEMP "build-kanim-$name"
 Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
 & $Kanimal kanim -o $tmp $Scml
 New-Item -ItemType Directory -Force $out | Out-Null
-Get-ChildItem $tmp | ForEach-Object { Copy-Item $_.FullName (Join-Path $out $_.Name) -Force }
+# kanimal-SE 1.3.31 出的图集叫 <name>.png，游戏要的是 <name>_0.png
+Get-ChildItem $tmp | ForEach-Object {
+  $dest = if ($_.Name -eq "$name.png") { "${name}_0.png" } else { $_.Name }
+  Copy-Item $_.FullName (Join-Path $out $dest) -Force
+}
 Get-ChildItem $out | ForEach-Object { "{0} {1}" -f $_.Name, $_.Length }

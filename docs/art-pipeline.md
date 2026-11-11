@@ -2,15 +2,15 @@
 
 目标：缺氧复制人画风的大肥鱼，站在远程控制器的圆台上；全息开工时先「吃」一张数据磁盘（磁盘在手里变成三角饭团），然后一直操作控制器。全部自己画、自己做动画，不借原版骨架和原版吃饭动作。
 
-现在测试版里的「原版骨架人偶」只是**临时占位**，素材做好就换掉。
+2026-11-12 起游戏里用的就是这套自制动画（`anim/assets/rcplus_whale/`），之前的原版骨架人偶已删掉。成品预览在 `docs/art-preview/kanim/`。
 
 ## 流程
 
 1. **设定图**（本文第 1 节的提示词）：出 3–4 版，Lucian 定稿。
 2. **关键帧**：照定稿，在控制器同一站位、同一画布出关键姿势（吃 5 张、工作 3 张）。
 3. **动起来**：即梦「首尾帧」把相邻关键帧生成短视频。
-4. **抠像、抽帧、缩放**：沿用 desk-fish 的 `tools/clips/anim.mjs` 抠像流程，见第 3 节。
-5. **转游戏动画**：`tools/build-kanim`（make_scml.py → kanimal-SE），放进 `anim/assets/rcplus_whale/`，`WhaleGirlView` 改回播自制 kanim。
+4. **抠像、抽帧、缩放**：`tools/build-kanim/key_frames.py`，见第 3 节。
+5. **转游戏动画**：`tools/build-kanim`（make_scml.py → kanimal-SE），放进 `anim/assets/rcplus_whale/`，`WhaleGirlView` 播它。
 
 ## 参考图（docs/art-preview/refs/）
 
@@ -71,4 +71,10 @@
 - **背景**：生成视频用**纯绿幕**，沿用 desk-fish `tools/clips/anim.mjs` 的绿幕抠像（色相 70–170）。她身上是蓝色和白色，不会被抠掉。
 - **例外**：「吃」的饭团中间有绿叶，会被绿幕当成背景抠掉。所以这一段改用**品红色背景**（#FF00FF），抠像时把色相范围改到品红；或者用 desk-fish 里 macOS 自带主体分割（`subject-mask.swift`）兜底。
 - **抽帧**：ffmpeg 按 12 帧 / 秒抽，缩到人物 175 像素高，贴进 200×220 画布（脚底对齐，用第一帧定位置），输出透明 PNG 序列。
+- **实际做法**（`key_frames.py`）：
+  - 24 帧/秒抽帧，每段均匀挑帧：吃两段各 27 帧、工作 30 帧，共 84 帧。首尾那一帧就是原关键图，颜色比视频鲜艳，不要，免得一闪。
+  - 背景色取四边 10 像素的中位数，按色差算透明度；边缘去品红 / 绿溢色。
+  - 每帧把人物平均色拉向同一张参考帧（每通道最多 ±30），压住视频开头结尾往关键图颜色漂的问题。
+  - 品红段脚边有一圈粉色地面反光，脚附近偏粉的像素直接去掉。
+  - 吃 12 帧/秒（约 4.5 秒），工作 6 帧/秒（约 5 秒一圈）。
 - **转换**：PNG 序列 + clips.json → `tools/build-kanim/make_scml.py` → `build.ps1`（kanimal-SE）→ `anim/assets/rcplus_whale/`。

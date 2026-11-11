@@ -293,25 +293,19 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   - 注册表都是写时复制，后台线程读也安全。
 - **状态栏**：「全息投影：操作中（磁盘 N 张）/ 待命（磁盘 N 张）/ 缺少数据磁盘」，都是中性信息。
 - **存档**：没有新的存档字段（磁盘就在原版的格里）。读档时如果全息正在会话中，会话不会恢复（原版的坞锁本来就不存档），机器人回坞后重新开始。
-- **没做**：美术（#18：在控制器里画啾啾）；全息机器人没有继承移动速度（#8 只对复制人生效）。
+- **没做**：全息机器人没有继承移动速度（#8 只对复制人生效）。
 
 ### 7.5 #18 控制器里的啾啾
 
-- **最终目标**：缺氧复制人画风的啾啾（大肥鱼）站在控制器里操作，全部自制动画。流程和提示词见 `docs/art-pipeline.md`。
-- **现在的原版骨架人偶只是临时占位**（2026-11-11 Lucian 觉得效果不够，决定全部自制）；素材做好后 `WhaleGirlView` 改回播自制 kanim。
-- **做法**：用原版复制人的骨架做人偶（`WhaleGirlPuppetConfig`），照抄原版远程作业机器人。
-  - 动画：`body_comp_default` + `anim_idles_default` + `anim_interacts_remote_terminal`。
-  - 符号替换（`SymbolOverrideController`）+ `Accessorizer.ApplyBodyData` 套发型、脸、衣服。
-  - 没有复制人身份、大脑、导航，去掉了 `SaveLoadRoot`，不存档。
-- **外观**：都在 `WhaleGirlPuppetConfig.Look()`。
-  - 现在用最接近的原版部件：蓝色头发 hair_032，衣服是原版机器人那一套。
-  - 以后画好她自己的部件（长卷发 + 呆毛 + 鲸鱼鳍、女仆裙 + 围裙），只改这里。
-  - 描图模板：`docs/art-preview/templates/`，原版部件 PNG 带尺寸和枢轴。
-  - 画风参考：`docs/art-preview/vanilla-dupe-on-terminal.png`，原版复制人在控制器上的操作姿势。图里多出来的绿点、护目镜等是游戏里默认隐藏的挂点，实际不显示。
-- **位置**：人偶放在控制器的操作格，和复制人操作时同一个位置、同一层（`BuildingUse`）。
-- **动画顺序**（`WhaleGirlView`）：
-  - 全息开工：先播原版「蹲着吃」`anim_eat_floor`（working_pre / loop / pst），手上的食物符号 `object` 换成数据磁盘；然后 `working_pre` → 随机 `working_loop_N` 循环。
-  - 待命（有磁盘、没人操作）：直接进入操作循环。
-  - 没磁盘或复制人在操作：隐藏。
-  - 「磁盘 → 三角饭团」的变化以后接在吃的动画里。
-- **转换脚本** `tools/build-kanim` 保留，以后做「磁盘变饭团」这类单独的帧动画用。之前的占位 kanim 已经不打包了。
+- **样子**：缺氧复制人画风的啾啾（大肥鱼），全部自制动画，不借原版骨架和原版吃饭动作。设定图定稿 A1，流程和提示词见 `docs/art-pipeline.md`，成品预览在 `docs/art-preview/kanim/`。
+- **动画**：mod 自带的 `rcplus_whale_kanim`（`anim/assets/rcplus_whale/`），一个符号 `girl`，84 帧整图，图集 2048×2048。
+  - `eat`（54 帧，约 4.5 秒）：拿出数据磁盘 → 发光变成三角饭团 → 吃掉。
+  - `work`（30 帧，约 5 秒一圈，循环）：站在圆台上操作。
+  - 她的站位烘进了动画（脚在建筑原点 `[36, 31]`，人物约 175 像素高），所以 `WhaleGirlView` 用 `FXHelpers.CreateEffect` 把特效放在控制器原点，层级 `BuildingUse`，和复制人操作时同一层。
+- **什么时候演**（`WhaleGirlView`，`HologramOperator` 每秒调一次）：
+  - 全息开工时，如果她这次出现后还没吃过：先 `eat` 一次，再一直 `work`；连着接下一件活不再吃。
+  - 待命（有磁盘、没人操作）：`work`。
+  - 没磁盘或复制人在操作：隐藏；下次出现重新吃。
+  - 不存档，读档后按全息的状态现算。
+- **之前的原版骨架人偶**（`WhaleGirlPuppetConfig`）和描图用的原版部件模板已删掉。
+- **还能改进的**：`eat` 结尾（面朝前拍手）和 `work` 开头（双手伸向控制台）姿势不一样，接上时会跳一下；饭团在 `eat` 最后一下子消失；绿幕那段亮度有轻微起伏。
