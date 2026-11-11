@@ -58,3 +58,49 @@ namespace MultiDockController
         }
     }
 }
+
+namespace MultiDockController
+{
+    /// <summary>P6（#5）：作业坞的液体进口 / 出口按开关去掉。</summary>
+    [HarmonyPatch(typeof(RemoteWorkerDockConfig), nameof(RemoteWorkerDockConfig.CreateBuildingDef))]
+    internal static class RemoteWorkerDockConfig_CreateBuildingDef_Patch
+    {
+        private static void Postfix(BuildingDef __result) => LubricantOption.AdjustDef(__result);
+    }
+
+    /// <summary>P7（#5）：去掉作业坞的进油 / 排渣组件，挂上旧存档清理。</summary>
+    [HarmonyPatch(typeof(RemoteWorkerDockConfig), nameof(RemoteWorkerDockConfig.DoPostConfigureComplete))]
+    internal static class RemoteWorkerDockConfig_DoPostConfigureComplete_Patch
+    {
+        private static void Postfix(GameObject go) => LubricantOption.AdjustPrefab(go);
+    }
+
+    /// <summary>P8（#5）：机器人每秒耗油 / 产粘渣按开关跳过。</summary>
+    [HarmonyPatch(typeof(RemoteWorkerSM), nameof(RemoteWorkerSM.TickResources))]
+    internal static class RemoteWorkerSM_TickResources_Patch
+    {
+        private static bool Prefix(RemoteWorkerSM __instance, float dt) => LubricantOption.TickResources(__instance, dt);
+    }
+
+    /// <summary>P9（#5）：回坞保养跳过排渣 / 加油两步（连动画一起）。</summary>
+    [HarmonyPatch(typeof(RemoteWorkerSM.States), nameof(RemoteWorkerSM.States.InitializeStates))]
+    internal static class RemoteWorkerSM_States_InitializeStates_Patch
+    {
+        private static void Postfix(RemoteWorkerSM.States __instance) => LubricantOption.RewireMaintenance(__instance);
+    }
+
+    /// <summary>P10（#5）：不需要润滑油时，机器人的「缺油」状态不再出现。</summary>
+    [HarmonyPatch(typeof(RemoteWorkerOilMonitor), nameof(RemoteWorkerOilMonitor.Oil), MethodType.Getter)]
+    internal static class RemoteWorkerOilMonitor_Oil_Patch
+    {
+        private const float PretendFull = 20f;
+
+        private static void Postfix(ref float __result)
+        {
+            if (!LubricantOption.NeedsLubricant)
+            {
+                __result = PretendFull;
+            }
+        }
+    }
+}
