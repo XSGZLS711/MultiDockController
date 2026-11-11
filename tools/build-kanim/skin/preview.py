@@ -1,0 +1,141 @@
+# 套好部件的啾啾在远程控制器里的离线预览
+import sys, os, subprocess
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from kanim_render import build, anim, render
+import assemble as A
+
+V = A.V
+tb = build(os.path.join(V, 'remote_work_terminal_build.bytes'))
+ta = anim(os.path.join(V, 'remote_work_terminal_anim.bytes'))
+tatlas = Image.open(os.path.join(V, 'remote_work_terminal_0.png'))
+ib = build(os.path.join(V, 'anim_interacts_remote_terminal_build.prefab'))
+ia = anim(os.path.join(V, 'anim_interacts_remote_terminal_anim.prefab'))
+iatlas = Image.open(os.path.join(V, 'anim_interacts_remote_terminal_0.png'))
+
+skin, db, datlas = A.make_skin()
+# 控制器操作动画自带的头盔、弹簧也转成图片帧，和她的部件合成一个 build
+W, H = iatlas.size
+merged = dict(skin)
+for sym, frs in ib.items():
+    out = []
+    for f in frs:
+        u1, v1, u2, v2 = f['uv']
+        out.append(dict(f, img=iatlas.crop((round(u1 * W), round(v1 * H), round(u2 * W), round(v2 * H))).resize((max(1, round(f['w'])), max(1, round(f['h']))))))
+    merged[sym] = out
+
+# 头发：放在头的局部坐标里（和 snapto_headshape 用同一个变换）
+hf, _ = A.vanilla_frame_img(db, datlas, 'snapto_headshape', 0)
+HX, HY, HW, HH = hf['x'], hf['y'], hf['w'], hf['h']
+head_top = HY - HH / 2
+
+
+def hair_frame(part, width, top_frac, top_at):
+    s = width / part.width
+    im = part.resize((round(part.width * s), round(part.height * s)), Image.LANCZOS)
+    cy = top_at + (0.5 - top_frac) * im.height
+    return dict(fn=0, dur=1, x=HX, y=cy, w=im.width, h=im.height, img=im)
+
+
+FRONT = hair_frame(A.PARTS['hair_f'], HW * 1.42, 0.27, head_top - 18)
+FRONT_S = hair_frame(A.PARTS['hair_s'], HW * 1.25, 0.27, head_top - 18)
+BACK = hair_frame(A.PARTS['hair_back'], HW * 1.45, 0.06, head_top - 22)
+merged['her_hair'] = [FRONT]
+merged['her_hair_s'] = [FRONT_S]
+merged['her_back_hair'] = [BACK]
+
+HIDE_BODY = set()
+
+
+def body_elements(name, i, helmet_up=False):
+    els = [dict(e) for e in ia[name][min(i, len(ia[name]) - 1)] if e['a'] > 0]
+    head = next((e for e in els if e['sym'] == 'snapto_headshape'), None)
+    # 背影（这一帧没有眼睛）：长发盖在背上，画在头后面、身体前面；没有刘海
+    back_view = head is not None and not any(e['sym'] == 'snapto_eyes' for e in els)
+    out = []
+    for e in els:
+        s = e['sym']
+        if s == 'snapto_hair':
+            if head and not back_view:
+                out.append(dict(head, sym='her_hair_s' if e['fr'] == 1 else 'her_hair', fr=0))
+            continue
+        if helmet_up and s in ('helmet_int', 'spring2', 'helmet', 'spring'):
+            continue
+        if helmet_up and s == 'snapto_headshape' and not back_view:
+            out.append(dict(head, sym='her_hair', fr=0))
+        if s in merged:
+            out.append(e)
+    if head and not back_view:
+        out.append(dict(head, sym='her_back_hair', fr=0))   # 最后 = 最靠后：后发跟着头，画在身体后面
+    if head and back_view:
+        # 背影：长发盖住后脑和整个背，只有最前面那只手 / 胳膊在头发前面
+        k = 0
+        while k < len(out) and out[k]['sym'] in ('hand_paint', 'cuff', 'arm_lower_sleeve', 'arm_lower', 'arm_sleeve', 'arm_upper'):
+            k += 1
+        out.insert(k, dict(head, sym='her_back_hair', fr=0))
+    return out
+
+
+SC = 0.5
+CW, CH = 360, 340
+ORG = (180, 325)
+
+
+def frame(bname, i, helmet_up=False, label=None):
+    c = Image.new('RGBA', (CW, CH), (60, 64, 72, 255))
+    els = ta[bname][min(i, len(ta[bname]) - 1)]
+    render(c, [(tb, tatlas, [e for e in els if e['sym'] != 'railing_fg'])], scale=SC, origin=ORG)
+    render(c, [(merged, None, body_elements(bname, i, helmet_up))], scale=SC, origin=ORG)
+    if not helmet_up:
+        render(c, [(tb, tatlas, [e for e in els if e['sym'] == 'railing_fg'])], scale=SC, origin=ORG)
+    else:
+        # 头盔不落下的版本：控制器换成 working_pre 最后一帧的样子（头盔在上面），栏杆照画
+        pass
+    c = c.resize((CW * 2, CH * 2), Image.LANCZOS)
+    if label:
+        d = ImageDraw.Draw(c)
+        d.text((14, 10), label, fill=(255, 255, 255), font=ImageFont.load_default(size=26))
+    return c.convert('RGB')
+
+
+def frame_helmet_up(lname, i, label):
+    """工作循环的身体动作，但控制器停在头盔升起的样子（working_pre 第 20 帧那种），她的前发照常画。"""
+    c = Image.new('RGBA', (CW, CH), (60, 64, 72, 255))
+    bels = ta[lname][min(i, len(ta[lname]) - 1)]
+    up = ta['off'][0]
+    helmet = [e for e in up if e['sym'] in ('helmet', 'spring')]
+    render(c, [(tb, tatlas, [e for e in bels if e['sym'] != 'railing_fg'] + helmet)], scale=SC, origin=ORG)
+    render(c, [(merged, None, body_elements(lname, i, helmet_up=True))], scale=SC, origin=ORG)
+    render(c, [(tb, tatlas, [e for e in bels if e['sym'] == 'railing_fg'])], scale=SC, origin=ORG)
+    c = c.resize((CW * 2, CH * 2), Image.LANCZOS)
+    ImageDraw.Draw(c).text((14, 10), label, fill=(255, 255, 255), font=ImageFont.load_default(size=26))
+    return c.convert('RGB')
+
+
+if __name__ == '__main__':
+    outdir = sys.argv[1] if len(sys.argv) > 1 else A.OUT
+    shots = [
+        frame('working_pre', 18, label='working_pre: walking up'),
+        frame('working_pre', 40, label='working_pre: at the console'),
+        frame('working_loop_1', 30, label='working_loop_1 (helmet down)'),
+        frame('working_loop_3', 40, label='working_loop_3 (helmet down)'),
+        frame_helmet_up('working_loop_1', 30, 'loop_1, helmet left up'),
+        frame('working_pst', 50, label='working_pst: going down'),
+    ]
+    cols = 3
+    sheet = Image.new('RGB', (cols * CW * 2, 2 * CH * 2))
+    for k, s in enumerate(shots):
+        sheet.paste(s, ((k % cols) * CW * 2, (k // cols) * CH * 2))
+    sheet.save(os.path.join(outdir, 'assembled-preview.png'))
+    if '--mp4' in sys.argv:
+        tmp = '/tmp/asm'
+        os.makedirs(tmp, exist_ok=True)
+        for f in os.listdir(tmp):
+            os.remove(os.path.join(tmp, f))
+        n = 0
+        for name in ['working_pre', 'working_loop_1', 'working_loop_2', 'working_pst']:
+            for i in range(len(ta[name])):
+                frame(name, i).save(f'{tmp}/{n:04d}.png'); n += 1
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-framerate', '30', '-i', f'{tmp}/%04d.png', '-vf', 'scale=540:-2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '26', os.path.join(outdir, 'assembled-loop.mp4')], check=True)
+    print('done')
