@@ -27,6 +27,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- legacy/ 只是旧版反编译源码，供对照，不参与编译 -->
+    <Compile Remove="legacy/**" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include="mod.yaml;mod_info.yaml" />
   </ItemGroup>
 
