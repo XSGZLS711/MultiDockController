@@ -4,13 +4,14 @@ using UnityEngine;
 
 namespace MultiDockController
 {
-    /// <summary>P1：给远程控制器挂上调度组件。</summary>
+    /// <summary>P1：给远程控制器挂上调度组件；按设置去掉数据磁盘相关组件（#7）。</summary>
     [HarmonyPatch(typeof(RemoteWorkTerminalConfig), nameof(RemoteWorkTerminalConfig.DoPostConfigureComplete))]
     internal static class RemoteWorkTerminalConfig_DoPostConfigureComplete_Patch
     {
         private static void Postfix(GameObject go)
         {
             go.AddOrGet<MultiDockControllerComponent>();
+            DataDiskOption.StripFromPrefab(go);
         }
     }
 
