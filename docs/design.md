@@ -295,14 +295,22 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 - **存档**：没有新的存档字段（磁盘就在原版的格里）。读档时如果全息正在会话中，会话不会恢复（原版的坞锁本来就不存档），机器人回坞后重新开始。
 - **没做**：美术（#18：在控制器里画啾啾）；全息机器人没有继承移动速度（#8 只对复制人生效）。
 
-### 7.5 #18 控制器里的啾啾（原型）
+### 7.5 #18 控制器里的啾啾
 
-- **做法**：游戏自己的 kanim（方案 B）。
-  - PNG 帧 → `tools/build-kanim/make_scml.py` 生成 scml → kanimal-SE 转成 kanim。工具装在仓库外。
-  - 结果放 `anim/assets/rcplus_whale/`，编译时拷进 mod 目录，游戏里叫 `rcplus_whale_kanim`。
-- **位置**：控制器 3×3 格（原图 294×307 px，1 格 ≈ 100 px）。啾啾站在圆台中间、头盔下面，脚底在建筑原点右 36 px、上 31 px，高约 175 px。这个位置直接烘进动画里，特效物体放在控制器原点，层级用 `BuildingUse`，和复制人操作时一样。对位图：`docs/art-preview/alignment.png`。
-- **动画**：
-  - `eat`：开工时播一次。原型暂用 tea.png 上下动两下。
-  - `work`：一直循环。原型用 write.png 上下轻浮 3 帧。
-- **显示规则**（`WhaleGirlView`，不存档）：全息正在操作，或者有磁盘、没有复制人在操作时显示；全息开工时先播 eat 再接 work；其它情况隐藏。
-- **素材**：`art/whale-girl/src/` 是从 desk-fish 拷来的 Lucian 自己的图。正式的「吃磁盘变饭团」「工作」帧以后用 AI 生成，Lucian 看过后再换。
+- **最终目标**：缺氧复制人画风的啾啾（大肥鱼）站在控制器里操作。
+- **做法**：用原版复制人的骨架做人偶（`WhaleGirlPuppetConfig`），照抄原版远程作业机器人。
+  - 动画：`body_comp_default` + `anim_idles_default` + `anim_interacts_remote_terminal`。
+  - 符号替换（`SymbolOverrideController`）+ `Accessorizer.ApplyBodyData` 套发型、脸、衣服。
+  - 没有复制人身份、大脑、导航，去掉了 `SaveLoadRoot`，不存档。
+- **外观**：都在 `WhaleGirlPuppetConfig.Look()`。
+  - 现在用最接近的原版部件：蓝色头发 hair_032，衣服是原版机器人那一套。
+  - 以后画好她自己的部件（长卷发 + 呆毛 + 鲸鱼鳍、女仆裙 + 围裙），只改这里。
+  - 描图模板：`docs/art-preview/templates/`，原版部件 PNG 带尺寸和枢轴。
+  - 画风参考：`docs/art-preview/vanilla-dupe-on-terminal.png`，原版复制人在控制器上的操作姿势。图里多出来的绿点、护目镜等是游戏里默认隐藏的挂点，实际不显示。
+- **位置**：人偶放在控制器的操作格，和复制人操作时同一个位置、同一层（`BuildingUse`）。
+- **动画顺序**（`WhaleGirlView`）：
+  - 全息开工：先播原版「蹲着吃」`anim_eat_floor`（working_pre / loop / pst），手上的食物符号 `object` 换成数据磁盘；然后 `working_pre` → 随机 `working_loop_N` 循环。
+  - 待命（有磁盘、没人操作）：直接进入操作循环。
+  - 没磁盘或复制人在操作：隐藏。
+  - 「磁盘 → 三角饭团」的变化以后接在吃的动画里。
+- **转换脚本** `tools/build-kanim` 保留，以后做「磁盘变饭团」这类单独的帧动画用。之前的占位 kanim 已经不打包了。
