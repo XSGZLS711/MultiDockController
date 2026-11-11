@@ -105,3 +105,13 @@ namespace MultiDockController
         }
     }
 }
+
+namespace MultiDockController
+{
+    /// <summary>P11（#6）：科技刚建好时，把远程控制器和远程作业坞挪到更早的科技。</summary>
+    [HarmonyPatch(typeof(Db), nameof(Db.Initialize))]
+    internal static class Db_Initialize_Patch
+    {
+        private static void Postfix() => TechOption.Apply();
+    }
+}
