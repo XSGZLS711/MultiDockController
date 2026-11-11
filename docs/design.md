@@ -297,7 +297,8 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 
 ### 7.5 #18 控制器里的啾啾
 
-- **最终目标**：缺氧复制人画风的啾啾（大肥鱼）站在控制器里操作。
+- **最终目标**：缺氧复制人画风的啾啾（大肥鱼）站在控制器里操作，全部自制动画。流程和提示词见 `docs/art-pipeline.md`。
+- **现在的原版骨架人偶只是临时占位**（2026-11-11 Lucian 觉得效果不够，决定全部自制）；素材做好后 `WhaleGirlView` 改回播自制 kanim。
 - **做法**：用原版复制人的骨架做人偶（`WhaleGirlPuppetConfig`），照抄原版远程作业机器人。
   - 动画：`body_comp_default` + `anim_idles_default` + `anim_interacts_remote_terminal`。
   - 符号替换（`SymbolOverrideController`）+ `Accessorizer.ApplyBodyData` 套发型、脸、衣服。
