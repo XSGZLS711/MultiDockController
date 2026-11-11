@@ -85,8 +85,20 @@ namespace MultiDockController
             public static LocString EARLY_TECH_TOOLTIP = "On: the Remote Controller and Remote Worker Dock are unlocked by a tier-3 research instead of the vanilla one.\nOff: vanilla.\nRequires a game restart.";
             public static LocString TERMINAL_USES_DATABANKS = "Controller consumes Data Banks";
             public static LocString TERMINAL_USES_DATABANKS_TOOLTIP = "On (vanilla): the controller needs Data Banks delivered to run.\nOff: it runs without Data Banks.\nRequires a game restart.";
+            public static LocString HOLOGRAM_OPERATOR = "Hologram operates the controller";
+            public static LocString HOLOGRAM_OPERATOR_TOOLTIP = "On: deliver food to a Remote Controller and a hologram operates it when no Duplicant does (fixed mid-level attributes and basic skills).\nOff: vanilla.\nRequires a game restart.";
             public static LocString INHERIT_ATTRIBUTES = "Worker inherits the operator's attributes";
             public static LocString INHERIT_ATTRIBUTES_TOOLTIP = "On: the remote worker moves at the operating Duplicant's movement speed (work speed and skills already come from the operator in vanilla).\nOff: vanilla.\nRequires a game restart.";
+        }
+
+        public static class HOLOGRAM
+        {
+            public static LocString RUNNING = "Hologram: operating ({Kcal} kcal left)";
+            public static LocString RUNNING_TOOLTIP = "A hologram is operating this controller in place of a Duplicant.\nIt burns food while it works; Duplicants still take priority between tasks.";
+            public static LocString READY = "Hologram: standing by ({Kcal} kcal)";
+            public static LocString READY_TOOLTIP = "The hologram takes over when no Duplicant comes to operate this controller.";
+            public static LocString NO_FOOD = "Hologram: needs food";
+            public static LocString NO_FOOD_TOOLTIP = "Deliver food to this controller to power the hologram.";
         }
 
         public static class DOCK_STATUS
@@ -158,6 +170,14 @@ namespace MultiDockController
             ["OPTIONS.TERMINAL_USES_DATABANKS_TOOLTIP"] = "开（原版）：控制器要有人送数据磁盘才能运行。\n关：不需要数据磁盘也能运行。\n需要重启游戏。",
             ["OPTIONS.INHERIT_ATTRIBUTES"] = "作业机继承操作者属性",
             ["OPTIONS.INHERIT_ATTRIBUTES_TOOLTIP"] = "开：机器人按正在操作的复制人的运动属性移动（工作速度和技能原版就取自操作者）。\n关：原版。\n需要重启游戏。",
+            ["OPTIONS.HOLOGRAM_OPERATOR"] = "全息投影代替复制人操作",
+            ["OPTIONS.HOLOGRAM_OPERATOR_TOOLTIP"] = "开：给远程控制器送食物后，没有复制人操作时由全息投影代替操作（固定中等属性和基础技能）。\n关：原版。\n需要重启游戏。",
+            ["HOLOGRAM.RUNNING"] = "全息投影：操作中（剩余 {Kcal} 千卡）",
+            ["HOLOGRAM.RUNNING_TOOLTIP"] = "全息投影正在代替复制人操作这台控制器。\n操作时消耗食物；两件任务之间复制人仍然优先。",
+            ["HOLOGRAM.READY"] = "全息投影：待命（{Kcal} 千卡）",
+            ["HOLOGRAM.READY_TOOLTIP"] = "没有复制人来操作时，全息投影会接手。",
+            ["HOLOGRAM.NO_FOOD"] = "全息投影：缺少食物",
+            ["HOLOGRAM.NO_FOOD_TOOLTIP"] = "给这台控制器送食物，全息投影才能工作。",
             ["DOCK_STATUS.NAME"] = "远程控制器：{Controller}",
             ["DOCK_STATUS.TOOLTIP_ACTIVE"] = "{Controller} 正在操作这个作业坞。",
             ["DOCK_STATUS.TOOLTIP_STANDBY"] = "{Controller} 已选中这个作业坞，准备做下一项任务。",
@@ -206,6 +226,7 @@ namespace MultiDockController
             Apply(typeof(UI), "UI.");
             Apply(typeof(CONTROLLER_STATUS), "CONTROLLER_STATUS.");
             Apply(typeof(OPTIONS), "OPTIONS.");
+            Apply(typeof(HOLOGRAM), "HOLOGRAM.");
             Apply(typeof(DOCK_STATUS), "DOCK_STATUS.");
         }
 

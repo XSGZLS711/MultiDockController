@@ -39,6 +39,11 @@ namespace MultiDockController
         [JsonProperty]
         public bool InheritOperatorAttributes { get; set; } = false;
 
+        /// <summary>#9：全息投影代替复制人操作。</summary>
+        [Option(Key + "HOLOGRAM_OPERATOR", Key + "HOLOGRAM_OPERATOR_TOOLTIP", Key + "CATEGORY_TERMINAL")]
+        [JsonProperty]
+        public bool HologramOperator { get; set; } = false;
+
         private static PlusOptions instance;
 
         /// <summary>当前生效的设置（游戏启动时读一次；改了要重启才生效）。</summary>

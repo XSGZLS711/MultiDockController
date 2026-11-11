@@ -261,3 +261,27 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   - 收工（`WorkStopped`）后机器人仍按操作者的速度走回坞，组件每秒检查，机器人进坞且没人操作时才恢复为 1。坞的格子和速度记在控制器组件的存档字段里（`speedBoostedDockCell` / `speedBoost`），回坞路上存读档后第一次每秒检查时重新设回去。
   - 换人 = 先 Stopped 再 Started。不需要补丁。
 - 已知限制：走路动画的播放速度没有跟着变，机器人快的时候脚步会显得有点滑。
+
+### 7.4 #9 全息投影（机制）
+
+- **组件 `HologramOperator`**（每个控制器都挂，开关关着时什么都不做）当操作者，每秒一次：
+  - 有会话时：复制人坐下 → 全息退出（会话交给复制人，同一把坞锁）。否则扣热量，`dock.OnRemoteWorkTick` 返回 true（活做完）就 `StopWorking`。
+  - 没会话时：控制器前没人、也没有复制人在来的路上（`DockPool.IsSessionActive`），调度器选的 `CurrentDock` 机器人待命满 5 秒（给复制人留机会）、有热量（不够就从食物格吃一份）。满足这些就把机器人登记进 `HologramRegistry`，清掉它身上上一个复制人的履历，用 `DockPool.TryFindBest` 按全息的技能挑活，然后 `SetNextChore` + `StartWorking`。
+  - 吃完：不再开新会话；手上这件活照常做完。
+- **能力的接缝 `HologramAbility`**（方案 B：固定中等水平）：
+  - 所有带属性换算器的属性都是 5 级；
+  - 技能 = `Mining1, Building1, Hauling1, Technicals1, Basekeeping1` 的全部 perk。
+  - 换方案只改这个类：A 就是让它返回 null / 不给 perk；C 改成照搬某个复制人。
+- **补丁**（P12–P14）：
+  - P12 / P13 `RemoteWorker.GetAttributes` / `GetAttributeConverter` 后缀：原版没人操作时返回 null，在 `HologramRegistry` 里就返回全息的属性。
+  - P14 `ChorePreconditions` 构造函数后缀：把 `HasSkillPerk` 的检查函数包一层，原版不通过、而且是全息机器人时，看全息的技能。任务创建时会复制前置条件，所以要在构造时换；每局游戏都会重建一次，所以挂构造函数。`HologramRegistry` 用写时复制，后台线程读也安全。
+- **食物**：
+  - 开关打开时，控制器多一个 Storage（保鲜、隐藏、隔热、密封，容量 4 kg）。
+  - 每种食物一个 `ManualDeliveryKG`，送餐用 FoodFetch 任务类型。
+  - 吃的时候整份食物的热量进入 `calories`（存档字段），食物销毁。
+- **状态栏**：「全息投影：操作中 / 待命（剩余热量）/ 缺少食物」，都是中性信息。
+- **存档**：
+  - `HologramOperator.calories` 是新增的存档字段，旧存档默认 0。
+  - 开关关掉后，第二个 Storage 不在建筑上了，存档里那段会被跳过，里面的食物会丢。
+  - 读档时如果全息正在会话中，会话不会恢复（原版的坞锁本来就不存档），机器人回坞后重新开始。
+- **没做**：美术；全息机器人没有继承移动速度（#8 只对复制人生效）。
