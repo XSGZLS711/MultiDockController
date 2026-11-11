@@ -200,7 +200,10 @@ namespace MultiDockController.Components
         /// <summary>#8：机器人回到坞里（且没人在操作）之后，把速度恢复成原版的 1。</summary>
         private void RestoreSpeedOnceDocked()
         {
-            ReapplySpeedAfterLoad();
+            if (ReapplySpeedAfterLoad())
+            {
+                return;
+            }
             if (speedBoostedDock == null)
             {
                 return;
@@ -215,28 +218,50 @@ namespace MultiDockController.Components
             }
         }
 
-        /// <summary>读档后第一次检查：存档里记着一台还在回坞路上的机器人，就把它的速度重新设回去。</summary>
-        private void ReapplySpeedAfterLoad()
+        /// <summary>读档后最多等这么多秒让坞里的机器人加载出来，再把速度设回去。</summary>
+        private const int ReapplyMaxTries = 30;
+        private int reapplyTries;
+
+        /// <summary>
+        /// 读档后：存档里记着一台还在回坞路上的机器人，就把它的速度重新设回去。
+        /// 机器人可能比控制器晚加载，所以等它出现（最多 30 秒）再设；等的期间不做恢复检查。
+        /// 返回 true 表示还在等。
+        /// </summary>
+        private bool ReapplySpeedAfterLoad()
         {
             if (speedBoostRestored)
             {
-                return;
+                return false;
             }
-            speedBoostRestored = true;
             if (speedBoostedDockCell == Grid.InvalidCell || !InheritSpeedOption.Enabled)
             {
-                return;
+                speedBoostRestored = true;
+                return false;
             }
+            RemoteWorkerDock found = null;
             foreach (RemoteWorkerDock dock in DockPool.WorldDocks(terminal))
             {
                 if (dock != null && Grid.PosToCell(dock) == speedBoostedDockCell)
                 {
-                    speedBoostedDock = dock;
-                    InheritSpeedOption.SetSpeed(dock, speedBoost);
-                    return;
+                    found = dock;
+                    break;
                 }
             }
-            speedBoostedDockCell = Grid.InvalidCell;
+            if (found == null || found.RemoteWorker == null)
+            {
+                if (++reapplyTries < ReapplyMaxTries)
+                {
+                    return true;
+                }
+                // 坞或机器人已经没了：放弃。
+                speedBoostRestored = true;
+                speedBoostedDockCell = Grid.InvalidCell;
+                return false;
+            }
+            speedBoostRestored = true;
+            speedBoostedDock = found;
+            InheritSpeedOption.SetSpeed(found, speedBoost);
+            return false;
         }
 
         private void ApplyTarget(RemoteWorkerDock target)
