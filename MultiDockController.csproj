@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
@@ -10,8 +10,8 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <!-- 游戏的 Managed 目录；装在别处时用 -p:GameManagedDir=... 覆盖 -->
     <GameManagedDir Condition="'$(GameManagedDir)' == ''">E:\steam\steamapps\common\OxygenNotIncluded\OxygenNotIncluded_Data\Managed</GameManagedDir>
-    <!-- 编译结果拷到这个新 Dev 目录，不碰原来的 Dev\MultiDockController -->
-    <ModDeployDir Condition="'$(ModDeployDir)' == ''">G:\Documents\Klei\OxygenNotIncluded\mods\Dev\MultiDockController_v2</ModDeployDir>
+    <!-- 编译结果拷到这个 Dev 目录（远程控制器 Plus 开发版），不碰原来的 Dev\MultiDockController 和 MultiDockController_v2 -->
+    <ModDeployDir Condition="'$(ModDeployDir)' == ''">G:\Documents\Klei\OxygenNotIncluded\mods\Dev\RemoteControllerPlus_dev</ModDeployDir>
   </PropertyGroup>
 
   <ItemGroup>
@@ -35,10 +35,25 @@
     <None Include="mod.yaml;mod_info.yaml" />
   </ItemGroup>
 
-  <Target Name="DeployMod" AfterTargets="Build">
+  <ItemGroup>
+    <PackageReference Include="ILRepack.Lib.MSBuild.Task" Version="2.0.48">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <!-- PLib（Peter Han）：模组设置界面。Release 编译时由 ILRepack 合并进 MultiDockController.dll，发布只有一个 dll -->
+    <PackageReference Include="PLib" Version="4.25.0" />
+  </ItemGroup>
+
+  <!-- Release：等 MergePLib（ILRepack.targets）把 PLib 合并进来之后再拷；Debug 不合并，直接拷（连同 PLib.dll） -->
+  <Target Name="DeployMod" AfterTargets="MergePLib" Condition="$(Configuration.Contains('Release'))">
     <MakeDir Directories="$(ModDeployDir)" />
     <Copy SourceFiles="$(TargetPath);$(ProjectDir)mod.yaml;$(ProjectDir)mod_info.yaml" DestinationFolder="$(ModDeployDir)" SkipUnchangedFiles="false" />
-    <Message Importance="high" Text="MultiDockController -> $(ModDeployDir)" />
+    <Message Importance="high" Text="RemoteControllerPlus -&gt; $(ModDeployDir)" />
+  </Target>
+  <Target Name="DeployModDebug" AfterTargets="Build" Condition="!$(Configuration.Contains('Release'))">
+    <MakeDir Directories="$(ModDeployDir)" />
+    <Copy SourceFiles="$(TargetPath);$(TargetDir)PLib.dll;$(ProjectDir)mod.yaml;$(ProjectDir)mod_info.yaml" DestinationFolder="$(ModDeployDir)" SkipUnchangedFiles="false" />
+    <Message Importance="high" Text="RemoteControllerPlus (debug) -&gt; $(ModDeployDir)" />
   </Target>
 
 </Project>
