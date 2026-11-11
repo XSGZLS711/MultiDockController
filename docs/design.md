@@ -271,7 +271,7 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   - ← 通用传感器 GenericSensors（第 3 级）
   - ← 智能家居 LogicControl（第 2 级）
   - ← 室内装潢 InteriorDecor（第 1 级）
-- **做法**：P11 `Db.Initialize` 后缀。从原科技的 `unlockedItemIDs` 里拿掉两个建筑，加进 `TechOption.TargetTechId`（现在是 AdvancedScanners）。这时科技已经建好、建筑的 TechItem 还没登记，研究界面和解锁判断都会跟着走。
-- **换节点**：只改 `TargetTechId` 一行。第 3 级的候选：通用传感器 GenericSensors（同一条线）、人工伙伴 ArtificialFriends（扫扫基站、送货无人机，主题最接近）。
+- **做法**：P11 `Db.Initialize` 后缀。从原科技的 `unlockedItemIDs` 里拿掉两个建筑，加进目标科技。目标默认是原科技的直接前置（取 `requiredTech` 里层级最高的那个；眼冒金星 DLC 里是 AdvancedScanners，本体的 DataScienceBaseGame 也同样取它的前一级）。`Db.Initialize` 里 `Techs.Load` 已经填好了 `requiredTech`。这时科技已经建好、建筑的 TechItem 还没登记，研究界面和解锁判断都会跟着走。
+- **换节点**：只改 `TechOption.TargetTechOverride` 一行（填科技 id；null = 直接前置）。第 3 级的候选：通用传感器 GenericSensors（同一条线）、人工伙伴 ArtificialFriends（扫扫基站、送货无人机，主题最接近）。
 - **存档**：研究过数据科学的存档，前置的敏感微成像必然也已经完成，所以建筑仍然是解锁状态。
-- 目标科技不存在（没装眼冒金星 DLC）时，打一行警告，保持原版。
+- 找不到更早的科技时打一行警告，保持原版。
