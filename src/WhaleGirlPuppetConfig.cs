@@ -7,7 +7,7 @@ namespace MultiDockController
     /// （working_pre / working_loop_N / working_pst），所以手按在控制台上、头盔照样落下，和复制人操作一样细。
     /// 照抄原版远程作业机器人（RemoteWorkerConfig）的做法：复制人的身体动画 + 符号替换 + Accessorizer 换发型 / 脸 / 衣服，
     /// 但没有复制人身份、大脑、导航，也不存档（去掉 SaveLoadRoot）。
-    /// 外观都在 Look() 里。现在还是最接近的原版部件；啾啾自己的部件（缺氧平涂描边风，见 docs/art-preview/parts/）画好后换进来。
+    /// Look() 只是底子（最接近的原版发型和机器人那套衣服）；实例化后 WhaleGirlSkin 用符号替换把头、身体、手脚都换成她自己的部件。
     /// </summary>
     public sealed class WhaleGirlPuppetConfig : IEntityConfig
     {

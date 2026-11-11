@@ -8,7 +8,7 @@ namespace MultiDockController
     /// 两段：
     /// - 吃（mod 自带的 rcplus_whale_kanim，"eat"）：她站在控制器台阶前的地上（原版复制人走上台阶前站的位置），
     ///   拿出数据磁盘 → 变成三角饭团 → 吃掉。逐帧动画，取自即梦视频。
-    /// - 工作：换成 WhaleGirlPuppetConfig 那个复制人骨架人偶。控制器播原版的 working_pre（她走上台阶、拉下头盔）
+    /// - 工作：换成 WhaleGirlPuppetConfig 那个复制人骨架人偶，身上换成她自己的部件（WhaleGirlSkin）。控制器播原版的 working_pre（她走上台阶、拉下头盔）
     ///   → 随机 working_loop_N → working_pst（摘头盔、走下来）→ off，人偶通过控制器的 KAnimSynchronizer 跟着同步，
     ///   和原版复制人操作完全一样（原版 RemoteWorkTerminal.synchronizeAnims）。
     ///
@@ -245,6 +245,7 @@ namespace MultiDockController
             GameObject go = GameUtil.KInstantiate(prefab, StandPosition(), Grid.SceneLayer.BuildingUse);
             go.SetActive(true);
             puppet = go.GetComponent<KBatchedAnimController>();
+            WhaleGirlSkin.Apply(go);
             go.SetActive(false);
             return true;
         }
