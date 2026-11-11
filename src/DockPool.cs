@@ -46,6 +46,9 @@ namespace MultiDockController
             /// <summary>侧边栏状态区：标题、说明、模式行。</summary>
             public string StatusTitle = "";
             public string StatusDetail = "";
+            /// <summary>不截断名字的完整版本，放悬停提示。</summary>
+            public string StatusTitleFull = "";
+            public string StatusDetailFull = "";
             public string ModeLine = "";
 
             public string Signature()
@@ -265,8 +268,16 @@ namespace MultiDockController
 
         public static string TaskName(Chore chore) => chore?.choreType?.Name ?? "?";
 
-        /// <summary>侧边栏状态区的三行文字。</summary>
+        /// <summary>侧边栏状态区的三行文字：一份名字完整（悬停提示用），一份名字截断（面板里显示）。</summary>
         private static void BuildPanel(RemoteWorkTerminal terminal, Snapshot snap)
+        {
+            BuildPanelTexts(terminal, snap, s => s);
+            snap.StatusTitleFull = snap.StatusTitle;
+            snap.StatusDetailFull = snap.StatusDetail;
+            BuildPanelTexts(terminal, snap, SideScreenView.Shorten);
+        }
+
+        private static void BuildPanelTexts(RemoteWorkTerminal terminal, Snapshot snap, System.Func<string, string> name)
         {
             int checkedCount = 0;
             int allowedCount = 0;
@@ -293,7 +304,7 @@ namespace MultiDockController
             RemoteWorkerDock current = terminal.CurrentDock;
             if (current != null)
             {
-                string dockName = UI.StripLinkFormatting(current.GetProperName());
+                string dockName = name(UI.StripLinkFormatting(current.GetProperName()));
                 if (snap.SessionActive)
                 {
                     snap.StatusTitle = ((string)MdcStrings.UI.STATUS_WORKING).Replace("{Dock}", dockName);
@@ -302,7 +313,7 @@ namespace MultiDockController
                     snap.StatusDetail = chore == null
                         ? (string)MdcStrings.UI.STATUS_STARTING_DETAIL
                         : ((string)MdcStrings.UI.STATUS_WORKING_DETAIL)
-                            .Replace("{Task}", TaskName(chore))
+                            .Replace("{Task}", name(TaskName(chore)))
                             .Replace("{Priority}", PriorityText(chore.masterPriority));
                     return;
                 }
@@ -310,7 +321,7 @@ namespace MultiDockController
                 Entry cur = snap.Entries.Find(e => e.IsCurrent);
                 snap.StatusDetail = cur != null && cur.HasWork
                     ? ((string)MdcStrings.UI.STATUS_STANDBY_DETAIL)
-                        .Replace("{Task}", TaskName(cur.Best.chore))
+                        .Replace("{Task}", name(TaskName(cur.Best.chore)))
                         .Replace("{Priority}", PriorityText(cur.Best.masterPriority))
                     : "";
                 return;

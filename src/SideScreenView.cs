@@ -4,6 +4,7 @@ using System.Text;
 using HarmonyLib;
 using MultiDockController.Components;
 using STRINGS;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -28,7 +29,12 @@ namespace MultiDockController
             AccessTools.FieldRefAccess<RemoteWorkTerminalSidescreen, RemoteWorkTerminal>("targetTerminal");
 
         private const string StatusCardName = "MDC_StatusCard";
-        private const float StatusCardHeight = 84f;
+        private const float StatusCardMinHeight = 56f;
+        /// <summary>状态区左右留白 + 图标宽度，算文字可用宽度时扣掉。</summary>
+        private const float StatusCardChrome = 72f;
+        private const float FallbackPanelWidth = 300f;
+        /// <summary>坞名 / 任务名超过这么多字就截断加「…」，完整文字在悬停提示里。</summary>
+        private const int MaxNameChars = 16;
 
         private const string ColorIdle = "#5fae5f";
         private const string ColorWorking = "#4a90d9";
@@ -59,6 +65,10 @@ namespace MultiDockController
             string statusText = "<b>" + snap.StatusTitle + "</b>"
                 + (string.IsNullOrEmpty(snap.StatusDetail) ? "" : "\n" + snap.StatusDetail)
                 + "\n<color=" + ColorDim + "><size=85%>" + snap.ModeLine + "</size></color>";
+            // 悬停提示里放完整文字（名字被截断时也能看全）。
+            string statusTooltip = snap.StatusTitleFull
+                + (string.IsNullOrEmpty(snap.StatusDetailFull) ? "" : "\n" + snap.StatusDetailFull)
+                + "\n" + snap.ModeLine + "\n\n" + MdcStrings.CONTROLLER_STATUS.TOOLTIP;
             Sprite terminalIcon = Def.GetUISprite(terminal.gameObject)?.first;
 
             GameObject card = EnsureStatusCard(screen);
@@ -66,12 +76,15 @@ namespace MultiDockController
             int idx = 0;
             if (card != null)
             {
-                FillRow(card, statusText, terminalIcon, false, MdcStrings.CONTROLLER_STATUS.TOOLTIP, null, null);
+                FillRow(card, statusText, terminalIcon, false, statusTooltip, null, null);
+                FitStatusCard(screen, card);
             }
             else
             {
                 // 找不到放状态区的位置时退回：状态作为列表第一行。
-                FillRow(GetRow(screen, idx++), statusText, terminalIcon, false, MdcStrings.CONTROLLER_STATUS.TOOLTIP, null, null);
+                GameObject statusRow = GetRow(screen, idx++);
+                FillRow(statusRow, statusText, terminalIcon, false, statusTooltip, null, null);
+                FitStatusCard(screen, statusRow);
             }
 
             if (caption != null)
@@ -91,7 +104,7 @@ namespace MultiDockController
                 {
                     RemoteWorkerDock dock = entry.Dock;
                     string label = (entry.Checked ? "[√]  " : "[    ]  ")
-                        + UI.StripLinkFormatting(dock.GetProperName()) + "  " + Badge(entry);
+                        + Shorten(UI.StripLinkFormatting(dock.GetProperName())) + "  " + Badge(entry);
                     string tooltip = StateTooltip(entry) + "\n" + MdcStrings.UI.TIP_CLICK_TOGGLE;
                     FillRow(GetRow(screen, idx++), label, Def.GetUISprite(dock.gameObject)?.first, entry.Checked, tooltip,
                         () => owner.ToggleChecked(dock),
@@ -148,8 +161,8 @@ namespace MultiDockController
             card.name = StatusCardName;
             card.transform.SetSiblingIndex(insertAt);
             LayoutElement le = card.GetComponent<LayoutElement>() ?? card.AddComponent<LayoutElement>();
-            le.minHeight = StatusCardHeight;
-            le.preferredHeight = StatusCardHeight;
+            le.minHeight = StatusCardMinHeight;
+            le.preferredHeight = StatusCardMinHeight;
             le.flexibleHeight = 0f;
             // 状态区只显示，不响应点击和悬停高亮。
             MultiToggle toggle = card.GetComponent<MultiToggle>();
@@ -158,6 +171,52 @@ namespace MultiDockController
                 toggle.enabled = false;
             }
             return card;
+        }
+
+        /// <summary>
+        /// 状态区文字自动换行、不出框：文字列吃满剩余宽度，按换行后的实际高度撑高整块。
+        /// （原版行 prefab 的文字列固定 150 宽、整行固定 50 高，长文字会溢出边框。）
+        /// </summary>
+        private static void FitStatusCard(RemoteWorkTerminalSidescreen screen, GameObject card)
+        {
+            LocText label = card.GetComponent<HierarchyReferences>().GetReference<LocText>("label");
+            label.textWrappingMode = TextWrappingModes.Normal;
+            label.overflowMode = TextOverflowModes.Overflow;
+            LayoutElement labelLayout = label.GetComponent<LayoutElement>();
+
+            float panelWidth = ((RectTransform)screen.transform).rect.width;
+            if (panelWidth <= 1f)
+            {
+                panelWidth = FallbackPanelWidth;
+            }
+            float textWidth = Mathf.Max(80f, panelWidth - StatusCardChrome);
+            float textHeight = label.GetPreferredValues(label.text, textWidth, 0f).y;
+
+            if (labelLayout != null)
+            {
+                labelLayout.minWidth = 0f;
+                labelLayout.preferredWidth = textWidth;
+                labelLayout.flexibleWidth = 1f;
+                labelLayout.minHeight = textHeight;
+                labelLayout.preferredHeight = textHeight;
+            }
+            LayoutElement cardLayout = card.GetComponent<LayoutElement>();
+            if (cardLayout != null)
+            {
+                float height = Mathf.Max(StatusCardMinHeight, textHeight + 16f);
+                cardLayout.minHeight = height;
+                cardLayout.preferredHeight = height;
+            }
+        }
+
+        /// <summary>太长的名字截断加「…」。</summary>
+        public static string Shorten(string text)
+        {
+            if (string.IsNullOrEmpty(text) || text.Length <= MaxNameChars)
+            {
+                return text;
+            }
+            return text.Substring(0, MaxNameChars - 1) + "…";
         }
 
         /// <summary>t 所在的、root 的直接子节点的序号；不在 root 下返回 -1。</summary>

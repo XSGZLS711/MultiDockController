@@ -18,7 +18,7 @@ namespace MultiDockController
             public static LocString STATUS_WORKING_DETAIL = "{Task} · Priority {Priority}";
             public static LocString STATUS_STARTING_DETAIL = "Worker is heading out";
             public static LocString STATUS_STANDBY = "Standby: {Dock}";
-            public static LocString STATUS_STANDBY_DETAIL = "Waiting for a Duplicant · Next: {Task} · Priority {Priority}";
+            public static LocString STATUS_STANDBY_DETAIL = "Next: {Task} · Priority {Priority}";
             public static LocString STATUS_WAITING = "Standby";
             public static LocString STATUS_ALL_BUSY_DETAIL = "All docks are being used by other controllers";
             public static LocString STATUS_IDLE = "Idle";
@@ -27,8 +27,8 @@ namespace MultiDockController
             public static LocString STATUS_NO_DOCKS_DETAIL = "Build a Remote Worker Dock on this planetoid";
             public static LocString STATUS_NONE_CHECKED = "No dock checked";
             public static LocString STATUS_NONE_CHECKED_DETAIL = "Check the docks this controller may use below";
-            public static LocString MODE_LINE_AUTO = "Mode: Auto · {Count} docks on this planetoid";
-            public static LocString MODE_LINE_RESTRICT = "Mode: Selected · {Checked} / {Count} docks checked";
+            public static LocString MODE_LINE_AUTO = "Auto · {Count} docks on this planetoid";
+            public static LocString MODE_LINE_RESTRICT = "Selected · {Checked} / {Count} docks checked";
             public static LocString PRIORITY_EMERGENCY = "!";
 
             // 指定模式列表
@@ -79,7 +79,7 @@ namespace MultiDockController
             ["UI.STATUS_WORKING_DETAIL"] = "{Task} · 优先级 {Priority}",
             ["UI.STATUS_STARTING_DETAIL"] = "机器人正在出发",
             ["UI.STATUS_STANDBY"] = "待命：{Dock}",
-            ["UI.STATUS_STANDBY_DETAIL"] = "等复制人来操作 · 下一项：{Task} · 优先级 {Priority}",
+            ["UI.STATUS_STANDBY_DETAIL"] = "下一项：{Task} · 优先级 {Priority}",
             ["UI.STATUS_WAITING"] = "待命",
             ["UI.STATUS_ALL_BUSY_DETAIL"] = "作业坞都在被其他控制器使用",
             ["UI.STATUS_IDLE"] = "空闲",
@@ -88,8 +88,8 @@ namespace MultiDockController
             ["UI.STATUS_NO_DOCKS_DETAIL"] = "在本星球建造远程作业坞后就能使用",
             ["UI.STATUS_NONE_CHECKED"] = "还没有勾选作业坞",
             ["UI.STATUS_NONE_CHECKED_DETAIL"] = "在下面勾选这个控制器可以使用的作业坞",
-            ["UI.MODE_LINE_AUTO"] = "模式：自动 · 本星球 {Count} 个作业坞",
-            ["UI.MODE_LINE_RESTRICT"] = "模式：指定 · 已勾选 {Checked} / {Count} 个作业坞",
+            ["UI.MODE_LINE_AUTO"] = "自动 · 本星球 {Count} 个作业坞",
+            ["UI.MODE_LINE_RESTRICT"] = "指定 · 已勾选 {Checked} / {Count} 个作业坞",
             ["UI.PRIORITY_EMERGENCY"] = "!",
             ["UI.LIST_HEADER"] = "本星球的作业坞（勾选要使用的）",
             ["UI.BADGE_IDLE"] = "空闲",
