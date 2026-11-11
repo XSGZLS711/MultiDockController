@@ -13,7 +13,8 @@ CUT = os.environ.get('RCPLUS_CUT', os.path.join(os.getcwd(), 'parts', 'cut'))
 OUT = os.environ.get('RCPLUS_OUT', os.path.join(os.getcwd(), 'parts', 'out'))
 os.makedirs(OUT, exist_ok=True)
 
-OUTLINE = (24, 22, 40, 255)
+OUTLINE = (16, 14, 20, 255)   # 和控制器、原版复制人的描边一样深
+SKIN = np.array([253, 235, 219])   # 设定图 A1 的肤色
 
 
 def load(n):
@@ -25,7 +26,7 @@ def trim(im):
     return im.crop(bb) if bb else im
 
 
-def add_outline(im, px=3):
+def add_outline(im, px=4):
     a = np.asarray(im.getchannel('A')) > 20
     big = Image.fromarray((a * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(px * 2 + 1))
     ring = Image.new('RGBA', im.size, OUTLINE)
@@ -33,6 +34,22 @@ def add_outline(im, px=3):
     base.paste(ring, (0, 0), big)
     base.alpha_composite(im)
     return base
+
+
+def reskin(im):
+    """肤色统一成 A1 的白皙肤色：亮部换成 SKIN，暗部按原来的明暗比例跟着变。"""
+    a = np.asarray(im).astype(float).copy()
+    r, g, b, al = a[..., 0], a[..., 1], a[..., 2], a[..., 3]
+    skin = (al > 20) & (r > 150) & (r - b > 18) & (r - b < 110) & (r >= g) & (g >= b - 5)
+    lum = (0.3 * r + 0.59 * g + 0.11 * b)
+    ref = np.percentile(lum[skin], 80) if skin.any() else 1
+    k = np.clip(lum / ref, 0.6, 1.05)[..., None]
+    a[..., :3] = np.where(skin[..., None], np.clip(SKIN * k, 0, 255), a[..., :3])
+    return Image.fromarray(a.astype(np.uint8))
+
+
+def body_part(im):
+    return add_outline(pad(reskin(trim(im))))
 
 
 def pad(im, p=8):
@@ -126,27 +143,29 @@ def pelvis():
 
 
 PARTS = {
-    'head_f': trim(load('s2_00.png')), 'head_s': trim(load('s2_01.png')),
-    'hair_f': flatten_hair(trim(load('s3_00.png'))), 'hair_s': flatten_hair(trim(load('s3_01.png'))),
-    'hair_back': flatten_hair(trim(load('s3_04.png'))),
+    'head_f': body_part(load('s2_00.png')), 'head_s': body_part(load('s2_01.png')),
+    'hair_f': add_outline(pad(flatten_hair(trim(load('s3_00.png'))))), 'hair_s': add_outline(pad(flatten_hair(trim(load('s3_01.png'))))),
+    'hair_back': add_outline(pad(flatten_hair(trim(load('s3_04.png'))))),
     'eyes_open': pair(load('s1_05.png'), load('s1_06.png')),
     'eyes_side': pair(load('s1_07.png'), load('s1_08.png')),
     'eyes_closed': pair(load('s1_10.png'), load('s1_11.png')),
     'mouth_smile': trim(load('s2_14.png')), 'mouth_open': trim(load('s1_12.png')),
     'mouth_o': trim(load('s1_13.png')), 'mouth_flat': trim(load('s1_15.png')),
+    'hair_back_full': None, 'hair_back_low': None,
     'torso_f': torso_front(), 'torso_s': torso_side(), 'torso_b': torso_back(),
-    'skirt_f': trim(load('s3_05.png')), 'skirt_s': trim(load('s3_06.png')),
-    'sleeve': sleeve('l'),
-    'arm_up': trim(load('s2_22.png')), 'arm_low': trim(load('s2_23.png')),
-    'hand_open': trim(load('s2_27.png')), 'hand_fist': trim(load('s2_29.png')), 'hand_point': trim(load('s2_28.png')),
-    'leg': trim(load('s2_30.png')), 'foot': trim(load('s2_32.png')),
+    'skirt_f': add_outline(pad(trim(load('s3_05.png')))), 'skirt_s': add_outline(pad(trim(load('s3_06.png')))),
+    'sleeve': add_outline(pad(trim(sleeve('l')))),
+    'arm_up': body_part(load('s2_22.png')), 'arm_low': body_part(load('s2_23.png')),
+    'hand_open': body_part(load('s2_27.png')), 'hand_fist': body_part(load('s2_29.png')), 'hand_point': body_part(load('s2_28.png')),
+    'leg': body_part(load('s2_30.png')), 'foot': add_outline(pad(trim(load('s2_32.png')))),
     'neck': neck(), 'pelvis': pelvis(),
 }
+del PARTS['hair_back_full'], PARTS['hair_back_low']
 
 # 每个符号的每个原版帧号 → (部件, 对位方式, 额外参数)
 HAND = {0: 'hand_open', 1: 'hand_open', 20: 'hand_open', 22: 'hand_open', 2: 'hand_fist', 10: 'hand_fist', 11: 'hand_fist', 12: 'hand_fist', 52: 'hand_point', 61: 'hand_point'}
 MAP = {
-    'snapto_headshape': {0: ('head_f', 'box', 1.05), 1: ('head_f', 'box', 1.05)},
+    'snapto_headshape': {0: ('head_f', 'box', 1.1), 1: ('head_f', 'box', 1.1)},
     'snapto_eyes': {0: ('eyes_open', 'box', 0.85), 3: ('eyes_open', 'box', 0.85), 7: ('eyes_side', 'box', 0.85), 22: ('eyes_closed', 'box', 0.8)},
     'snapto_mouth': {0: ('mouth_smile', 'box', 0.55), 2: ('mouth_o', 'box', 0.35), 8: ('mouth_open', 'box', 0.55), 37: ('mouth_flat', 'box', 0.45)},
     'neck': {0: ('neck', 'box', 0.7), 1: ('neck', 'box', 0.7)},
@@ -154,12 +173,12 @@ MAP = {
     'pelvis': {k: ('pelvis', 'box', 0.95) for k in (0, 1, 2, 20, 22)},
     'skirt': {0: ('skirt_f', 'box', 1.12), 1: ('skirt_s', 'box', 1.12), 2: ('skirt_s', 'box', 1.12), 20: ('skirt_s', 'box', 1.12), 22: ('skirt_s', 'box', 1.12)},
     'belt': {},
-    'arm_upper': {k: ('arm_up', 'axis', 1.0) for k in range(5)},
-    'arm_sleeve': {k: ('sleeve', 'axis_top', 0.55) for k in range(5)},
-    'arm_lower': {k: ('arm_low', 'axis', 1.05) for k in (0, 1)},
+    'arm_upper': {k: ('arm_up', 'limb', (1.18, 1.25)) for k in range(5)},
+    'arm_sleeve': {k: ('sleeve', 'cap', (0.62, 2.0)) for k in range(5)},
+    'arm_lower': {k: ('arm_low', 'limb', (1.3, 1.25)) for k in (0, 1)},
     'arm_lower_sleeve': {}, 'cuff': {},
     'hand_paint': {k: (v, 'box', 0.95) for k, v in HAND.items()},
-    'leg': {k: ('leg', 'axis', 1.0) for k in range(4)},
+    'leg': {k: ('leg', 'limb', (1.08, 1.15)) for k in range(4)},
     'leg_skin': {},
     'foot': {k: ('foot', 'box', 1.0) for k in range(4)},
 }
@@ -175,7 +194,8 @@ def alpha_geom(a):
     w, v = np.linalg.eigh(cov)
     ax = v[:, 1]
     proj = (pts - c) @ ax
-    return dict(c=c, ax=ax, major=proj.max() - proj.min(), bbox=(xs.min(), ys.min(), xs.max() + 1, ys.max() + 1), pmin=proj.min(), pmax=proj.max())
+    minor = (pts - c) @ np.array([-ax[1], ax[0]])
+    return dict(c=c, ax=ax, major=proj.max() - proj.min(), minor=minor.max() - minor.min(), bbox=(xs.min(), ys.min(), xs.max() + 1, ys.max() + 1), pmin=proj.min(), pmax=proj.max())
 
 
 def vanilla_frame_img(bld, atlas, sym, fn):
@@ -210,6 +230,26 @@ def place(part, mode, k, vf, vimg):
     if np.dot(g['c'] - pivot, ax) < 0:
         ax = -ax
     angle = math.degrees(math.atan2(ax[1], ax[0])) - 90   # 部件的「向下」转到 ax
+    if mode in ('limb', 'cap'):
+        kl, kw = k
+        if mode == 'limb':
+            # 长度、粗细分开对：粗细照原版（再粗一点，像复制人），长度两头各多出一截，关节处互相盖住
+            L, Wd = g['major'] * kl, max(g['minor'], 22) * kw
+            im = part.resize((max(1, round(Wd)), max(1, round(L))), Image.LANCZOS)
+            top = g['c'] + ax * (-(L / 2))
+        else:
+            # 泡泡袖：肩膀那头的一团
+            L, Wd = g['major'] * kl, max(g['minor'], 22) * kw
+            L = min(L, Wd * 1.1)
+            im = part.resize((max(1, round(Wd)), max(1, round(L))), Image.LANCZOS)
+            top = g['c'] + ax * (-(g['major'] / 2)) - ax * (L * 0.12)
+        D = int(math.hypot(im.width, im.height) * 2) + 4
+        tmp = Image.new('RGBA', (D, D))
+        tmp.alpha_composite(im, (D // 2 - im.width // 2, D // 2))
+        tmp = tmp.rotate(-angle, resample=Image.BICUBIC, center=(D // 2, D // 2))
+        sx, sy = top + np.array(off)
+        canvas.alpha_composite(tmp, (round(sx - D // 2), round(sy - D // 2)))
+        return canvas
     s = g['major'] / part.height
     if mode == 'axis_top':
         s = g['major'] * k / part.height * 1.0

@@ -1,7 +1,7 @@
 # 套好部件的啾啾在远程控制器里的离线预览
 import sys, os, subprocess
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kanim_render import build, anim, render
 import assemble as A
@@ -31,19 +31,48 @@ HX, HY, HW, HH = hf['x'], hf['y'], hf['w'], hf['h']
 head_top = HY - HH / 2
 
 
-def hair_frame(part, width, top_frac, top_at):
-    s = width / part.width
-    im = part.resize((round(part.width * s), round(part.height * s)), Image.LANCZOS)
-    cy = top_at + (0.5 - top_frac) * im.height
-    return dict(fn=0, dur=1, x=HX, y=cy, w=im.width, h=im.height, img=im)
+# 头部局部坐标（y 向下）：头顶 -140，眼睛上沿 -107.5（x -52..65）；原版前发的局部坐标比头的多 (6.2, -121)
+HAIR_OFF = np.array([6.2, -121.0])
+EYE_TOP, EYE_X0, EYE_X1 = -107.5, -52, 65
 
 
-FRONT = hair_frame(A.PARTS['hair_f'], HW * 1.42, 0.27, head_top - 18)
-FRONT_S = hair_frame(A.PARTS['hair_s'], HW * 1.25, 0.27, head_top - 18)
-BACK = hair_frame(A.PARTS['hair_back'], HW * 1.45, 0.06, head_top - 22)
+def hair_frame(im, cx, cy, trim_bangs=False):
+    im = im.copy()
+    if trim_bangs:
+        # 刘海剪到眼睛上沿以上，免得挡眼睛；剪口补描边
+        a = np.asarray(im).copy()
+        ys = cy - im.height / 2 + np.arange(im.height)[:, None]
+        xs = cx - im.width / 2 + np.arange(im.width)[None, :]
+        cut = (ys > EYE_TOP - 4) & (xs > EYE_X0 - 10) & (xs < EYE_X1 + 10)
+        a[cut] = 0
+        # 剪完去掉碎渣：先腐蚀再膨胀透明度
+        al = Image.fromarray(a[..., 3]).filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(5))
+        a[..., 3] = np.minimum(a[..., 3], np.asarray(al))
+        im = A.add_outline(Image.fromarray(a), 3)
+    return dict(fn=0, dur=1, x=cx, y=cy, w=im.width, h=im.height, img=im)
+
+
+def scaled(part, width, height=None):
+    h = height if height else part.height * width / part.width
+    return part.resize((round(width), round(h)), Image.LANCZOS)
+
+
+# 前发：缩到原版前发的占地（原版 snapto_hair 第 0 帧 178×128，中心在头部坐标 (-24, -130)），宽一点给两边的鳍
+vh = [f for f in db['snapto_hair'] if f['fn'] == 0][0]
+FX, FY = HX, vh['y'] + HAIR_OFF[1] + 22
+FRONT = hair_frame(scaled(A.PARTS['hair_f'], vh['w'] * 1.48), FX, FY, trim_bangs=True)
+FRONT_S = hair_frame(scaled(A.PARTS['hair_s'], vh['w'] * 1.2), FX + 6, FY, trim_bangs=True)
+# 后发：收窄、缩短到大腿中间；背影用整块（带头顶），正面去掉头顶那截（头饰、鳍、发顶），只露出肩膀以下
+BW, BL, BTOP = HW * 0.98, 320, head_top - 22
+back_full = scaled(A.PARTS['hair_back'], BW, BL)
+CROP = 0.30
+back_low = back_full.crop((0, int(BL * CROP), back_full.width, back_full.height))
+BACK = dict(fn=0, dur=1, x=HX, y=BTOP + BL / 2, w=back_full.width, h=back_full.height, img=back_full)
+BACK_LOW = dict(fn=0, dur=1, x=HX, y=BTOP + BL * CROP + back_low.height / 2, w=back_low.width, h=back_low.height, img=back_low)
 merged['her_hair'] = [FRONT]
 merged['her_hair_s'] = [FRONT_S]
 merged['her_back_hair'] = [BACK]
+merged['her_back_low'] = [BACK_LOW]
 
 HIDE_BODY = set()
 
@@ -67,7 +96,7 @@ def body_elements(name, i, helmet_up=False):
         if s in merged:
             out.append(e)
     if head and not back_view:
-        out.append(dict(head, sym='her_back_hair', fr=0))   # 最后 = 最靠后：后发跟着头，画在身体后面
+        out.append(dict(head, sym='her_back_low', fr=0))   # 最后 = 最靠后：后发跟着头，画在身体后面
     if head and back_view:
         # 背影：长发盖住后脑和整个背，只有最前面那只手 / 胳膊在头发前面
         k = 0
@@ -127,7 +156,7 @@ if __name__ == '__main__':
     sheet = Image.new('RGB', (cols * CW * 2, 2 * CH * 2))
     for k, s in enumerate(shots):
         sheet.paste(s, ((k % cols) * CW * 2, (k // cols) * CH * 2))
-    sheet.save(os.path.join(outdir, 'assembled-preview.png'))
+    sheet.save(os.path.join(outdir, os.environ.get('RCPLUS_PREVIEW', 'assembled-preview.png')))
     if '--mp4' in sys.argv:
         tmp = '/tmp/asm'
         os.makedirs(tmp, exist_ok=True)
@@ -137,5 +166,5 @@ if __name__ == '__main__':
         for name in ['working_pre', 'working_loop_1', 'working_loop_2', 'working_pst']:
             for i in range(len(ta[name])):
                 frame(name, i).save(f'{tmp}/{n:04d}.png'); n += 1
-        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-framerate', '30', '-i', f'{tmp}/%04d.png', '-vf', 'scale=540:-2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '26', os.path.join(outdir, 'assembled-loop.mp4')], check=True)
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-framerate', '30', '-i', f'{tmp}/%04d.png', '-vf', 'scale=540:-2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '26', os.path.join(outdir, os.environ.get('RCPLUS_LOOP', 'assembled-loop.mp4'))], check=True)
     print('done')
