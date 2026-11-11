@@ -233,7 +233,6 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   | 控制器消耗数据磁盘 | #7 | 开 |
   | 作业机继承操作者属性 | #8 | 关 |
 
-- **临时诊断**（#6 用，实现后删掉）：`TechProbe` 在进游戏时，把解锁远程控制器的科技及所有前置科技的层级写进 Player.log，用来挑「第 3 级」节点。
 
 ### 7.1 #5 润滑油 / 粘渣油
 
@@ -261,3 +260,18 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   - 收工（`WorkStopped`）后机器人仍按操作者的速度走回坞，组件每秒检查，机器人进坞且没人操作时才恢复为 1。坞的格子和速度记在控制器组件的存档字段里（`speedBoostedDockCell` / `speedBoost`），回坞路上存读档后第一次每秒检查时重新设回去。
   - 换人 = 先 Stopped 再 Started。不需要补丁。
 - 已知限制：走路动画的播放速度没有跟着变，机器人快的时候脚步会显得有点滑。
+
+### 7.3 #6 研究提前一级
+
+- **原版科技链**（眼冒金星 DLC，用临时诊断从 Player.log 读出来的层级）：
+  - 数据科学 DataScience（第 7 级）
+  - ← 敏感微成像 AdvancedScanners（第 6 级）
+  - ← 信息处理 DupeTrafficControl（第 5 级）
+  - ← 高级自动化 LogicCircuits（第 4 级）
+  - ← 通用传感器 GenericSensors（第 3 级）
+  - ← 智能家居 LogicControl（第 2 级）
+  - ← 室内装潢 InteriorDecor（第 1 级）
+- **做法**：P11 `Db.Initialize` 后缀。从原科技的 `unlockedItemIDs` 里拿掉两个建筑，加进 `TechOption.TargetTechId`（现在是 AdvancedScanners）。这时科技已经建好、建筑的 TechItem 还没登记，研究界面和解锁判断都会跟着走。
+- **换节点**：只改 `TargetTechId` 一行。第 3 级的候选：通用传感器 GenericSensors（同一条线）、人工伙伴 ArtificialFriends（扫扫基站、送货无人机，主题最接近）。
+- **存档**：研究过数据科学的存档，前置的敏感微成像必然也已经完成，所以建筑仍然是解锁状态。
+- 目标科技不存在（没装眼冒金星 DLC）时，打一行警告，保持原版。
