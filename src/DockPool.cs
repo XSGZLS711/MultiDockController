@@ -41,11 +41,16 @@ namespace MultiDockController
             public bool Restricted;
             /// <summary>本次选中的有活的坞；没有可做的活时为 null。</summary>
             public Entry Pick;
+            /// <summary>控制器信息面板状态栏的一行（空 = 不显示）。</summary>
             public string StatusText = "";
+            /// <summary>侧边栏状态区：标题、说明、模式行。</summary>
+            public string StatusTitle = "";
+            public string StatusDetail = "";
+            public string ModeLine = "";
 
             public string Signature()
             {
-                StringBuilder sb = new StringBuilder(StatusText);
+                StringBuilder sb = new StringBuilder(StatusTitle).Append('|').Append(StatusDetail).Append('|').Append(ModeLine);
                 sb.Append('|').Append(Restricted ? 1 : 0);
                 foreach (Entry e in Entries)
                 {
@@ -92,6 +97,7 @@ namespace MultiDockController
                 snap.Entries.Add(e);
             }
             snap.StatusText = BuildStatus(terminal, snap);
+            BuildPanel(terminal, snap);
             return snap;
         }
 
@@ -242,7 +248,88 @@ namespace MultiDockController
         public static void RefreshStatus(RemoteWorkTerminal terminal, Snapshot snap)
         {
             snap.SessionActive = IsSessionActive(terminal);
+            foreach (Entry e in snap.Entries)
+            {
+                e.IsCurrent = e.Dock == terminal.CurrentDock;
+            }
             snap.StatusText = BuildStatus(terminal, snap);
+            BuildPanel(terminal, snap);
+        }
+
+        public static string PriorityText(PrioritySetting p)
+        {
+            return p.priority_class == PriorityScreen.PriorityClass.topPriority
+                ? (string)MdcStrings.UI.PRIORITY_EMERGENCY
+                : p.priority_value.ToString();
+        }
+
+        public static string TaskName(Chore chore) => chore?.choreType?.Name ?? "?";
+
+        /// <summary>侧边栏状态区的三行文字。</summary>
+        private static void BuildPanel(RemoteWorkTerminal terminal, Snapshot snap)
+        {
+            int checkedCount = 0;
+            int allowedCount = 0;
+            bool allBusy = true;
+            foreach (Entry e in snap.Entries)
+            {
+                if (e.Checked)
+                {
+                    checkedCount++;
+                }
+                if (e.Allowed)
+                {
+                    allowedCount++;
+                    if (e.State != DockState.Busy)
+                    {
+                        allBusy = false;
+                    }
+                }
+            }
+            snap.ModeLine = snap.Restricted
+                ? ((string)MdcStrings.UI.MODE_LINE_RESTRICT).Replace("{Checked}", checkedCount.ToString()).Replace("{Count}", snap.Entries.Count.ToString())
+                : ((string)MdcStrings.UI.MODE_LINE_AUTO).Replace("{Count}", snap.Entries.Count.ToString());
+
+            RemoteWorkerDock current = terminal.CurrentDock;
+            if (current != null)
+            {
+                string dockName = UI.StripLinkFormatting(current.GetProperName());
+                if (snap.SessionActive)
+                {
+                    snap.StatusTitle = ((string)MdcStrings.UI.STATUS_WORKING).Replace("{Dock}", dockName);
+                    ChoreDriver driver = current.RemoteWorker != null ? current.RemoteWorker.GetComponent<ChoreDriver>() : null;
+                    Chore chore = driver != null ? driver.GetCurrentChore() : null;
+                    snap.StatusDetail = chore == null
+                        ? (string)MdcStrings.UI.STATUS_STARTING_DETAIL
+                        : ((string)MdcStrings.UI.STATUS_WORKING_DETAIL)
+                            .Replace("{Task}", TaskName(chore))
+                            .Replace("{Priority}", PriorityText(chore.masterPriority));
+                    return;
+                }
+                snap.StatusTitle = ((string)MdcStrings.UI.STATUS_STANDBY).Replace("{Dock}", dockName);
+                Entry cur = snap.Entries.Find(e => e.IsCurrent);
+                snap.StatusDetail = cur != null && cur.HasWork
+                    ? ((string)MdcStrings.UI.STATUS_STANDBY_DETAIL)
+                        .Replace("{Task}", TaskName(cur.Best.chore))
+                        .Replace("{Priority}", PriorityText(cur.Best.masterPriority))
+                    : "";
+                return;
+            }
+            if (allowedCount == 0)
+            {
+                bool noneChecked = snap.Restricted && snap.Entries.Count > 0;
+                snap.StatusTitle = noneChecked ? (string)MdcStrings.UI.STATUS_NONE_CHECKED : (string)MdcStrings.UI.STATUS_NO_DOCKS;
+                snap.StatusDetail = noneChecked ? (string)MdcStrings.UI.STATUS_NONE_CHECKED_DETAIL : (string)MdcStrings.UI.STATUS_NO_DOCKS_DETAIL;
+                return;
+            }
+            if (allBusy)
+            {
+                snap.StatusTitle = MdcStrings.UI.STATUS_WAITING;
+                snap.StatusDetail = MdcStrings.UI.STATUS_ALL_BUSY_DETAIL;
+                return;
+            }
+            snap.StatusTitle = MdcStrings.UI.STATUS_IDLE;
+            snap.StatusDetail = MdcStrings.UI.STATUS_IDLE_DETAIL;
         }
 
         private static string BuildStatus(RemoteWorkTerminal terminal, Snapshot snap)
