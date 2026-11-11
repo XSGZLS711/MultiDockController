@@ -13,7 +13,7 @@ clips.json：
   "interval_ms": 33,                 # 游戏 kanim 的帧间隔（30 fps）
   "anchor": [36, 31],                # 帧图「底边中点」放在建筑原点的哪里（像素，x 向右、y 向上；1 格 = 100 像素）
   "clips": {
-    "eat":  [{"file": "eat_0.png", "ms": 500, "dy": 0}, ...],   # dy：这一帧上下挪几像素（做呼吸、点头）
+    "eat":  [{"file": "eat_0.png", "ms": 500, "dy": 0, "pivot": [0.5, 0.03]}, ...],   # dy：这一帧上下挪几像素；pivot：可选，这张图的枢轴（0–1，y 从底边算），默认底边中点
     "work": [...]
   }
 }
@@ -39,12 +39,13 @@ def main(src, out):
     os.makedirs(out, exist_ok=True)
 
     # 所有用到的帧图 → 符号的第 n 帧
-    files, index = [], {}
+    files, index, pivots = [], {}, {}
     for clip in cfg['clips'].values():
         for fr in clip:
             if fr['file'] not in index:
                 index[fr['file']] = len(files)
                 files.append(fr['file'])
+                pivots[fr['file']] = fr.get('pivot', [0.5, 0])
 
     root = ET.Element('spriter_data', scml_version='1.0', generator='rcplus-make-scml', generator_version='1')
     folder = ET.SubElement(root, 'folder', id='0')
@@ -54,8 +55,9 @@ def main(src, out):
         sizes[fname] = (w, h)
         new = f'{symbol}_{i}.png'
         shutil.copyfile(os.path.join(src, fname), os.path.join(out, new))
-        # 枢轴放在底边中点，这样 anchor 就是她脚下的位置
-        ET.SubElement(folder, 'file', id=str(i), name=new, width=str(w), height=str(h), pivot_x='0.5', pivot_y='0')
+        # 枢轴默认在底边中点；帧图裁过边时由 clips.json 给出脚底的位置。anchor 就是枢轴放在哪
+        px, py = pivots[fname]
+        ET.SubElement(folder, 'file', id=str(i), name=new, width=str(w), height=str(h), pivot_x=str(px), pivot_y=str(py))
     entity = ET.SubElement(root, 'entity', id='0', name=name)
 
     for aid, (clip_name, frames) in enumerate(cfg['clips'].items()):

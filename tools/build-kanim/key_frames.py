@@ -4,8 +4,7 @@
 在一个工作目录里运行（需要 numpy、Pillow）：
     raw/eat1/001.png …   ← ffmpeg -i docs/art-preview/video/eat1-E1-E3.mp4 -vf fps=24 raw/eat1/%03d.png
     raw/eat2/001.png …   ← eat2-E3-E5.mp4（品红底）
-    raw/work/001.png …   ← work-W1b-W1b.mp4（绿底）
-    python3 <仓库>/tools/build-kanim/key_frames.py
+        python3 <仓库>/tools/build-kanim/key_frames.py
 输出 frames/*.png + frames/clips.json，接着跑 make_scml.py frames scml。
 """
 import json, os, sys
@@ -17,9 +16,8 @@ FEET_Y = 214          # 脚底在画布里的 y（离底边 6 像素）
 HEIGHT = 175          # 人物高度
 CLIPS = {
     # 名字: (目录, 背景, 选哪些帧（0 起）)
-    'eat1': ('raw/eat1', 'magenta', np.linspace(2, 117, 27).round().astype(int)),   # 首尾帧就是原关键图，颜色比视频里鲜艳，去掉免得闪
-    'eat2': ('raw/eat2', 'magenta', np.linspace(4, 117, 27).round().astype(int)),   # 跳过和 eat1 末帧重复的开头，也不要原关键图那一帧
-    'work': ('raw/work', 'green', np.linspace(3, 116, 30).round().astype(int)),     # 不取首尾（原关键图），循环在 116 → 3 之间接上
+    'eat1': ('raw/eat1', 'magenta', np.linspace(2, 117, 72).round().astype(int)),   # 首尾帧就是原关键图，颜色比视频里鲜艳，去掉免得闪
+    'eat2': ('raw/eat2', 'magenta', np.linspace(4, 117, 71).round().astype(int)),   # 跳过和 eat1 末帧重复的开头，也不要原关键图那一帧
 }
 
 def color_match_ref():
@@ -70,6 +68,7 @@ def main():
     REF = color_match_ref()
     os.makedirs('frames', exist_ok=True)
     info = {}
+    pivots = {}
     eat_transform = None
     for name, (src, kind, picks) in CLIPS.items():
         files = sorted(os.listdir(src))
@@ -103,20 +102,24 @@ def main():
                 r,g,b = (zone[..., i].astype(int) for i in range(3))
                 pink = (r - g > 18) & (b - g > 5) & ((zone[..., 3] < 235) | (np.arange(zone.shape[0])[:, None] >= zone.shape[0] - 20))
                 zone[..., 3][pink] = 0
-            canvas = Image.fromarray(arr, 'RGBA')
+            # 裁到人物的外框，省图集空间；枢轴记在脚底（画布里的 (CANVAS[0]/2, FEET_Y)）
+            ys, xs = np.nonzero(arr[..., 3] > 0)
+            x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), max(ys.max() + 1, FEET_Y + 1)
+            crop = Image.fromarray(arr[y0:y1, x0:x1], 'RGBA')
             fn = f'{name}_{k:02d}.png'
-            canvas.save(os.path.join('frames', fn))
+            crop.save(os.path.join('frames', fn))
             out_files.append(fn)
+            pivots[fn] = [round((CANVAS[0] / 2 - x0) / crop.width, 4), round((y1 - FEET_Y) / crop.height, 4)]
         info[name] = {'frames': out_files, 'scale': round(scale, 4), 'height_px': int(bottom - top)}
         print(name, len(out_files), 'scale', round(scale, 3), 'src height', bottom - top)
     json.dump(info, open('frames/info.json', 'w'), indent=1)
-    # make_scml.py 的输入：吃每帧 83 毫秒（游戏按 33 毫秒一刻取整成 3 刻，实际约 10 帧/秒、5.3 秒），工作 6 帧/秒（每帧 166 毫秒，约 5 秒一圈）。
-    # anchor：脚底在画布底边上方 6 像素，所以 y = 31 - 6。
+    # make_scml.py 的输入：每帧 66 毫秒 = 游戏的 2 刻，15 帧/秒，143 帧约 9.5 秒。
+    # 她站在控制器台阶前的地上，和原版复制人走上台阶前站的位置一样：脚底在建筑原点左边 1 像素（anchor 的单位是 scml 像素，1 格 = 100）。
+    # 吃完换成复制人骨架人偶，由控制器的 working_pre 带她走上去（见 WhaleGirlView）。
     json.dump({
-        'name': 'rcplus_whale', 'symbol': 'girl', 'interval_ms': 33, 'anchor': [36, 31 - (CANVAS[1] - FEET_Y)],
+        'name': 'rcplus_whale', 'symbol': 'girl', 'interval_ms': 33, 'anchor': [-1, 0],
         'clips': {
-            'eat': [{'file': f, 'ms': 83} for f in info['eat1']['frames'] + info['eat2']['frames']],
-            'work': [{'file': f, 'ms': 166} for f in info['work']['frames']],
+            'eat': [{'file': f, 'ms': 66, 'pivot': pivots[f]} for f in info['eat1']['frames'] + info['eat2']['frames']],
         },
     }, open('frames/clips.json', 'w'), indent=1)
 

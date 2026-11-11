@@ -107,22 +107,10 @@ namespace MultiDockController
             UpdateGirl();
         }
 
-        /// <summary>#18：全息在干活或马上要干（有磁盘、没有复制人在操作）时显示啾啾，否则藏起来。</summary>
+        /// <summary>#18：全息在干活或马上要干（有磁盘、没有复制人在操作）时啾啾在控制器上，否则请她下来。</summary>
         private void UpdateGirl()
         {
-            if (girl == null)
-            {
-                return;
-            }
-            bool show = Active || (HasDisks && terminal.worker == null);
-            if (show)
-            {
-                girl.ShowStandby();
-            }
-            else
-            {
-                girl.Hide();
-            }
+            girl?.SetVisible(Active || (HasDisks && terminal.worker == null));
         }
 
         // ---- 会话 ----
@@ -177,7 +165,6 @@ namespace MultiDockController
             dock.StartWorking(terminal);
             activeDock = dock;
             SetVanillaConsumption(false);
-            girl?.StartSession();
             Debug.Log($"[RemoteControllerPlus] hologram: {terminal.GetProperName()} -> {dock.GetProperName()} : {DockPool.TaskName(best.chore)}");
         }
 
