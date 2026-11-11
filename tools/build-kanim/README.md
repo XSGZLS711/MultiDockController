@@ -32,3 +32,12 @@
 
 - 从 Mac 打包 scml 目录传到 Windows 时用 `COPYFILE_DISABLE=1 tar …`，否则会夹带 `._xxx.png`，kanimal 读图时报 `Parameter is not valid`。
 - 现在的图集：吃 143 帧（裁边后合计约 290 万像素），打包成一张 2048×2048（约 6 MB），已经快满了。
+
+## 她的部件（rcplus_whale_parts）
+
+操作那段用复制人骨架 + 她自己的部件（方案 C），吃那段才用上面这套视频逐帧。部件的流程在 `skin/`：
+
+1. `skin/segment.py`：把 AI 出的部件拆分图（`docs/art-preview/parts/sheet-*.png`）切成块。
+2. `skin/assemble.py` / `skin/preview.py`：挑块、修图、按原版每一帧对位，离线渲染预览（要本机的原版素材，`RCPLUS_VANILLA` 指过去，不进仓库）。
+3. `skin/export_parts.py parts/scml`：导出 scml，符号名 `rcw_<原版符号>`、帧号和原版一样，图按 1 像素 = 1 单位。
+4. Windows 上 `kanimal-cli kanim -o out parts/scml/rcplus_whale_parts.scml`，再 `python3 skin/patch_build.py out/rcplus_whale_parts_build.bytes`（尺寸减半），png 改名 `_0.png`，放进 `anim/assets/rcplus_whale_parts/`。
