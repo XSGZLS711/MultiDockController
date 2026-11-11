@@ -1,0 +1,258 @@
+using System;
+using System.Collections.Generic;
+using KSerialization;
+using UnityEngine;
+
+// 命名空间和类名必须保持 v1 的样子：v1 存档按类型全名
+// MultiDockController.Components.MultiDockControllerComponent 读写这个组件。
+namespace MultiDockController.Components
+{
+    /// <summary>
+    /// 挂在远程控制器上。每秒在主线程里从「本星球所有作业坞」这个池子里，
+    /// 按任务优先级挑一个坞，在安全的时候用原版 setter 切过去。派活本身全交给原版。
+    /// </summary>
+    [SerializationConfig(MemberSerialization.OptIn)]
+    public class MultiDockControllerComponent : KMonoBehaviour, ISim1000ms
+    {
+        // ---- v1 留下的字段（名字、类型都不能改）----
+
+        /// <summary>v1 的「一对多」开关。v2 不再使用，只为读旧存档保留。</summary>
+        [Serialize]
+        public bool oneToManyMode;
+
+        /// <summary>限定列表（作业坞所在格子）。v1 里是配对列表，迁移后原样当限定列表用。</summary>
+        [Serialize]
+        public List<int> pairedDockCells = new List<int>();
+
+        /// <summary>同优先级时从哪个坞开始轮。</summary>
+        [Serialize]
+        private int roundRobinIndex;
+
+        // ---- v2 新增 ----
+
+        /// <summary>true = 仅限勾选的作业坞；false = 自动使用所有作业坞。</summary>
+        [Serialize]
+        public bool restrictToSelected;
+
+        [Serialize]
+        private int schemaVersion;
+
+        private const int CurrentSchema = 2;
+
+        /// <summary>原版侧边栏订阅的刷新事件（RemoteWorkTerminalSidescreen.SetTarget 里订阅的就是它）。</summary>
+        private const int UiRefreshEvent = 1980521255;
+
+        private static readonly List<MultiDockControllerComponent> All = new List<MultiDockControllerComponent>();
+
+#pragma warning disable CS0649 // 由游戏注入
+        [MyCmpReq]
+        private RemoteWorkTerminal terminal;
+
+        [MyCmpGet]
+        private KSelectable selectable;
+#pragma warning restore CS0649
+
+        private bool rotateOnNextPick;
+        private string lastUiSignature;
+        private RemoteWorkerDock statusDock;
+        private Guid statusHandle;
+
+        public RemoteWorkTerminal Terminal => terminal;
+
+        /// <summary>最近一次调度的结果，侧边栏直接拿来显示。</summary>
+        public DockPool.Snapshot LastSnapshot { get; private set; }
+
+        protected override void OnSpawn()
+        {
+            base.OnSpawn();
+            MdcStrings.EnsureLanguage();
+            Migrate();
+            All.Add(this);
+            terminal.OnWorkableEventCB += OnWorkableEvent;
+        }
+
+        protected override void OnCleanUp()
+        {
+            All.Remove(this);
+            if (terminal != null)
+            {
+                terminal.OnWorkableEventCB -= OnWorkableEvent;
+            }
+            ClearDockStatus();
+            base.OnCleanUp();
+        }
+
+        private void Migrate()
+        {
+            if (pairedDockCells == null)
+            {
+                pairedDockCells = new List<int>();
+            }
+            if (schemaVersion < CurrentSchema)
+            {
+                // v1 存档：有配对列表就当限定列表；新造的控制器列表为空 → 自动。
+                restrictToSelected = pairedDockCells.Count > 0;
+                schemaVersion = CurrentSchema;
+            }
+        }
+
+        private void OnWorkableEvent(Workable workable, Workable.WorkableEvent ev)
+        {
+            if (ev != Workable.WorkableEvent.WorkStopped)
+            {
+                return;
+            }
+            // 一单结束：同优先级时从刚用过的坞的下一个开始轮。
+            List<RemoteWorkerDock> docks = DockPool.WorldDocks(terminal);
+            int idx = docks.IndexOf(terminal.CurrentDock);
+            if (idx >= 0 && docks.Count > 0)
+            {
+                roundRobinIndex = (idx + 1) % docks.Count;
+            }
+            rotateOnNextPick = true;
+        }
+
+        public void Sim1000ms(float dt)
+        {
+            DockPool.Snapshot snapshot = DockPool.Evaluate(this);
+            LastSnapshot = snapshot;
+            if (!snapshot.SessionActive)
+            {
+                ApplyTarget(DockPool.PickTarget(this, snapshot, rotateOnNextPick, roundRobinIndex));
+                if (snapshot.Pick != null)
+                {
+                    rotateOnNextPick = false;
+                }
+            }
+            UpdateDockStatus();
+            RefreshUiIfSelected(snapshot);
+        }
+
+        private void ApplyTarget(RemoteWorkerDock target)
+        {
+            if (target == terminal.CurrentDock)
+            {
+                return;
+            }
+            Debug.Log($"[MultiDockController] {terminal.GetProperName()}: {Name(terminal.CurrentDock)} -> {Name(target)}");
+            terminal.CurrentDock = target;
+        }
+
+        private static string Name(RemoteWorkerDock dock) => dock == null ? "none" : dock.GetProperName();
+
+        /// <summary>别的控制器是否已经把这个坞选为当前坞（认领）。现算，不存表。</summary>
+        public bool IsClaimedByOther(RemoteWorkerDock dock)
+        {
+            if (dock == null)
+            {
+                return false;
+            }
+            for (int i = 0; i < All.Count; i++)
+            {
+                MultiDockControllerComponent other = All[i];
+                if (other != this && other != null && other.terminal != null && other.terminal.CurrentDock == dock)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public bool IsAllowed(RemoteWorkerDock dock)
+        {
+            return !restrictToSelected || pairedDockCells.Contains(Grid.PosToCell(dock));
+        }
+
+        public bool IsChecked(RemoteWorkerDock dock) => pairedDockCells.Contains(Grid.PosToCell(dock));
+
+        // ---- 侧边栏调用 ----
+
+        public void SetRestrict(bool restrict)
+        {
+            if (restrictToSelected == restrict)
+            {
+                return;
+            }
+            restrictToSelected = restrict;
+            ReevaluateNow();
+        }
+
+        public void ToggleChecked(RemoteWorkerDock dock)
+        {
+            int cell = Grid.PosToCell(dock);
+            if (!pairedDockCells.Remove(cell))
+            {
+                pairedDockCells.Add(cell);
+            }
+            ReevaluateNow();
+        }
+
+        /// <summary>侧边栏打开或设置变了时，立刻算一次，不等下一秒。</summary>
+        public void ReevaluateNow()
+        {
+            lastUiSignature = null;
+            Sim1000ms(0f);
+        }
+
+        public DockPool.Snapshot SnapshotForUi()
+        {
+            if (LastSnapshot == null)
+            {
+                LastSnapshot = DockPool.Evaluate(this);
+            }
+            return LastSnapshot;
+        }
+
+        private void RefreshUiIfSelected(DockPool.Snapshot snapshot)
+        {
+            if (selectable == null || !selectable.IsSelected)
+            {
+                lastUiSignature = null;
+                return;
+            }
+            string signature = snapshot.Signature();
+            if (signature == lastUiSignature)
+            {
+                return;
+            }
+            lastUiSignature = signature;
+            terminal.Trigger(UiRefreshEvent);
+        }
+
+        // ---- 作业坞上的「远程控制器：xxx」状态条 ----
+
+        private void UpdateDockStatus()
+        {
+            RemoteWorkerDock dock = terminal.CurrentDock;
+            if (dock == statusDock)
+            {
+                return;
+            }
+            ClearDockStatus();
+            if (dock == null)
+            {
+                return;
+            }
+            KSelectable dockSelectable = dock.GetComponent<KSelectable>();
+            if (dockSelectable != null)
+            {
+                statusHandle = dockSelectable.AddStatusItem(DockStatusItem.Get(), this);
+                statusDock = dock;
+            }
+        }
+
+        private void ClearDockStatus()
+        {
+            if (statusDock != null)
+            {
+                KSelectable dockSelectable = statusDock.GetComponent<KSelectable>();
+                if (dockSelectable != null)
+                {
+                    dockSelectable.RemoveStatusItem(statusHandle);
+                }
+            }
+            statusDock = null;
+            statusHandle = Guid.Empty;
+        }
+    }
+}

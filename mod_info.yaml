@@ -1,7 +1,7 @@
 name: "MultiDock Controller"
 author: "lucian"
-version: "1.0.0"
-description: "允许远程控制器在一对多模式下配对多个作业坞（可在建筑配置面板切换 一对一 / 一对多）。"
+version: "2.0.0-dev"
+description: "远程控制器不再配对：本星球所有远程作业坞的任务放进一个池子，复制人坐到任意控制器前，按优先级自动操作最该干活的作业坞。也可以限定只用勾选的作业坞。"
 minimumSupportedBuild: 562984
 tags:
   - gameplay

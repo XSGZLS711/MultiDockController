@@ -7,8 +7,9 @@ namespace MultiDockController
     {
         public override void OnLoad(Harmony harmony)
         {
+            MdcStrings.Register();
             base.OnLoad(harmony);
-            Debug.Log("MultiDockController v2 loaded");
+            Debug.Log("[MultiDockController] v2 loaded");
         }
     }
 }
