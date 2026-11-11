@@ -134,8 +134,20 @@ namespace MultiDockController.Components
             }
         }
 
-        /// <summary>#8：本次会话把哪台机器人的速度改过了，结束时恢复它。</summary>
+        /// <summary>#8：本次会话把哪台机器人的速度改过了，它回坞后恢复。</summary>
         private RemoteWorkerDock speedBoostedDock;
+
+        /// <summary>
+        /// #8：存档里记下「改过速度的机器人所在的坞（格子）」和速度，
+        /// 这样机器人在回坞路上存读档，读档后照样按操作者的速度走回去（导航速度本身不进存档）。
+        /// </summary>
+        [Serialize]
+        private int speedBoostedDockCell = Grid.InvalidCell;
+
+        [Serialize]
+        private float speedBoost = InheritSpeedOption.VanillaSpeed;
+
+        private bool speedBoostRestored;
 
         private void OnWorkableEvent(Workable workable, Workable.WorkableEvent ev)
         {
@@ -145,6 +157,9 @@ namespace MultiDockController.Components
                 {
                     speedBoostedDock = terminal.CurrentDock;
                     InheritSpeedOption.Apply(speedBoostedDock, terminal.worker);
+                    speedBoost = InheritSpeedOption.OperatorMultiplier(terminal.worker);
+                    speedBoostedDockCell = speedBoostedDock != null ? Grid.PosToCell(speedBoostedDock) : Grid.InvalidCell;
+                    speedBoostRestored = true;
                 }
                 return;
             }
@@ -185,6 +200,7 @@ namespace MultiDockController.Components
         /// <summary>#8：机器人回到坞里（且没人在操作）之后，把速度恢复成原版的 1。</summary>
         private void RestoreSpeedOnceDocked()
         {
+            ReapplySpeedAfterLoad();
             if (speedBoostedDock == null)
             {
                 return;
@@ -194,7 +210,33 @@ namespace MultiDockController.Components
             {
                 InheritSpeedOption.Restore(speedBoostedDock);
                 speedBoostedDock = null;
+                speedBoostedDockCell = Grid.InvalidCell;
+                speedBoost = InheritSpeedOption.VanillaSpeed;
             }
+        }
+
+        /// <summary>读档后第一次检查：存档里记着一台还在回坞路上的机器人，就把它的速度重新设回去。</summary>
+        private void ReapplySpeedAfterLoad()
+        {
+            if (speedBoostRestored)
+            {
+                return;
+            }
+            speedBoostRestored = true;
+            if (speedBoostedDockCell == Grid.InvalidCell || !InheritSpeedOption.Enabled)
+            {
+                return;
+            }
+            foreach (RemoteWorkerDock dock in DockPool.WorldDocks(terminal))
+            {
+                if (dock != null && Grid.PosToCell(dock) == speedBoostedDockCell)
+                {
+                    speedBoostedDock = dock;
+                    InheritSpeedOption.SetSpeed(dock, speedBoost);
+                    return;
+                }
+            }
+            speedBoostedDockCell = Grid.InvalidCell;
         }
 
         private void ApplyTarget(RemoteWorkerDock target)

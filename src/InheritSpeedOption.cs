@@ -38,6 +38,15 @@ namespace MultiDockController
             }
         }
 
+        public static void SetSpeed(RemoteWorkerDock dock, float speed)
+        {
+            Navigator nav = Robot(dock);
+            if (nav != null)
+            {
+                nav.defaultSpeed = speed;
+            }
+        }
+
         public static void Restore(RemoteWorkerDock dock)
         {
             Navigator nav = Robot(dock);
