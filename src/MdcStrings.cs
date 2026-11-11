@@ -27,16 +27,19 @@ namespace MultiDockController
             public static LocString STATUS_NO_DOCKS_DETAIL = "Build a Remote Worker Dock on this planetoid";
             public static LocString STATUS_NONE_CHECKED = "No dock checked";
             public static LocString STATUS_NONE_CHECKED_DETAIL = "Check the docks this controller may use below";
-            public static LocString MODE_LINE_AUTO = "Auto · {Count} docks on this planetoid";
-            public static LocString MODE_LINE_RESTRICT = "Selected · {Checked} / {Count} docks checked";
+            public static LocString MODE_LINE_AUTO = "Auto";
+            public static LocString MODE_LINE_RESTRICT = "{Checked} / {Count} checked";
             public static LocString PRIORITY_EMERGENCY = "!";
 
             // 指定模式列表
             public static LocString LIST_HEADER = "Docks on this planetoid (check the ones to use)";
+            public static LocString LIST_HEADER_AUTO = "Docks on this planetoid ({Count})";
+            public static LocString NO_TASK = "No task";
+            public static LocString ROW_TASK = "{Task} {Priority}";
             public static LocString BADGE_IDLE = "Idle";
             public static LocString BADGE_WORKING = "Working";
             public static LocString BADGE_MAINTENANCE = "Charging";
-            public static LocString BADGE_BUSY = "Used by another controller";
+            public static LocString BADGE_BUSY = "Other controller";
             public static LocString BADGE_NO_WORKER = "No worker";
             public static LocString BADGE_DISABLED = "Disabled";
             public static LocString TIP_IDLE = "The worker is docked and ready.";
@@ -47,6 +50,7 @@ namespace MultiDockController
             public static LocString TIP_NO_WORKER = "This dock has no worker yet.";
             public static LocString TIP_DISABLED = "This dock is not operational.";
             public static LocString TIP_CLICK_TOGGLE = "Click to check / uncheck. Double-click to focus the camera.";
+            public static LocString TIP_CLICK_FOCUS = "Click or double-click to focus the camera on this dock.";
 
             // 右下角模式按钮
             public static LocString BUTTON_AUTO = "Docks: Auto";
@@ -88,14 +92,17 @@ namespace MultiDockController
             ["UI.STATUS_NO_DOCKS_DETAIL"] = "在本星球建造远程作业坞后就能使用",
             ["UI.STATUS_NONE_CHECKED"] = "还没有勾选作业坞",
             ["UI.STATUS_NONE_CHECKED_DETAIL"] = "在下面勾选这个控制器可以使用的作业坞",
-            ["UI.MODE_LINE_AUTO"] = "自动 · 本星球 {Count} 个作业坞",
-            ["UI.MODE_LINE_RESTRICT"] = "指定 · 已勾选 {Checked} / {Count} 个作业坞",
+            ["UI.MODE_LINE_AUTO"] = "自动",
+            ["UI.MODE_LINE_RESTRICT"] = "已勾选 {Checked} / {Count}",
             ["UI.PRIORITY_EMERGENCY"] = "!",
             ["UI.LIST_HEADER"] = "本星球的作业坞（勾选要使用的）",
+            ["UI.LIST_HEADER_AUTO"] = "本星球的作业坞（{Count}）",
+            ["UI.NO_TASK"] = "无任务",
+            ["UI.ROW_TASK"] = "{Task} {Priority}",
             ["UI.BADGE_IDLE"] = "空闲",
             ["UI.BADGE_WORKING"] = "工作中",
             ["UI.BADGE_MAINTENANCE"] = "充电中",
-            ["UI.BADGE_BUSY"] = "被其他控制器占用",
+            ["UI.BADGE_BUSY"] = "其他控制器在用",
             ["UI.BADGE_NO_WORKER"] = "无机器人",
             ["UI.BADGE_DISABLED"] = "停用",
             ["UI.TIP_IDLE"] = "机器人在坞里待命。",
@@ -106,6 +113,7 @@ namespace MultiDockController
             ["UI.TIP_NO_WORKER"] = "这个作业坞还没有机器人。",
             ["UI.TIP_DISABLED"] = "这个作业坞现在不能运行。",
             ["UI.TIP_CLICK_TOGGLE"] = "单击勾选 / 取消，双击把镜头移过去。",
+            ["UI.TIP_CLICK_FOCUS"] = "单击或双击把镜头移到这个作业坞。",
             ["UI.BUTTON_AUTO"] = "作业坞：自动",
             ["UI.BUTTON_AUTO_TOOLTIP"] = "现在使用本星球所有的远程作业坞。\n点击切换到「指定」：只使用你勾选的作业坞。",
             ["UI.BUTTON_RESTRICT"] = "作业坞：指定",

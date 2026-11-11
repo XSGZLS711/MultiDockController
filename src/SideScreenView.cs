@@ -35,11 +35,10 @@ namespace MultiDockController
         private const float FallbackPanelWidth = 300f;
         /// <summary>坞名 / 任务名超过这么多字就截断加「…」，完整文字在悬停提示里。</summary>
         private const int MaxNameChars = 16;
+        /// <summary>作业坞行：图标 + 滚动条 + 留白，算文字宽度时扣掉。</summary>
+        private const float DockRowChrome = 88f;
+        private const float DockRowMinHeight = 50f;
 
-        private const string ColorIdle = "#5fae5f";
-        private const string ColorWorking = "#4a90d9";
-        private const string ColorMaintenance = "#c9a227";
-        private const string ColorBusy = "#e0803a";
         private const string ColorOff = "#9a9a9a";
         private const string ColorDim = "#7a7a7a";
 
@@ -64,12 +63,15 @@ namespace MultiDockController
 
             string statusText = "<b>" + snap.StatusTitle + "</b>"
                 + (string.IsNullOrEmpty(snap.StatusDetail) ? "" : "\n" + snap.StatusDetail)
-                + "\n<color=" + ColorDim + "><size=85%>" + snap.ModeLine + "</size></color>";
+                + (string.IsNullOrEmpty(snap.ModeLine) ? "" : "\n<color=" + ColorDim + "><size=85%>" + snap.ModeLine + "</size></color>");
             // 悬停提示里放完整文字（名字被截断时也能看全）。
             string statusTooltip = snap.StatusTitleFull
                 + (string.IsNullOrEmpty(snap.StatusDetailFull) ? "" : "\n" + snap.StatusDetailFull)
-                + "\n" + snap.ModeLine + "\n\n" + MdcStrings.CONTROLLER_STATUS.TOOLTIP;
-            Sprite terminalIcon = Def.GetUISprite(terminal.gameObject)?.first;
+                + (string.IsNullOrEmpty(snap.ModeLine) ? "" : "\n" + snap.ModeLine) + "\n\n" + MdcStrings.CONTROLLER_STATUS.TOOLTIP;
+            // 状态区图标：正在用的坞的图标；没在用坞时用控制器图标。
+            Sprite terminalIcon = terminal.CurrentDock != null
+                ? Def.GetUISprite(terminal.CurrentDock.gameObject)?.first
+                : Def.GetUISprite(terminal.gameObject)?.first;
 
             GameObject card = EnsureStatusCard(screen);
             LocText caption = FindCaption(screen, card);
@@ -78,6 +80,7 @@ namespace MultiDockController
             {
                 FillRow(card, statusText, terminalIcon, false, statusTooltip, null, null);
                 FitStatusCard(screen, card);
+                UpdateProgressBar(screen, card, snap.Progress);
             }
             else
             {
@@ -89,27 +92,43 @@ namespace MultiDockController
 
             if (caption != null)
             {
-                caption.gameObject.SetActive(owner.restrictToSelected);
+                caption.gameObject.SetActive(true);
                 Transform captionBlock = caption.transform.parent;
                 if (captionBlock != null && captionBlock != screen.transform)
                 {
-                    captionBlock.gameObject.SetActive(owner.restrictToSelected);
+                    captionBlock.gameObject.SetActive(true);
                 }
-                caption.text = "<b>" + MdcStrings.UI.LIST_HEADER + "</b>";
+                caption.text = "<b>" + (owner.restrictToSelected
+                    ? (string)MdcStrings.UI.LIST_HEADER
+                    : ((string)MdcStrings.UI.LIST_HEADER_AUTO).Replace("{Count}", snap.Entries.Count.ToString())) + "</b>";
             }
 
-            if (owner.restrictToSelected)
+            // 两种模式都列出本星球所有作业坞。
+            bool restrict = owner.restrictToSelected;
+            foreach (DockPool.Entry entry in snap.Entries)
             {
-                foreach (DockPool.Entry entry in snap.Entries)
-                {
-                    RemoteWorkerDock dock = entry.Dock;
-                    string label = (entry.Checked ? "[√]  " : "[    ]  ")
-                        + Shorten(UI.StripLinkFormatting(dock.GetProperName())) + "  " + Badge(entry);
-                    string tooltip = StateTooltip(entry) + "\n" + MdcStrings.UI.TIP_CLICK_TOGGLE;
-                    FillRow(GetRow(screen, idx++), label, Def.GetUISprite(dock.gameObject)?.first, entry.Checked, tooltip,
-                        () => owner.ToggleChecked(dock),
-                        () => { Focus(dock); return true; });
-                }
+                RemoteWorkerDock dock = entry.Dock;
+                bool dim = restrict && !entry.Checked;
+                string name = Shorten(UI.StripLinkFormatting(dock.GetProperName()));
+                string task = entry.HasTopTask
+                    ? ((string)MdcStrings.UI.ROW_TASK)
+                        .Replace("{Task}", Shorten(DockPool.TaskName(entry.TopTask.chore)))
+                        .Replace("{Priority}", DockPool.PriorityText(entry.TopTask.masterPriority))
+                    : (string)MdcStrings.UI.NO_TASK;
+                string label = (restrict ? (entry.Checked ? "[√] " : "[    ] ") : "")
+                    + (dim ? "<color=" + ColorOff + ">" + name + "</color>" : name)
+                    + "  <color=" + ColorDim + "><size=85%>" + task + "</size></color>"
+                    + "\n" + Badge(entry);
+                string tooltip = UI.StripLinkFormatting(dock.GetProperName()) + "\n" + StateTooltip(entry) + "\n"
+                    + (restrict ? (string)MdcStrings.UI.TIP_CLICK_TOGGLE : (string)MdcStrings.UI.TIP_CLICK_FOCUS);
+                System.Action onClick = restrict
+                    ? (System.Action)(() => owner.ToggleChecked(dock))
+                    : () => Focus(dock);
+                GameObject row = GetRow(screen, idx++);
+                // 本控制器正在用的那一行高亮。
+                FillRow(row, label, Def.GetUISprite(dock.gameObject)?.first, entry.IsCurrent, tooltip, onClick,
+                    () => { Focus(dock); return true; });
+                FitHeight(screen, row, DockRowChrome, DockRowMinHeight);
             }
 
             for (int i = idx; i < screen.rowContainer.childCount; i++)
@@ -179,6 +198,12 @@ namespace MultiDockController
         /// </summary>
         private static void FitStatusCard(RemoteWorkTerminalSidescreen screen, GameObject card)
         {
+            FitHeight(screen, card, StatusCardChrome, StatusCardMinHeight);
+        }
+
+        /// <summary>文字栏吃满剩余宽度并换行，整行按文字高度撑开（不低于 minHeight）。</summary>
+        private static void FitHeight(RemoteWorkTerminalSidescreen screen, GameObject card, float chrome, float minHeight)
+        {
             LocText label = card.GetComponent<HierarchyReferences>().GetReference<LocText>("label");
             label.textWrappingMode = TextWrappingModes.Normal;
             label.overflowMode = TextOverflowModes.Overflow;
@@ -189,7 +214,7 @@ namespace MultiDockController
             {
                 panelWidth = FallbackPanelWidth;
             }
-            float textWidth = Mathf.Max(80f, panelWidth - StatusCardChrome);
+            float textWidth = Mathf.Max(80f, panelWidth - chrome);
             float textHeight = label.GetPreferredValues(label.text, textWidth, 0f).y;
 
             if (labelLayout != null)
@@ -203,7 +228,7 @@ namespace MultiDockController
             LayoutElement cardLayout = card.GetComponent<LayoutElement>();
             if (cardLayout != null)
             {
-                float height = Mathf.Max(StatusCardMinHeight, textHeight + 16f);
+                float height = Mathf.Max(minHeight, textHeight + 12f);
                 cardLayout.minHeight = height;
                 cardLayout.preferredHeight = height;
             }
@@ -301,20 +326,62 @@ namespace MultiDockController
 
         // ---- 状态标签（第一版的彩色标签） ----
 
+        /// <summary>浅色底 + 深色字的小标签（TextMeshPro 的 mark 标签画底色）。</summary>
         private static string Badge(DockPool.Entry e)
         {
             switch (e.State)
             {
-                case DockState.Idle: return Paint(ColorIdle, MdcStrings.UI.BADGE_IDLE);
-                case DockState.Working: return Paint(ColorWorking, MdcStrings.UI.BADGE_WORKING);
-                case DockState.Maintenance: return Paint(ColorMaintenance, MdcStrings.UI.BADGE_MAINTENANCE);
-                case DockState.Busy: return Paint(ColorBusy, MdcStrings.UI.BADGE_BUSY);
-                case DockState.NoWorker: return Paint(ColorOff, MdcStrings.UI.BADGE_NO_WORKER);
-                default: return Paint(ColorOff, MdcStrings.UI.BADGE_DISABLED);
+                case DockState.Idle: return Tag("#5fae5f55", "#1f5a1f", MdcStrings.UI.BADGE_IDLE);
+                case DockState.Working: return Tag("#4a90d955", "#1d4f8a", MdcStrings.UI.BADGE_WORKING);
+                case DockState.Maintenance: return Tag("#e0b83a66", "#6b5200", MdcStrings.UI.BADGE_MAINTENANCE);
+                case DockState.Busy: return Tag("#e0803a55", "#7a3a0a", MdcStrings.UI.BADGE_BUSY);
+                case DockState.NoWorker: return Tag("#9a9a9a44", "#555555", MdcStrings.UI.BADGE_NO_WORKER);
+                default: return Tag("#9a9a9a44", "#555555", MdcStrings.UI.BADGE_DISABLED);
             }
         }
 
-        private static string Paint(string hex, string text) => "<color=" + hex + ">" + text + "</color>";
+        private static string Tag(string background, string foreground, string text)
+        {
+            return "<size=85%><mark=" + background + "><color=" + foreground + "> " + text + " </color></mark></size>";
+        }
+
+        // ---- 状态区下面的细进度条 ----
+
+        private const string ProgressName = "MDC_Progress";
+
+        private static void UpdateProgressBar(RemoteWorkTerminalSidescreen screen, GameObject card, float progress)
+        {
+            Transform root = card.transform.parent;
+            Transform bar = root.Find(ProgressName);
+            if (bar == null)
+            {
+                GameObject go = new GameObject(ProgressName, typeof(RectTransform));
+                go.transform.SetParent(root, false);
+                Image background = go.AddComponent<Image>();
+                background.color = new UnityEngine.Color(0.75f, 0.75f, 0.75f, 0.6f);
+                LayoutElement le = go.AddComponent<LayoutElement>();
+                le.minHeight = 4f;
+                le.preferredHeight = 4f;
+                GameObject fill = new GameObject("Fill", typeof(RectTransform));
+                fill.transform.SetParent(go.transform, false);
+                Image fillImage = fill.AddComponent<Image>();
+                fillImage.color = new UnityEngine.Color(0.29f, 0.56f, 0.85f, 1f);
+                RectTransform rt = (RectTransform)fill.transform;
+                rt.anchorMin = Vector2.zero;
+                rt.anchorMax = new Vector2(0f, 1f);
+                rt.offsetMin = Vector2.zero;
+                rt.offsetMax = Vector2.zero;
+                bar = go.transform;
+            }
+            bar.SetSiblingIndex(card.transform.GetSiblingIndex() + 1);
+            bool show = progress >= 0f;
+            bar.gameObject.SetActive(show);
+            if (show)
+            {
+                RectTransform fillRect = (RectTransform)bar.Find("Fill");
+                fillRect.anchorMax = new Vector2(Mathf.Clamp01(progress), 1f);
+            }
+        }
 
         private static string StateTooltip(DockPool.Entry e)
         {
