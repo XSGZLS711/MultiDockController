@@ -41,4 +41,31 @@ namespace MultiDockController
             return text.Replace("{Controller}", name);
         }
     }
+
+    /// <summary>控制器自己状态栏里的一行，文字由组件每秒更新（StatusLine）。中性信息，不是警告。</summary>
+    public static class ControllerStatusItem
+    {
+        private static StatusItem item;
+
+        public static StatusItem Get()
+        {
+            if (item != null)
+            {
+                return item;
+            }
+            MdcStrings.EnsureLanguage();
+            item = new StatusItem(
+                "MultiDockController_ControllerStatus",
+                "{Line}",
+                MdcStrings.CONTROLLER_STATUS.TOOLTIP,
+                "",
+                StatusItem.IconType.Info,
+                NotificationType.Neutral,
+                false,
+                OverlayModes.None.ID);
+            item.resolveStringCallback = (str, data) =>
+                str.Replace("{Line}", (data as MultiDockControllerComponent)?.StatusLine ?? "");
+            return item;
+        }
+    }
 }

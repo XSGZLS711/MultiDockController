@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Text;
 using MultiDockController.Components;
+using STRINGS;
 
 namespace MultiDockController
 {
@@ -208,18 +209,7 @@ namespace MultiDockController
                 return pick.Dock;
             }
 
-            // 没有可做的活：保住一个合法的坞，让控制器保持在线；都不行就 null。
-            if (current != null && current.Allowed && current.State != DockState.Busy)
-            {
-                return current.Dock;
-            }
-            foreach (Entry e in snap.Entries)
-            {
-                if (e.Allowed && e.State != DockState.Busy)
-                {
-                    return e.Dock;
-                }
-            }
+            // 没有可做的活：不占任何坞（CurrentDock = null）。控制器靠 HasAssignedDock 补丁保持在线、不报警。
             return null;
         }
 
@@ -233,44 +223,39 @@ namespace MultiDockController
             return (e.WorldIndex - s + n) % n;
         }
 
-        // ---- 状态行文字 ----
+        // ---- 控制器状态栏文字（空字符串 = 不显示） ----
 
-        public static string PriorityText(Chore.Precondition.Context ctx)
+        /// <summary>本星球有没有这个控制器可以用的作业坞（自动模式：任何坞；指定模式：勾选的坞）。</summary>
+        public static bool HasAnyAllowedDock(MultiDockControllerComponent owner)
         {
-            if (ctx.masterPriority.priority_class == PriorityScreen.PriorityClass.topPriority)
+            foreach (RemoteWorkerDock dock in WorldDocks(owner.Terminal))
             {
-                return MdcStrings.UI.PRIORITY_EMERGENCY;
+                if (dock != null && owner.IsAllowed(dock))
+                {
+                    return true;
+                }
             }
-            return ctx.masterPriority.priority_value.ToString();
+            return false;
         }
 
-        public static string TaskName(Chore chore)
+        /// <summary>选坞之后重新算一遍状态文字（选坞会改 CurrentDock）。</summary>
+        public static void RefreshStatus(RemoteWorkTerminal terminal, Snapshot snap)
         {
-            return chore?.choreType?.Name ?? "?";
+            snap.SessionActive = IsSessionActive(terminal);
+            snap.StatusText = BuildStatus(terminal, snap);
         }
 
         private static string BuildStatus(RemoteWorkTerminal terminal, Snapshot snap)
         {
             RemoteWorkerDock current = terminal.CurrentDock;
-            if (snap.SessionActive && current != null)
+            if (current != null)
             {
-                ChoreDriver driver = current.RemoteWorker != null ? current.RemoteWorker.GetComponent<ChoreDriver>() : null;
-                Chore chore = driver != null ? driver.GetCurrentChore() : null;
-                if (chore == null)
-                {
-                    return ((string)MdcStrings.UI.STATUS_STARTING).Replace("{Dock}", current.GetProperName());
-                }
-                string priority = chore.masterPriority.priority_class == PriorityScreen.PriorityClass.topPriority
-                    ? (string)MdcStrings.UI.PRIORITY_EMERGENCY
-                    : chore.masterPriority.priority_value.ToString();
-                return ((string)MdcStrings.UI.STATUS_WORKING)
-                    .Replace("{Dock}", current.GetProperName())
-                    .Replace("{Priority}", priority)
-                    .Replace("{Task}", TaskName(chore));
+                string template = snap.SessionActive
+                    ? (string)MdcStrings.CONTROLLER_STATUS.WORKING
+                    : (string)MdcStrings.CONTROLLER_STATUS.STANDBY;
+                return template.Replace("{Dock}", UI.StripLinkFormatting(current.GetProperName()));
             }
 
-            // 预测一下：PickTarget 还没跑时（侧边栏刚打开）也能显示待命信息。
-            Entry best = null;
             bool anyAllowed = false;
             bool allBusy = true;
             foreach (Entry e in snap.Entries)
@@ -284,31 +269,19 @@ namespace MultiDockController
                 {
                     allBusy = false;
                 }
-                if (e.HasWork && (best == null || e.Best.CompareTo(best.Best) > 0 || (e.IsCurrent && e.Best.CompareTo(best.Best) == 0)))
-                {
-                    best = e;
-                }
-            }
-            if (best != null)
-            {
-                return ((string)MdcStrings.UI.STATUS_STANDBY)
-                    .Replace("{Dock}", best.Dock.GetProperName())
-                    .Replace("{Priority}", PriorityText(best.Best))
-                    .Replace("{Task}", TaskName(best.Best.chore));
-            }
-            if (snap.Entries.Count == 0)
-            {
-                return MdcStrings.UI.STATUS_NO_DOCKS;
             }
             if (!anyAllowed)
             {
-                return snap.Restricted ? (string)MdcStrings.UI.STATUS_NONE_CHECKED : (string)MdcStrings.UI.STATUS_NO_DOCKS;
+                return snap.Restricted && snap.Entries.Count > 0
+                    ? (string)MdcStrings.CONTROLLER_STATUS.NONE_CHECKED
+                    : (string)MdcStrings.CONTROLLER_STATUS.NO_DOCKS;
             }
             if (allBusy)
             {
-                return MdcStrings.UI.STATUS_ALL_BUSY;
+                return MdcStrings.CONTROLLER_STATUS.ALL_BUSY;
             }
-            return MdcStrings.UI.STATUS_IDLE;
+            // 空闲：什么都不显示。
+            return "";
         }
     }
 }

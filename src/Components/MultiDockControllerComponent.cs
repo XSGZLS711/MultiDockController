@@ -64,6 +64,10 @@ namespace MultiDockController.Components
         private string lastUiSignature;
         private RemoteWorkerDock statusDock;
         private Guid statusHandle;
+        private Guid controllerStatusHandle;
+
+        /// <summary>控制器状态栏里那一行（空 = 不显示）。</summary>
+        public string StatusLine { get; private set; } = "";
 
         public RemoteWorkTerminal Terminal => terminal;
 
@@ -87,6 +91,7 @@ namespace MultiDockController.Components
                 terminal.OnWorkableEventCB -= OnWorkableEvent;
             }
             ClearDockStatus();
+            UpdateControllerStatus("");
             base.OnCleanUp();
         }
 
@@ -132,7 +137,9 @@ namespace MultiDockController.Components
                     rotateOnNextPick = false;
                 }
             }
+            DockPool.RefreshStatus(terminal, snapshot);
             UpdateDockStatus();
+            UpdateControllerStatus(snapshot.StatusText);
             RefreshUiIfSelected(snapshot);
         }
 
@@ -237,6 +244,28 @@ namespace MultiDockController.Components
             }
             lastUiSignature = signature;
             terminal.Trigger(UiRefreshEvent);
+        }
+
+        // ---- 控制器自己状态栏里的一行：正在使用 / 待命 / 没有可用的作业坞；空闲时不显示 ----
+
+        private void UpdateControllerStatus(string line)
+        {
+            StatusLine = line ?? "";
+            if (selectable == null)
+            {
+                return;
+            }
+            bool show = StatusLine.Length > 0;
+            bool shown = controllerStatusHandle != Guid.Empty;
+            if (show && !shown)
+            {
+                controllerStatusHandle = selectable.AddStatusItem(ControllerStatusItem.Get(), this);
+            }
+            else if (!show && shown)
+            {
+                selectable.RemoveStatusItem(controllerStatusHandle);
+                controllerStatusHandle = Guid.Empty;
+            }
         }
 
         // ---- 作业坞上的「远程控制器：xxx」状态条 ----
