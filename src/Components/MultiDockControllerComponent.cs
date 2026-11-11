@@ -42,6 +42,12 @@ namespace MultiDockController.Components
         /// <summary>原版侧边栏订阅的刷新事件（RemoteWorkTerminalSidescreen.SetTarget 里订阅的就是它）。</summary>
         private const int UiRefreshEvent = 1980521255;
 
+        /// <summary>GameHashes.RefreshUserMenu：详情面板右下角那排建筑按钮刷新时发的事件。</summary>
+        private const int RefreshUserMenuEvent = 493375141;
+
+        /// <summary>排在原版「停用自动维修」按钮（0.5）旁边；原有按钮全部保留。</summary>
+        private const float ModeButtonSortOrder = 0.6f;
+
         private static readonly List<MultiDockControllerComponent> All = new List<MultiDockControllerComponent>();
 
 #pragma warning disable CS0649 // 由游戏注入
@@ -81,6 +87,24 @@ namespace MultiDockController.Components
             Migrate();
             All.Add(this);
             terminal.OnWorkableEventCB += OnWorkableEvent;
+            Subscribe(RefreshUserMenuEvent, OnRefreshUserMenu);
+        }
+
+        /// <summary>右下角的模式按钮：点一下在「自动」和「指定」之间切换。</summary>
+        private void OnRefreshUserMenu(object _)
+        {
+            MdcStrings.EnsureLanguage();
+            KIconButtonMenu.ButtonInfo button = restrictToSelected
+                ? new KIconButtonMenu.ButtonInfo("action_switch_toggle", MdcStrings.UI.BUTTON_RESTRICT, ToggleMode,
+                    Action.NumActions, null, null, null, MdcStrings.UI.BUTTON_RESTRICT_TOOLTIP)
+                : new KIconButtonMenu.ButtonInfo("action_switch_toggle", MdcStrings.UI.BUTTON_AUTO, ToggleMode,
+                    Action.NumActions, null, null, null, MdcStrings.UI.BUTTON_AUTO_TOOLTIP);
+            Game.Instance.userMenu.AddButton(gameObject, button, ModeButtonSortOrder);
+        }
+
+        private void ToggleMode()
+        {
+            SetRestrict(!restrictToSelected);
         }
 
         protected override void OnCleanUp()
@@ -202,6 +226,10 @@ namespace MultiDockController.Components
             }
             restrictToSelected = restrict;
             ReevaluateNow();
+            if (Game.Instance != null && Game.Instance.userMenu != null)
+            {
+                Game.Instance.userMenu.Refresh(gameObject);
+            }
         }
 
         public void ToggleChecked(RemoteWorkerDock dock)
