@@ -101,6 +101,13 @@ namespace MultiDockController
             public static LocString NO_FOOD_TOOLTIP = "Deliver food to this controller to power the hologram.";
         }
 
+        public static class RICEBALL
+        {
+            public static LocString NAME = "<link=\"RICEBALL\">Rice Ball</link>";
+            public static LocString DESC = "A triangle of pressed <link=\"BASICPLANTBAR\">Liceloaf</link> with a leaf of <link=\"LETTUCE\">Lettuce</link> tucked in the middle.\n\nHolograms run on these.";
+            public static LocString RECIPEDESC = "A triangular rice ball with a green leaf inside.";
+        }
+
         public static class DOCK_STATUS
         {
             public static LocString NAME = "Remote Controller: {Controller}";
@@ -178,6 +185,9 @@ namespace MultiDockController
             ["HOLOGRAM.READY_TOOLTIP"] = "没有复制人来操作时，全息投影会接手。",
             ["HOLOGRAM.NO_FOOD"] = "全息投影：缺少食物",
             ["HOLOGRAM.NO_FOOD_TOOLTIP"] = "给这台控制器送食物，全息投影才能工作。",
+            ["RICEBALL.NAME"] = "<link=\"RICEBALL\">三角饭团</link>",
+            ["RICEBALL.DESC"] = "压成三角形的<link=\"BASICPLANTBAR\">米虱糕</link>，中间夹一片<link=\"LETTUCE\">海生菜</link>。\n\n全息投影就靠这个运转。",
+            ["RICEBALL.RECIPEDESC"] = "三角形的米团，中间夹一片绿叶菜。",
             ["DOCK_STATUS.NAME"] = "远程控制器：{Controller}",
             ["DOCK_STATUS.TOOLTIP_ACTIVE"] = "{Controller} 正在操作这个作业坞。",
             ["DOCK_STATUS.TOOLTIP_STANDBY"] = "{Controller} 已选中这个作业坞，准备做下一项任务。",
@@ -227,6 +237,7 @@ namespace MultiDockController
             Apply(typeof(CONTROLLER_STATUS), "CONTROLLER_STATUS.");
             Apply(typeof(OPTIONS), "OPTIONS.");
             Apply(typeof(HOLOGRAM), "HOLOGRAM.");
+            Apply(typeof(RICEBALL), "RICEBALL.");
             Apply(typeof(DOCK_STATUS), "DOCK_STATUS.");
         }
 

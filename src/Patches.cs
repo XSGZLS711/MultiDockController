@@ -167,3 +167,13 @@ namespace MultiDockController
         }
     }
 }
+
+namespace MultiDockController
+{
+    /// <summary>P15（#15）：寿司台建立配方时，追加「三角饭团」（只在全息开关打开时）。</summary>
+    [HarmonyPatch(typeof(SushiBarConfig), "ConfigureRecipes")]
+    internal static class SushiBarConfig_ConfigureRecipes_Patch
+    {
+        private static void Postfix() => RiceBall.AddRecipe();
+    }
+}

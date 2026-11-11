@@ -285,3 +285,16 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   - 开关关掉后，第二个 Storage 不在建筑上了，存档里那段会被跳过，里面的食物会丢。
   - 读档时如果全息正在会话中，会话不会恢复（原版的坞锁本来就不存档），机器人回坞后重新开始。
 - **没做**：美术；全息机器人没有继承移动速度（#8 只对复制人生效）。
+
+### 7.5 #15 三角饭团
+
+- **物品**：`RiceBallConfig : IEntityConfig`，游戏会自动发现 mod 里的实体配置，不用补丁。
+  - 一直注册，这样存档里已有的饭团在关掉全息开关后照样能读。
+  - `GetDlcIds()` 返回 null，因为 net48 不支持接口默认实现，只能自己写；null = 不限 DLC。
+- **食物数据**：`EdiblesManager.FoodInfo("RiceBall", 2400 千卡, 品质 3, …, 变质 4800 秒 = 8 周期)`。构造时会读 `STRINGS.ITEMS.FOOD.RICEBALL.*` 并自己登记进 EdiblesManager，所以在 `CreatePrefab` 里先 `Strings.Add` 再建。
+- **配方**：P15 `SushiBarConfig.ConfigureRecipes` 后缀，只在全息开关打开时追加。
+  - 原料：米虱糕 BasicPlantBar × 1 + 海生菜 Lettuce × 1。
+  - 时间：`FOOD.RECIPES.STANDARD_COOK_TIME`。
+- **外观**：`RiceBallConfig.Anim` 现在借用 `nigiri_kanim`（握寿司）。以后用 kanimal-SE 把 PNG 做成 kanim，放进 mod 的 `anim/` 目录，再改这一个常量。
+- **全息的食物名单**：`HologramOperator.Foods = { RiceBallConfig.ID }`。
+- **卸掉 mod**：存档里的饭团会被游戏当成未知物品删掉，不影响其它东西。

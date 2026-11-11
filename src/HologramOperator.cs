@@ -22,11 +22,10 @@ namespace MultiDockController
     public sealed class HologramOperator : KMonoBehaviour, ISim1000ms
     {
         /// <summary>
-        /// 全息能吃的食物（prefab id）。只改这里。
-        /// 【临时】先用寿司台的三种寿司测试；#15 的新食物「三角饭团」做好后，这里换成它一个。
+        /// 全息能吃的食物（prefab id）。只改这里。现在是 #15 的「三角饭团」。
         /// 每种食物对应一个送餐请求（ManualDeliveryKG 一次只能请求一种东西），所以用名单而不是单个标签。
         /// </summary>
-        public static readonly string[] Foods = { "Nigiri", "Maki", "Sushi" };
+        public static readonly string[] Foods = { RiceBallConfig.ID };
 
         /// <summary>每周期消耗多少卡路里（游戏内部单位：千卡 × 1000）。默认 1000 千卡，相当于一个复制人一天的饭量。</summary>
         public const float CaloriesPerCycle = 1000f * 1000f;
