@@ -46,7 +46,7 @@ def segment(path, outdir, tag):
 
 if __name__ == '__main__':
     allp = []
-    for tag, path in [('s1', 'repo/docs/art-preview/parts/sheet-1.png'), ('s2', 'repo/docs/art-preview/parts/sheet-2.png'), ('s3', 'repo/docs/art-preview/parts/sheet-3.png')]:
+    for tag, path in [('s1', 'repo/docs/art-preview/parts/sheet-1.png'), ('s2', 'repo/docs/art-preview/parts/sheet-2.png'), ('s3', 'repo/docs/art-preview/parts/sheet-3.png'), ('s4', 'repo/docs/art-preview/parts/sheet-4.png')]:
         out, im = segment(path, 'parts/cut', tag)
         allp += out
         d = ImageDraw.Draw(im)

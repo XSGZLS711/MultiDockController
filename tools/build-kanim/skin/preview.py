@@ -69,6 +69,46 @@ CROP = 0.30
 back_low = back_full.crop((0, int(BL * CROP), back_full.width, back_full.height))
 BACK = dict(fn=0, dur=1, x=HX, y=BTOP + BL / 2, w=back_full.width, h=back_full.height, img=back_full)
 BACK_LOW = dict(fn=0, dur=1, x=HX, y=BTOP + BL * CROP + back_low.height / 2, w=back_low.width, h=back_low.height, img=back_low)
+# ---- 第三轮：整颗头 ----
+def face_box(im):
+    a = np.asarray(im).astype(int)
+    r, g, b, al = a[..., 0], a[..., 1], a[..., 2], a[..., 3]
+    skin = (al > 200) & (r > 235) & (g > 215) & (b > 195) & (r - b > 12)
+    ys, xs = np.nonzero(skin)
+    return xs.min(), ys.min(), xs.max(), ys.max()
+
+
+def whole_head(part, face_w=HW * 0.98, dx=0, dy=6, helmet=False):
+    x0, y0, x1, y1 = face_box(part)
+    s = face_w / (x1 - x0)
+    im = part.resize((round(part.width * s), round(part.height * s)), Image.LANCZOS)
+    fcx, fcy = (x0 + x1) / 2 * s, (y0 + y1) / 2 * s
+    if helmet:
+        # 头盔落下：头盔盖住的上半截（头饰、呆毛、鳍、刘海、眼睛）不画，只留脸下半、两边的头发
+        a = np.asarray(im).copy()
+        a[: int(fcy - 0.05 * (y1 - y0) * s)] = 0
+        im = A.add_outline(Image.fromarray(a), 3)
+    cx = HX + dx + (im.width / 2 - fcx)
+    cy = HY + dy + (im.height / 2 - fcy)
+    return dict(fn=0, dur=1, x=cx, y=cy, w=im.width, h=im.height, img=im)
+
+
+def back_head(part, face_w=HW * 0.98, dy=6):
+    # 背面没有脸：宽度按四分之三侧面那颗头的比例
+    ref = A.PARTS['whead_34']
+    x0, y0, x1, y1 = face_box(ref)
+    s = face_w / (x1 - x0) * ref.width / part.width * 0.92
+    im = part.resize((round(part.width * s), round(part.height * s)), Image.LANCZOS)
+    return dict(fn=1, dur=1, x=HX, y=HY + dy - im.height * 0.08, w=im.width, h=im.height, img=im)
+
+
+WHOLE = os.environ.get('RCPLUS_HEAD', 'whole') == 'whole'
+if WHOLE:
+    merged['snapto_headshape'] = [whole_head(A.PARTS['whead_34']), back_head(A.PARTS['whead_back'])]
+    merged['her_head_helmet'] = [whole_head(A.PARTS['whead_34'], helmet=True)]
+    merged.pop('snapto_eyes', None)
+    merged.pop('snapto_mouth', None)
+
 merged['her_hair'] = [FRONT]
 merged['her_hair_s'] = [FRONT_S]
 merged['her_back_hair'] = [BACK]
@@ -85,13 +125,18 @@ def body_elements(name, i, helmet_up=False):
     out = []
     for e in els:
         s = e['sym']
+        if s == 'snapto_hair' and WHOLE:
+            continue
+        if WHOLE and s == 'snapto_headshape' and not helmet_up and any(x['sym'] == 'helmet_int' for x in els):
+            out.append(dict(e, sym='her_head_helmet', fr=0))
+            continue
         if s == 'snapto_hair':
             if head and not back_view:
                 out.append(dict(head, sym='her_hair_s' if e['fr'] == 1 else 'her_hair', fr=0))
             continue
         if helmet_up and s in ('helmet_int', 'spring2', 'helmet', 'spring'):
             continue
-        if helmet_up and s == 'snapto_headshape' and not back_view:
+        if helmet_up and s == 'snapto_headshape' and not back_view and not WHOLE:
             out.append(dict(head, sym='her_hair', fr=0))
         if s in merged:
             out.append(e)
@@ -102,7 +147,19 @@ def body_elements(name, i, helmet_up=False):
         k = 0
         while k < len(out) and out[k]['sym'] in ('hand_paint', 'cuff', 'arm_lower_sleeve', 'arm_lower', 'arm_sleeve', 'arm_upper'):
             k += 1
-        out.insert(k, dict(head, sym='her_back_hair', fr=0))
+        if WHOLE:
+            # 整颗头的背面已经画了后脑：长发接在头后面、背前面
+            # 长发盖在背上：插在第一个身体部件（领口、上身、腰带、裙子）前面
+            body = [j for j, x in enumerate(out) if x['sym'] in ('neck', 'torso', 'belt', 'skirt', 'pelvis')]
+            k = min(body) if body else k
+            out.insert(k, dict(head, sym='her_back_low', fr=0))
+            # 后脑那颗头挪到长发前面，盖住长发上端的切口
+            hk = [j for j, x in enumerate(out) if x['sym'] == 'snapto_headshape']
+            if hk:
+                h = out.pop(hk[-1])
+                out.insert(k, h)
+        else:
+            out.insert(k, dict(head, sym='her_back_hair', fr=0))
     return out
 
 

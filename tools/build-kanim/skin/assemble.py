@@ -162,6 +162,24 @@ PARTS = {
 }
 del PARTS['hair_back_full'], PARTS['hair_back_low']
 
+
+def split_s4():
+    """sheet-4 第一排的正面和四分之三侧面两个头的鳍挨在一起，被切成了一块，按列分开。"""
+    im = load('s4_00.png')
+    return trim(im.crop((0, 0, 600, im.height))), trim(im.crop((600, 0, im.width, im.height)))
+
+
+_front, _threeq = split_s4()
+# 整颗头（第三轮）：脸、眼睛、嘴、前发、头饰、呆毛、鳍画在一起
+PARTS.update({
+    'whead_front': add_outline(pad(reskin(_front)), 3),
+    'whead_34': add_outline(pad(reskin(_threeq)), 3),
+    'whead_side': add_outline(pad(reskin(trim(load('s4_01.png')))), 3),
+    'whead_back': add_outline(pad(trim(load('s4_02.png'))), 3),
+    'whead_blink': add_outline(pad(reskin(trim(load('s4_03.png')))), 3),
+    'whead_open': add_outline(pad(reskin(trim(load('s4_04.png')))), 3),
+})
+
 # 每个符号的每个原版帧号 → (部件, 对位方式, 额外参数)
 HAND = {0: 'hand_open', 1: 'hand_open', 20: 'hand_open', 22: 'hand_open', 2: 'hand_fist', 10: 'hand_fist', 11: 'hand_fist', 12: 'hand_fist', 52: 'hand_point', 61: 'hand_point'}
 MAP = {
