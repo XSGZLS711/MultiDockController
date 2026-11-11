@@ -1,0 +1,17 @@
+# 啾啾套原版动作的离线预览工具（rig2）
+
+做法：原版小人在远程控制器上的动画（`anim_interacts_remote_terminal`：working_pre / working_loop_1..5 / working_pst）每帧每个部件的变换，直接拿来摆啾啾自己的部件。动作因此和原版一模一样：转身走上台阶、回身、双手举起把头盔拉下来、左右探身操作、结束时把头盔推回去走下来。
+
+- `vdata.py`：读 `motion.json`（在分支 `scratch/vanilla-motion-ref`，只作参考，不合并、不发布）。
+- `build2.py`：从 `docs/art-preview/rig2/R1..R7` 切部件到 `p/`，每个部件带一个「图像像素 → 原版符号局部坐标」的仿射矩阵（`p/parts.json`）。`HEAD_K` 是头相对身体的放大倍数（1.6：头和原版小人差不多大，头盔才合适）。
+- `play2.py`：逐帧渲染。部件对应关系：
+  - `torso` → 身体（正面 `body_f`，背面帧 20/22 用 `body_b`）
+  - `leg` → 腿（`LEG_EXT` 按原版腿的帧缩短，对应弯腿）
+  - `snapto_headshape` → 头（帧 1 是背影；戴上头盔后用去掉呆毛和头饰顶部的 `head_f_worn`）
+  - `arm_upper` / `arm_lower` → 肩到肘、肘到腕的胶囊形手臂；肩膀接在她自己的袖口（`SOCKET`），手腕保持原版位置
+  - `hand_paint` → 手
+  - `helmet_int` / `spring2` → 原版头盔和弹簧，戴好后整体下移 `HELMET_DROP`，让面罩盖住她的眼睛
+  - 长发 `hairback_*` 是额外的一层，跟着头走，角度滞后
+- `prep.py`：一键搭工作目录（见文件开头的说明）。
+
+还没做的：把这些部件和逐帧变换导出成游戏用的 kanim（scml → kanimal-SE），以及游戏里头盔/弹簧用原版符号、隐藏控制器自己的头盔。
