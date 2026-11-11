@@ -72,7 +72,7 @@ namespace MultiDockController
             // 原版控制器只有一个 Storage，就是放数据磁盘的那个。
             diskStorage = GetComponent<Storage>();
             vanillaConverter = GetComponent<ElementConverter>();
-            girl = new WhaleGirlView(transform);
+            girl = new WhaleGirlView(terminal);
         }
 
         protected override void OnCleanUp()
@@ -117,7 +117,7 @@ namespace MultiDockController
             bool show = Active || (HasDisks && terminal.worker == null);
             if (show)
             {
-                girl.ShowWorking();
+                girl.ShowStandby();
             }
             else
             {
@@ -177,7 +177,7 @@ namespace MultiDockController
             dock.StartWorking(terminal);
             activeDock = dock;
             SetVanillaConsumption(false);
-            girl?.PlayEatThenWork();
+            girl?.StartSession();
             Debug.Log($"[RemoteControllerPlus] hologram: {terminal.GetProperName()} -> {dock.GetProperName()} : {DockPool.TaskName(best.chore)}");
         }
 
