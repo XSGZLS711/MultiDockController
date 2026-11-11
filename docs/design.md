@@ -234,3 +234,15 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   | 作业机继承操作者属性 | #8 | 关 |
 
 - **临时诊断**（#6 用，实现后删掉）：`TechProbe` 在进游戏时，把解锁远程控制器的科技及所有前置科技的层级写进 Player.log，用来挑「第 3 级」节点。
+
+### 7.2 #8 继承操作者属性
+
+- **原版已经继承的**：
+  - `RemoteWorker.GetAttributes` / `GetAttributeConverter` 返回「家坞的占用控制器上，坐着的复制人」的属性表，所以工作速度、各种工作属性换算都取自操作者。
+  - 收集任务时，`consumerState.resume` 用的是操作者的履历，所以技能许可也取自操作者。
+- **机器人自己的**：移动速度。`Navigator.defaultSpeed` 固定为 1，没有运动属性加成。
+- **做法**：
+  - `Workable.WorkableEvent.WorkStarted` 时，把当前坞机器人的 `defaultSpeed` 设成 `BipedTransitionLayer.GetMovementSpeedMultiplier(操作者的 MovementSpeed 换算)`，也就是 max(0.1, 1 + 运动 × 0.1)；
+  - `WorkStopped` 时恢复为 1。
+  - 换人 = 先 Stopped 再 Started。不需要补丁。
+- 已知限制：走路动画的播放速度没有跟着变，机器人快的时候脚步会显得有点滑。
