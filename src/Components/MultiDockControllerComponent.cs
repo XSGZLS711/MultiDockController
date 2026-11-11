@@ -134,11 +134,28 @@ namespace MultiDockController.Components
             }
         }
 
+        /// <summary>#8：本次会话把哪台机器人的速度改过了，结束时恢复它。</summary>
+        private RemoteWorkerDock speedBoostedDock;
+
         private void OnWorkableEvent(Workable workable, Workable.WorkableEvent ev)
         {
+            if (ev == Workable.WorkableEvent.WorkStarted)
+            {
+                if (InheritSpeedOption.Enabled)
+                {
+                    speedBoostedDock = terminal.CurrentDock;
+                    InheritSpeedOption.Apply(speedBoostedDock, terminal.worker);
+                }
+                return;
+            }
             if (ev != Workable.WorkableEvent.WorkStopped)
             {
                 return;
+            }
+            if (speedBoostedDock != null)
+            {
+                InheritSpeedOption.Restore(speedBoostedDock);
+                speedBoostedDock = null;
             }
             // 一单结束：同优先级时从刚用过的坞的下一个开始轮。
             List<RemoteWorkerDock> docks = DockPool.WorldDocks(terminal);
