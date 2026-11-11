@@ -95,7 +95,7 @@ namespace MultiDockController
         }
 
         /// <summary>有复制人在操作，或者复制人已经领了这个控制器的活、正往这边走：这时绝不换坞。</summary>
-        private static bool IsSessionActive(RemoteWorkTerminal terminal)
+        public static bool IsSessionActive(RemoteWorkTerminal terminal)
         {
             if (terminal.worker != null)
             {

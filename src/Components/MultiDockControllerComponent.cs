@@ -52,6 +52,14 @@ namespace MultiDockController.Components
         private KSelectable selectable;
 #pragma warning restore CS0649
 
+        /// <summary>
+        /// 认领保护期（秒）：选中一个坞后这么久之内，别的控制器不碰它。
+        /// 过了保护期还没人来操作，就允许别的控制器也选它，由原版坞锁决定谁先用上，
+        /// 免得一个没人去的控制器一直霸着坞。
+        /// </summary>
+        private const float ClaimGraceSeconds = 8f;
+
+        private float claimStartTime;
         private bool rotateOnNextPick;
         private string lastUiSignature;
         private RemoteWorkerDock statusDock;
@@ -136,11 +144,23 @@ namespace MultiDockController.Components
             }
             Debug.Log($"[MultiDockController] {terminal.GetProperName()}: {Name(terminal.CurrentDock)} -> {Name(target)}");
             terminal.CurrentDock = target;
+            claimStartTime = GameClock.Instance != null ? GameClock.Instance.GetTime() : 0f;
         }
 
         private static string Name(RemoteWorkerDock dock) => dock == null ? "none" : dock.GetProperName();
 
-        /// <summary>别的控制器是否已经把这个坞选为当前坞（认领）。现算，不存表。</summary>
+        /// <summary>认领是否还有效：正在会话中，或者刚选中还在保护期内。</summary>
+        private bool HasStrongClaim()
+        {
+            if (DockPool.IsSessionActive(terminal))
+            {
+                return true;
+            }
+            float now = GameClock.Instance != null ? GameClock.Instance.GetTime() : 0f;
+            return now - claimStartTime < ClaimGraceSeconds;
+        }
+
+        /// <summary>别的控制器是否已经把这个坞选为当前坞、且认领还有效。现算，不存表。</summary>
         public bool IsClaimedByOther(RemoteWorkerDock dock)
         {
             if (dock == null)
@@ -150,7 +170,7 @@ namespace MultiDockController.Components
             for (int i = 0; i < All.Count; i++)
             {
                 MultiDockControllerComponent other = All[i];
-                if (other != this && other != null && other.terminal != null && other.terminal.CurrentDock == dock)
+                if (other != this && other != null && other.terminal != null && other.terminal.CurrentDock == dock && other.HasStrongClaim())
                 {
                     return true;
                 }
