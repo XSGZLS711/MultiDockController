@@ -72,6 +72,7 @@ namespace MultiDockController
         /// <summary>模组设置界面（PLib Options）的文字。改了要重启的写在提示里。</summary>
         public static class OPTIONS
         {
+            public static LocString BUTTON_SAVE = "Save";
             public static LocString CATEGORY_DOCK = "Remote Worker Dock";
             public static LocString CATEGORY_TERMINAL = "Remote Controller";
             public static LocString CATEGORY_WORKER = "Remote Worker";
@@ -143,6 +144,7 @@ namespace MultiDockController
             ["CONTROLLER_STATUS.NO_DOCKS"] = "没有可用的作业坞",
             ["CONTROLLER_STATUS.NONE_CHECKED"] = "还没有勾选作业坞",
             ["CONTROLLER_STATUS.TOOLTIP"] = "按任务优先级自动选择要操作的作业坞。",
+            ["OPTIONS.BUTTON_SAVE"] = "保存",
             ["OPTIONS.CATEGORY_DOCK"] = "远程作业坞",
             ["OPTIONS.CATEGORY_TERMINAL"] = "远程控制器",
             ["OPTIONS.CATEGORY_WORKER"] = "远程作业机",

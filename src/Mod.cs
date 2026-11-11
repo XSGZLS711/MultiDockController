@@ -23,6 +23,8 @@ namespace MultiDockController
             base.OnAllModsLoaded(harmony, mods);
             // 设置界面在主菜单打开，这时语言已经定了，把中文文字换上。
             MdcStrings.EnsureLanguage();
+            // 这时所有 mod 的 dll（以及里面合并的 PLib）都加载完了。
+            OptionsDialogTweaks.Apply(harmony);
         }
     }
 }
