@@ -186,13 +186,18 @@ namespace MultiDockController
             {
                 return;
             }
-            Localization.Locale locale = Localization.GetLocale();
-            if (locale == null)
+            // mod 加载时界面语言（Locale）往往还没定，所以先看玩家在设置里选的语言代码（存在 KPlayerPrefs 里，一开始就能读）。
+            string code = Localization.GetLocale()?.Code;
+            if (string.IsNullOrEmpty(code))
+            {
+                code = Localization.GetCurrentLanguageCode();
+            }
+            if (string.IsNullOrEmpty(code))
             {
                 return;
             }
             languageApplied = true;
-            if (locale.Code == null || !locale.Code.StartsWith("zh"))
+            if (!code.StartsWith("zh"))
             {
                 return;
             }
