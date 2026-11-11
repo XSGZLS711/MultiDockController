@@ -210,3 +210,27 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 - 拆坞、机器人被毁；
 - 用 v1 存档加载；
 - 多个星球。
+
+---
+
+## 7. 远程控制器 Plus（#4 起）
+
+- **身份**：新的创意工坊条目。
+  - staticID `Lucian.RemoteControllerPlus`，开发版部署在 `Dev\RemoteControllerPlus_dev`。
+  - 组件类型名、命名空间、dll 名不变，旧存档（v1 / v2）照样读得出来。
+  - 和旧版 MultiDockController 不能同时启用。
+- **设置界面**：PLib（Peter Han）`POptions`。
+  - 设置类是 `PlusOptions`（`[RestartRequired]`），存在 mod 目录的 `config.json`，游戏启动时读一次（`PlusOptions.Instance`）。
+  - 标题和提示用 `STRINGS.RCPLUS.MdcStrings.OPTIONS.*` 这组 key，中文由 `MdcStrings.EnsureLanguage` 在 `OnAllModsLoaded` 时覆盖。
+  - PLib 通过 NuGet 引用；Release 编译时由 `ILRepack.targets` 里的 `MergePLib` 合并进主 dll。游戏程序集只做引用解析，不合并。
+- **开关**（默认都等于原版）：
+
+  | 开关 | issue | 默认 |
+  |---|---|---|
+  | 作业坞需要润滑油 | #5 | 开 |
+  | 作业坞排放粘渣油 | #5 | 开 |
+  | 研究提前一级 | #6 | 关 |
+  | 控制器消耗数据磁盘 | #7 | 开 |
+  | 作业机继承操作者属性 | #8 | 关 |
+
+- **临时诊断**（#6 用，实现后删掉）：`TechProbe` 在进游戏时，把解锁远程控制器的科技及所有前置科技的层级写进 Player.log，用来挑「第 3 级」节点。
