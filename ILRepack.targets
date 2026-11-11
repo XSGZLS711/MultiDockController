@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Release 编译后把 PLib.dll 合并进 MultiDockController.dll。游戏自带的程序集（Newtonsoft.Json、0Harmony 等）只用来解析引用，不合并。 -->
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Target Name="MergePLib" AfterTargets="Build" Condition="$(Configuration.Contains('Release'))">
+    <ItemGroup>
+      <InputAssemblies Include="$(TargetPath)" />
+      <InputAssemblies Include="$(TargetDir)PLib.dll" />
+    </ItemGroup>
+    <ItemGroup>
+      <LibraryPath Include="$(GameManagedDir)" />
+    </ItemGroup>
+    <ILRepack
+      Parallel="true"
+      Internalize="false"
+      InputAssemblies="@(InputAssemblies)"
+      LibraryPath="@(LibraryPath)"
+      TargetKind="Dll"
+      OutputFile="$(TargetPath)" />
+  </Target>
+</Project>

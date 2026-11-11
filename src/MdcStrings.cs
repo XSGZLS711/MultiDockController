@@ -5,7 +5,7 @@ namespace MultiDockController
 {
     /// <summary>
     /// 界面文字。默认英文（LocString，翻译包可按 key 覆盖）；游戏语言是中文时用内置中文覆盖。
-    /// key 形如 MultiDockController.MdcStrings.UI.MODE_AUTO。
+    /// key 形如 STRINGS.RCPLUS.MdcStrings.UI.TITLE。
     /// </summary>
     public static class MdcStrings
     {
@@ -69,6 +69,26 @@ namespace MultiDockController
             public static LocString TOOLTIP = "Picks the Remote Worker Dock whose task has the highest priority.";
         }
 
+        /// <summary>模组设置界面（PLib Options）的文字。改了要重启的写在提示里。</summary>
+        public static class OPTIONS
+        {
+            public static LocString BUTTON_SAVE = "Save";
+            public static LocString CATEGORY_DOCK = "Remote Worker Dock";
+            public static LocString CATEGORY_TERMINAL = "Remote Controller";
+            public static LocString CATEGORY_WORKER = "Remote Worker";
+
+            public static LocString DOCK_USES_LUBRICANT = "Dock needs lubricant (gear oil)";
+            public static LocString DOCK_USES_LUBRICANT_TOOLTIP = "On (vanilla): the dock has a liquid input and workers consume gear oil.\nOff: no lubricant needed, the input port and the oil-filling step are removed.\nRequires a game restart.";
+            public static LocString DOCK_EMITS_GUNK = "Dock outputs gunk";
+            public static LocString DOCK_EMITS_GUNK_TOOLTIP = "On (vanilla): workers produce gunk, which the dock outputs through a liquid pipe.\nOff: no gunk, the output port and the draining step are removed.\nRequires a game restart.";
+            public static LocString EARLY_TECH = "Unlock one research tier earlier";
+            public static LocString EARLY_TECH_TOOLTIP = "On: the Remote Controller and Remote Worker Dock are unlocked by a tier-3 research instead of the vanilla one.\nOff: vanilla.\nRequires a game restart.";
+            public static LocString TERMINAL_USES_DATABANKS = "Controller consumes Data Banks";
+            public static LocString TERMINAL_USES_DATABANKS_TOOLTIP = "On (vanilla): the controller needs Data Banks delivered to run.\nOff: it runs without Data Banks.\nRequires a game restart.";
+            public static LocString INHERIT_ATTRIBUTES = "Worker inherits the operator's attributes";
+            public static LocString INHERIT_ATTRIBUTES_TOOLTIP = "On: the remote worker moves at the operating Duplicant's movement speed (work speed and skills already come from the operator in vanilla).\nOff: vanilla.\nRequires a game restart.";
+        }
+
         public static class DOCK_STATUS
         {
             public static LocString NAME = "Remote Controller: {Controller}";
@@ -124,12 +144,27 @@ namespace MultiDockController
             ["CONTROLLER_STATUS.NO_DOCKS"] = "没有可用的作业坞",
             ["CONTROLLER_STATUS.NONE_CHECKED"] = "还没有勾选作业坞",
             ["CONTROLLER_STATUS.TOOLTIP"] = "按任务优先级自动选择要操作的作业坞。",
+            ["OPTIONS.BUTTON_SAVE"] = "保存",
+            ["OPTIONS.CATEGORY_DOCK"] = "远程作业坞",
+            ["OPTIONS.CATEGORY_TERMINAL"] = "远程控制器",
+            ["OPTIONS.CATEGORY_WORKER"] = "远程作业机",
+            ["OPTIONS.DOCK_USES_LUBRICANT"] = "作业坞需要润滑油（齿轮油）",
+            ["OPTIONS.DOCK_USES_LUBRICANT_TOOLTIP"] = "开（原版）：作业坞有液体进口，机器人消耗齿轮油。\n关：不需要润滑油，去掉进口和加油这一步。\n需要重启游戏。",
+            ["OPTIONS.DOCK_EMITS_GUNK"] = "作业坞排放粘渣油",
+            ["OPTIONS.DOCK_EMITS_GUNK_TOOLTIP"] = "开（原版）：机器人产生粘渣油，由作业坞的液体出口排出。\n关：不产生粘渣油，去掉出口和排渣这一步。\n需要重启游戏。",
+            ["OPTIONS.EARLY_TECH"] = "研究提前一级解锁",
+            ["OPTIONS.EARLY_TECH_TOOLTIP"] = "开：远程控制器和远程作业坞改由第 3 级的科技解锁。\n关：原版。\n需要重启游戏。",
+            ["OPTIONS.TERMINAL_USES_DATABANKS"] = "控制器消耗数据磁盘",
+            ["OPTIONS.TERMINAL_USES_DATABANKS_TOOLTIP"] = "开（原版）：控制器要有人送数据磁盘才能运行。\n关：不需要数据磁盘也能运行。\n需要重启游戏。",
+            ["OPTIONS.INHERIT_ATTRIBUTES"] = "作业机继承操作者属性",
+            ["OPTIONS.INHERIT_ATTRIBUTES_TOOLTIP"] = "开：机器人按正在操作的复制人的运动属性移动（工作速度和技能原版就取自操作者）。\n关：原版。\n需要重启游戏。",
             ["DOCK_STATUS.NAME"] = "远程控制器：{Controller}",
             ["DOCK_STATUS.TOOLTIP_ACTIVE"] = "{Controller} 正在操作这个作业坞。",
             ["DOCK_STATUS.TOOLTIP_STANDBY"] = "{Controller} 已选中这个作业坞，准备做下一项任务。",
         };
 
-        private const string KeyRoot = "MultiDockController.";
+        /// <summary>key 以 STRINGS. 开头，PLib 设置界面才会去 Strings 里查（翻译包也按这个 key 翻）。</summary>
+        public const string KeyRoot = "STRINGS.RCPLUS.";
         private static bool registered;
         private static bool languageApplied;
 
@@ -153,18 +188,24 @@ namespace MultiDockController
             {
                 return;
             }
-            Localization.Locale locale = Localization.GetLocale();
-            if (locale == null)
+            // mod 加载时界面语言（Locale）往往还没定，所以先看玩家在设置里选的语言代码（存在 KPlayerPrefs 里，一开始就能读）。
+            string code = Localization.GetLocale()?.Code;
+            if (string.IsNullOrEmpty(code))
+            {
+                code = Localization.GetCurrentLanguageCode();
+            }
+            if (string.IsNullOrEmpty(code))
             {
                 return;
             }
             languageApplied = true;
-            if (locale.Code == null || !locale.Code.StartsWith("zh"))
+            if (!code.StartsWith("zh"))
             {
                 return;
             }
             Apply(typeof(UI), "UI.");
             Apply(typeof(CONTROLLER_STATUS), "CONTROLLER_STATUS.");
+            Apply(typeof(OPTIONS), "OPTIONS.");
             Apply(typeof(DOCK_STATUS), "DOCK_STATUS.");
         }
 
