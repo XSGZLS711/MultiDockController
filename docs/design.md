@@ -264,24 +264,33 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 
 ### 7.4 #9 全息投影（机制）
 
+- **代价**：数据磁盘，用的就是控制器原版的磁盘格和送磁盘任务。Lucian 定的，一开始做的食物 / 三角饭团方案已经放弃。
+- **优先级**：控制器里有磁盘（≥ 1 张）时由全息操作，复制人不来。
+  - 做法：组件每秒把「由全息接管的控制器」登记进 `HologramRegistry.SetControlled`；P15 `RemoteChore.CollectChores` 前缀看到是这些控制器，就不给复制人任何任务。
+  - 已经领了这单、正在走过来或已经坐下的复制人，做完这一单，然后全息接手（`DockPool.IsSessionActive` 为真时全息不开工）。
+  - 没磁盘或开关关着时，复制人按原版操作。
 - **组件 `HologramOperator`**（每个控制器都挂，开关关着时什么都不做）当操作者，每秒一次：
-  - 有会话时：复制人坐下 → 全息退出（会话交给复制人，同一把坞锁）。否则扣热量，`dock.OnRemoteWorkTick` 返回 true（活做完）就 `StopWorking`。
-  - 没会话时：控制器前没人、也没有复制人在来的路上（`DockPool.IsSessionActive`），调度器选的 `CurrentDock` 机器人待命满 5 秒（给复制人留机会）、有热量（不够就从食物格吃一份）。满足这些就把机器人登记进 `HologramRegistry`，清掉它身上上一个复制人的履历，用 `DockPool.TryFindBest` 按全息的技能挑活，然后 `SetNextChore` + `StartWorking`。
-  - 吃完：不再开新会话；手上这件活照常做完。
+  - 有会话时：如果复制人坐下了，全息退出；否则按 `DisksPerCycle`（默认 8 张 / 周期 = 每 75 秒 1 张，和原版一样）从磁盘格扣，`dock.OnRemoteWorkTick` 返回 true 就 `StopWorking`。
+  - 没会话时：控制器前没人、也没人在来的路上，调度器选的 `CurrentDock` 机器人可用、有磁盘。满足就把机器人登记进 `HologramRegistry`，清掉它身上上一个复制人的履历，按全息的技能用 `DockPool.TryFindBest` 挑活，然后 `SetNextChore` + `StartWorking`。
+  - 磁盘用完：不再开新会话，手上这件活照常做完。
+- **和 #7「控制器消耗数据磁盘」的四种组合**：
+
+  | #7 | 全息 | 结果 |
+  |---|---|---|
+  | 开 | 关 | 原版 |
+  | 关 | 关 | #7 原样：去掉送磁盘、转换器和「有磁盘才运行」条件 |
+  | 开 | 开 | 复制人操作时原版照常扣；全息操作期间用 `ElementConverter.SetAllConsumedActive(false)` 暂停原版转换器，由全息自己扣，收工恢复，不会重复扣 |
+  | 关 | 开 | 去掉转换器和「有磁盘才运行」条件（复制人操作免费、不受磁盘限制），但保留磁盘格和送磁盘；只有全息操作才扣，旧存档的磁盘也不掉出来 |
+
 - **能力的接缝 `HologramAbility`**（方案 B：固定中等水平）：
   - 所有带属性换算器的属性都是 5 级；
   - 技能 = `Mining1, Building1, Hauling1, Technicals1, Basekeeping1` 的全部 perk。
-  - 换方案只改这个类：A 就是让它返回 null / 不给 perk；C 改成照搬某个复制人。
-- **补丁**（P12–P14）：
-  - P12 / P13 `RemoteWorker.GetAttributes` / `GetAttributeConverter` 后缀：原版没人操作时返回 null，在 `HologramRegistry` 里就返回全息的属性。
-  - P14 `ChorePreconditions` 构造函数后缀：把 `HasSkillPerk` 的检查函数包一层，原版不通过、而且是全息机器人时，看全息的技能。任务创建时会复制前置条件，所以要在构造时换；每局游戏都会重建一次，所以挂构造函数。`HologramRegistry` 用写时复制，后台线程读也安全。
-- **食物**：
-  - 开关打开时，控制器多一个 Storage（保鲜、隐藏、隔热、密封，容量 4 kg）。
-  - 每种食物一个 `ManualDeliveryKG`，送餐用 FoodFetch 任务类型。
-  - 吃的时候整份食物的热量进入 `calories`（存档字段），食物销毁。
-- **状态栏**：「全息投影：操作中 / 待命（剩余热量）/ 缺少食物」，都是中性信息。
-- **存档**：
-  - `HologramOperator.calories` 是新增的存档字段，旧存档默认 0。
-  - 开关关掉后，第二个 Storage 不在建筑上了，存档里那段会被跳过，里面的食物会丢。
-  - 读档时如果全息正在会话中，会话不会恢复（原版的坞锁本来就不存档），机器人回坞后重新开始。
-- **没做**：美术；全息机器人没有继承移动速度（#8 只对复制人生效）。
+  - 换方案只改这个类。
+- **补丁**：
+  - P12 / P13 `RemoteWorker.GetAttributes` / `GetAttributeConverter`：全息时取全息的属性。
+  - P14 `ChorePreconditions` 构造函数：`HasSkillPerk` 认全息的技能。
+  - P15 `RemoteChore.CollectChores`：全息接管的控制器不给复制人任务。
+  - 注册表都是写时复制，后台线程读也安全。
+- **状态栏**：「全息投影：操作中（磁盘 N 张）/ 待命（磁盘 N 张）/ 缺少数据磁盘」，都是中性信息。
+- **存档**：没有新的存档字段（磁盘就在原版的格里）。读档时如果全息正在会话中，会话不会恢复（原版的坞锁本来就不存档），机器人回坞后重新开始。
+- **没做**：美术（#18：在控制器里画啾啾）；全息机器人没有继承移动速度（#8 只对复制人生效）。

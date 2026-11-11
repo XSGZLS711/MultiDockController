@@ -86,19 +86,19 @@ namespace MultiDockController
             public static LocString TERMINAL_USES_DATABANKS = "Controller consumes Data Banks";
             public static LocString TERMINAL_USES_DATABANKS_TOOLTIP = "On (vanilla): the controller needs Data Banks delivered to run.\nOff: it runs without Data Banks.\nRequires a game restart.";
             public static LocString HOLOGRAM_OPERATOR = "Hologram operates the controller";
-            public static LocString HOLOGRAM_OPERATOR_TOOLTIP = "On: deliver food to a Remote Controller and a hologram operates it when no Duplicant does (fixed mid-level attributes and basic skills).\nOff: vanilla.\nRequires a game restart.";
+            public static LocString HOLOGRAM_OPERATOR_TOOLTIP = "On: while a Remote Controller has Data Banks, a hologram operates it instead of Duplicants (fixed mid-level attributes and basic skills) and uses up 8 Data Banks per cycle of work. Without Data Banks, Duplicants operate it as usual.\nOff: vanilla.\nRequires a game restart.";
             public static LocString INHERIT_ATTRIBUTES = "Worker inherits the operator's attributes";
             public static LocString INHERIT_ATTRIBUTES_TOOLTIP = "On: the remote worker moves at the operating Duplicant's movement speed (work speed and skills already come from the operator in vanilla).\nOff: vanilla.\nRequires a game restart.";
         }
 
         public static class HOLOGRAM
         {
-            public static LocString RUNNING = "Hologram: operating ({Kcal} kcal left)";
-            public static LocString RUNNING_TOOLTIP = "A hologram is operating this controller in place of a Duplicant.\nIt burns food while it works; Duplicants still take priority between tasks.";
-            public static LocString READY = "Hologram: standing by ({Kcal} kcal)";
-            public static LocString READY_TOOLTIP = "The hologram takes over when no Duplicant comes to operate this controller.";
-            public static LocString NO_FOOD = "Hologram: needs food";
-            public static LocString NO_FOOD_TOOLTIP = "Deliver food to this controller to power the hologram.";
+            public static LocString RUNNING = "Hologram: operating ({Disks} Data Banks left)";
+            public static LocString RUNNING_TOOLTIP = "A hologram is operating this controller in place of a Duplicant.\nIt uses up Data Banks while it works.";
+            public static LocString READY = "Hologram: standing by ({Disks} Data Banks)";
+            public static LocString READY_TOOLTIP = "While this controller has Data Banks, the hologram operates it and Duplicants don't need to come.";
+            public static LocString NO_DISKS = "Hologram: needs Data Banks";
+            public static LocString NO_DISKS_TOOLTIP = "Without Data Banks the hologram can't work; Duplicants operate this controller as usual.";
         }
 
         public static class DOCK_STATUS
@@ -171,13 +171,13 @@ namespace MultiDockController
             ["OPTIONS.INHERIT_ATTRIBUTES"] = "作业机继承操作者属性",
             ["OPTIONS.INHERIT_ATTRIBUTES_TOOLTIP"] = "开：机器人按正在操作的复制人的运动属性移动（工作速度和技能原版就取自操作者）。\n关：原版。\n需要重启游戏。",
             ["OPTIONS.HOLOGRAM_OPERATOR"] = "全息投影代替复制人操作",
-            ["OPTIONS.HOLOGRAM_OPERATOR_TOOLTIP"] = "开：给远程控制器送食物后，没有复制人操作时由全息投影代替操作（固定中等属性和基础技能）。\n关：原版。\n需要重启游戏。",
-            ["HOLOGRAM.RUNNING"] = "全息投影：操作中（剩余 {Kcal} 千卡）",
-            ["HOLOGRAM.RUNNING_TOOLTIP"] = "全息投影正在代替复制人操作这台控制器。\n操作时消耗食物；两件任务之间复制人仍然优先。",
-            ["HOLOGRAM.READY"] = "全息投影：待命（{Kcal} 千卡）",
-            ["HOLOGRAM.READY_TOOLTIP"] = "没有复制人来操作时，全息投影会接手。",
-            ["HOLOGRAM.NO_FOOD"] = "全息投影：缺少食物",
-            ["HOLOGRAM.NO_FOOD_TOOLTIP"] = "给这台控制器送食物，全息投影才能工作。",
+            ["OPTIONS.HOLOGRAM_OPERATOR_TOOLTIP"] = "开：远程控制器里有数据磁盘时，由全息投影代替复制人操作（固定中等属性和基础技能），操作时每周期消耗 8 张磁盘；没有磁盘时复制人照常操作。\n关：原版。\n需要重启游戏。",
+            ["HOLOGRAM.RUNNING"] = "全息投影：操作中（磁盘 {Disks} 张）",
+            ["HOLOGRAM.RUNNING_TOOLTIP"] = "全息投影正在代替复制人操作这台控制器，操作时消耗数据磁盘。",
+            ["HOLOGRAM.READY"] = "全息投影：待命（磁盘 {Disks} 张）",
+            ["HOLOGRAM.READY_TOOLTIP"] = "控制器里有数据磁盘时，由全息投影操作，复制人不用过来。",
+            ["HOLOGRAM.NO_DISKS"] = "全息投影：缺少数据磁盘",
+            ["HOLOGRAM.NO_DISKS_TOOLTIP"] = "没有数据磁盘时全息投影不工作，复制人照常来操作这台控制器。",
             ["DOCK_STATUS.NAME"] = "远程控制器：{Controller}",
             ["DOCK_STATUS.TOOLTIP_ACTIVE"] = "{Controller} 正在操作这个作业坞。",
             ["DOCK_STATUS.TOOLTIP_STANDBY"] = "{Controller} 已选中这个作业坞，准备做下一项任务。",

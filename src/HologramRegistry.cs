@@ -38,5 +38,29 @@ namespace MultiDockController
             next.Remove(consumer);
             robots = next;
         }
+    
+        // ---- 由全息接管的控制器（有磁盘时复制人不来领它的远程任务）----
+
+        private static volatile HashSet<RemoteWorkTerminal> controlled = new HashSet<RemoteWorkTerminal>();
+
+        public static bool IsControlled(RemoteWorkTerminal terminal) => terminal != null && controlled.Contains(terminal);
+
+        public static void SetControlled(RemoteWorkTerminal terminal, bool on)
+        {
+            if (terminal == null || controlled.Contains(terminal) == on)
+            {
+                return;
+            }
+            HashSet<RemoteWorkTerminal> next = new HashSet<RemoteWorkTerminal>(controlled);
+            if (on)
+            {
+                next.Add(terminal);
+            }
+            else
+            {
+                next.Remove(terminal);
+            }
+            controlled = next;
+        }
     }
 }

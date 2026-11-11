@@ -1,13 +1,12 @@
 using System;
-using System.Collections.Generic;
 using KSerialization;
-using MultiDockController.Components;
 using UnityEngine;
 
 namespace MultiDockController
 {
     /// <summary>
-    /// #9 全息投影：给控制器喂食后，没有复制人操作时，由全息代替复制人操作作业坞。
+    /// #9 全息投影：控制器里有数据磁盘时，没有复制人操作就由全息代替复制人操作作业坞。
+    /// 全息操作时按固定速度消耗控制器里（原版那个格）的数据磁盘，当作它的「代币」。
     ///
     /// 怎么当操作者：
     /// - 原版一次「远程会话」= 复制人坐在控制器前 → 坞 StartWorking（机器人受控）→ 坞 SetNextChore（把一件活交给机器人）
@@ -15,34 +14,29 @@ namespace MultiDockController
     /// - 选哪个坞、哪件活：用调度器已经选好的 CurrentDock，再按全息的能力（HologramAbility）重新挑一次最该做的活。
     /// - 属性和技能：机器人在 HologramRegistry 里时，RemoteWorker 的属性取 HologramAbility（补丁），技能前置条件也认全息的技能（补丁）。
     ///
-    /// 复制人优先：机器人回坞待机后，先等 DuplicantGraceSeconds 秒，让复制人有机会来领活；复制人一坐下，全息就退出。
-    /// 吃完：手上这件活做完再停，控制器回到原版「等复制人」的状态。
+    /// 有磁盘时全息优先：控制器里有磁盘时，复制人不会来领这台控制器的远程任务（HologramRegistry.ControlledTerminals + RemoteChore 补丁），
+    /// 由全息操作。没有磁盘（或开关关着）时，复制人按原版来操作。
+    /// 磁盘送到时如果已经有复制人坐在控制器前（或正在走过来），让他把这一单做完，然后全息接手。
+    /// 磁盘用完：手上这件活做完再停，控制器回到原版「等复制人」的状态。
+    ///
+    /// 和 #7「控制器消耗数据磁盘」的关系：
+    /// - #7 开（原版）：复制人操作时原版照常消耗；全息操作时先暂停原版的磁盘转换器（SetAllConsumedActive(false)），
+    ///   由全息按自己的速度扣，收工后恢复，所以不会扣两次。
+    /// - #7 关：原版的转换器和「有磁盘才运行」条件都去掉（复制人操作免费、不受磁盘限制），
+    ///   但磁盘格和送磁盘保留（DataDiskOption），只有全息操作才扣。
     /// </summary>
     [SerializationConfig(MemberSerialization.OptIn)]
     public sealed class HologramOperator : KMonoBehaviour, ISim1000ms
     {
-        /// <summary>
-        /// 全息能吃的食物（prefab id）。只改这里。
-        /// 【临时】先用寿司台的三种寿司测试；#15 的新食物「三角饭团」做好后，这里换成它一个。
-        /// 每种食物对应一个送餐请求（ManualDeliveryKG 一次只能请求一种东西），所以用名单而不是单个标签。
-        /// </summary>
-        public static readonly string[] Foods = { "Nigiri", "Maki", "Sushi" };
+        /// <summary>全息操作时每周期消耗几张数据磁盘。默认 8 张，和原版控制器被复制人操作时一样（每 75 秒 1 张）。只改这里。</summary>
+        public const float DisksPerCycle = 8f;
 
-        /// <summary>每周期消耗多少卡路里（游戏内部单位：千卡 × 1000）。默认 1000 千卡，相当于一个复制人一天的饭量。</summary>
-        public const float CaloriesPerCycle = 1000f * 1000f;
+        private const float DisksPerSecond = DisksPerCycle / 600f;
 
-        /// <summary>只在全息真正在操作时消耗。</summary>
-        private const float CaloriesPerSecond = CaloriesPerCycle / 600f;
-
-        /// <summary>机器人回坞待机后，先给复制人留这么久来领活。</summary>
-        private const float DuplicantGraceSeconds = 5f;
-
-        public const float FoodStorageCapacityKg = 4f;
+        /// <summary>开工至少要有这么多磁盘（kg，1 张 = 1 kg）。</summary>
+        private const float MinDisksToStart = 1f;
 
         public static bool Enabled => PlusOptions.Instance.HologramOperator;
-
-        [Serialize]
-        private float calories;
 
 #pragma warning disable CS0649 // 由游戏注入
         [MyCmpReq]
@@ -52,58 +46,31 @@ namespace MultiDockController
         private KSelectable selectable;
 #pragma warning restore CS0649
 
-        private Storage foodStorage;
+        private Storage diskStorage;
+        private ElementConverter vanillaConverter;
         private RemoteWorkerDock activeDock;
-        private float robotIdleSeconds;
         private Guid statusHandle;
         private StatusItem shownStatus;
 
         public bool Active => activeDock != null;
-        public float Calories => calories;
 
-        /// <summary>食物格：控制器上的第二个 Storage（第一个是原版放数据磁盘的）。</summary>
-        public static Storage FindFoodStorage(GameObject go)
-        {
-            Storage[] storages = go.GetComponents<Storage>();
-            return storages.Length >= 2 ? storages[storages.Length - 1] : null;
-        }
+        private bool HasDisks => diskStorage != null && diskStorage.GetMassAvailable(DatabankHelper.TAG) >= MinDisksToStart;
 
-        /// <summary>在 RemoteWorkTerminalConfig.DoPostConfigureComplete 之后调用：开关打开时加食物格和送餐。</summary>
+        /// <summary>控制器里还有几张数据磁盘（向下取整）。</summary>
+        public int DiskCount => diskStorage != null ? Mathf.FloorToInt(diskStorage.GetMassAvailable(DatabankHelper.TAG) + 0.001f) : 0;
+
+        /// <summary>在 RemoteWorkTerminalConfig.DoPostConfigureComplete 之后调用。组件一直挂，开关关着时什么都不做。</summary>
         public static void ConfigurePrefab(GameObject go)
         {
             go.AddOrGet<HologramOperator>();
-            if (!Enabled)
-            {
-                return;
-            }
-            Storage storage = go.AddComponent<Storage>();
-            storage.capacityKg = FoodStorageCapacityKg;
-            storage.showInUI = true;
-            storage.SetDefaultStoredItemModifiers(new List<Storage.StoredItemModifier>
-            {
-                Storage.StoredItemModifier.Hide,
-                Storage.StoredItemModifier.Preserve,
-                Storage.StoredItemModifier.Insulate,
-                Storage.StoredItemModifier.Seal,
-            });
-            foreach (string food in Foods)
-            {
-                ManualDeliveryKG delivery = go.AddComponent<ManualDeliveryKG>();
-                delivery.SetStorage(storage);
-                delivery.RequestedItemTag = new Tag(food);
-                delivery.capacity = FoodStorageCapacityKg / Foods.Length;
-                delivery.refillMass = 1f;
-                delivery.MinimumMass = 1f;
-                delivery.RoundFetchAmountToInt = true;
-                delivery.choreTypeIDHash = Db.Get().ChoreTypes.FoodFetch.IdHash;
-                delivery.operationalRequirement = Operational.State.None;
-            }
         }
 
         protected override void OnSpawn()
         {
             base.OnSpawn();
-            foodStorage = FindFoodStorage(gameObject);
+            // 原版控制器只有一个 Storage，就是放数据磁盘的那个。
+            diskStorage = GetComponent<Storage>();
+            vanillaConverter = GetComponent<ElementConverter>();
         }
 
         protected override void OnCleanUp()
@@ -113,15 +80,18 @@ namespace MultiDockController
                 EndSession(stopDock: true);
             }
             SetStatus(null);
+            HologramRegistry.SetControlled(terminal, false);
             base.OnCleanUp();
         }
 
         public void Sim1000ms(float dt)
         {
-            if (!Enabled || foodStorage == null)
+            if (!Enabled || diskStorage == null)
             {
                 return;
             }
+            // 有磁盘就由全息接管：告诉 RemoteChore 补丁，复制人不用来了。
+            HologramRegistry.SetControlled(terminal, HasDisks);
             if (activeDock != null)
             {
                 TickSession(dt);
@@ -149,7 +119,7 @@ namespace MultiDockController
                 EndSession(stopDock: dock != null);
                 return;
             }
-            calories = Mathf.Max(0f, calories - CaloriesPerSecond * dt);
+            ConsumeDisks(dt);
             if (dock.OnRemoteWorkTick(dt))
             {
                 // 这件活做完了（机器人没在干、也没有排着的活）。
@@ -161,19 +131,13 @@ namespace MultiDockController
         {
             if (terminal.worker != null || DockPool.IsSessionActive(terminal))
             {
-                robotIdleSeconds = 0f;
+                // 复制人正坐着或者正走过来：让他做完这一单。
                 return;
             }
             RemoteWorkerDock dock = terminal.CurrentDock;
             RemoteWorkerSM robot = dock != null ? dock.RemoteWorker : null;
             if (robot == null || !dock.IsOperational || !dock.AvailableForWorkBy(terminal)
-                || !robot.Available || robot.RequiresMaintnence)
-            {
-                robotIdleSeconds = 0f;
-                return;
-            }
-            robotIdleSeconds += dt;
-            if (robotIdleSeconds < DuplicantGraceSeconds || !EnsureCalories())
+                || !robot.Available || robot.RequiresMaintnence || !HasDisks)
             {
                 return;
             }
@@ -190,7 +154,7 @@ namespace MultiDockController
             dock.SetNextChore(terminal, best);
             dock.StartWorking(terminal);
             activeDock = dock;
-            robotIdleSeconds = 0f;
+            SetVanillaConsumption(false);
             Debug.Log($"[RemoteControllerPlus] hologram: {terminal.GetProperName()} -> {dock.GetProperName()} : {DockPool.TaskName(best.chore)}");
         }
 
@@ -198,6 +162,7 @@ namespace MultiDockController
         {
             RemoteWorkerDock dock = activeDock;
             activeDock = null;
+            SetVanillaConsumption(true);
             if (dock == null)
             {
                 return;
@@ -213,46 +178,30 @@ namespace MultiDockController
             }
         }
 
-        /// <summary>热量用完了就吃一份食物；没有食物返回 false。</summary>
-        private bool EnsureCalories()
+        /// <summary>全息操作时按固定速度扣磁盘；扣完了也让手上这件活做完。</summary>
+        private void ConsumeDisks(float dt)
         {
-            if (calories > 0f)
+            float amount = Mathf.Min(DisksPerSecond * dt, diskStorage.GetMassAvailable(DatabankHelper.TAG));
+            if (amount > 0f)
             {
-                return true;
+                diskStorage.ConsumeIgnoringDisease(DatabankHelper.TAG, amount);
             }
-            foreach (GameObject item in foodStorage.items)
+        }
+
+        /// <summary>全息操作期间暂停原版的磁盘转换器（#7 关时转换器已经被去掉，这里什么都不做）。</summary>
+        private void SetVanillaConsumption(bool active)
+        {
+            if (vanillaConverter != null)
             {
-                Edible edible = item != null ? item.GetComponent<Edible>() : null;
-                if (edible == null || edible.Calories <= 0f)
-                {
-                    continue;
-                }
-                calories += edible.Calories;
-                foodStorage.Remove(item);
-                Util.KDestroyGameObject(item);
-                return true;
+                vanillaConverter.SetAllConsumedActive(active);
             }
-            return false;
         }
 
         // ---- 状态栏 ----
 
         private void UpdateStatus()
         {
-            bool hasFood = calories > 0f || HasFoodItem();
-            SetStatus(Active ? HologramStatus.Running : hasFood ? HologramStatus.Ready : HologramStatus.NoFood);
-        }
-
-        private bool HasFoodItem()
-        {
-            foreach (GameObject item in foodStorage.items)
-            {
-                if (item != null && item.GetComponent<Edible>() != null)
-                {
-                    return true;
-                }
-            }
-            return false;
+            SetStatus(Active ? HologramStatus.Running : HasDisks ? HologramStatus.Ready : HologramStatus.NoDisks);
         }
 
         private void SetStatus(StatusItem item)
@@ -279,11 +228,11 @@ namespace MultiDockController
     {
         private static StatusItem running;
         private static StatusItem ready;
-        private static StatusItem noFood;
+        private static StatusItem noDisks;
 
         public static StatusItem Running => running ?? (running = Make("Running", MdcStrings.HOLOGRAM.RUNNING, MdcStrings.HOLOGRAM.RUNNING_TOOLTIP));
         public static StatusItem Ready => ready ?? (ready = Make("Ready", MdcStrings.HOLOGRAM.READY, MdcStrings.HOLOGRAM.READY_TOOLTIP));
-        public static StatusItem NoFood => noFood ?? (noFood = Make("NoFood", MdcStrings.HOLOGRAM.NO_FOOD, MdcStrings.HOLOGRAM.NO_FOOD_TOOLTIP));
+        public static StatusItem NoDisks => noDisks ?? (noDisks = Make("NoDisks", MdcStrings.HOLOGRAM.NO_DISKS, MdcStrings.HOLOGRAM.NO_DISKS_TOOLTIP));
 
         private static StatusItem Make(string id, string name, string tooltip)
         {
@@ -298,8 +247,7 @@ namespace MultiDockController
         private static string Fill(string text, object data)
         {
             HologramOperator op = data as HologramOperator;
-            float kcal = op != null ? op.Calories / 1000f : 0f;
-            return text.Replace("{Kcal}", Mathf.RoundToInt(kcal).ToString());
+            return text.Replace("{Disks}", (op != null ? op.DiskCount : 0).ToString());
         }
     }
 }
