@@ -4,7 +4,7 @@ namespace MultiDockController
 {
     /// <summary>
     /// #18 控制器里的啾啾。动画是 mod 自带的 rcplus_whale_kanim（anim/assets/rcplus_whale/，由 tools/build-kanim 生成）：
-    /// - eat：拿出一张数据磁盘，磁盘发光变成三角饭团，吃掉（约 4.5 秒，播一次）；
+    /// - eat：拿出一张数据磁盘，磁盘发光变成三角饭团，吃掉（约 5.3 秒，播一次）；
     /// - work：站在圆台上操作的循环（约 5 秒一圈）。
     /// 什么时候演：
     /// - 全息开工时她刚出现（或出现后还没吃过）：先 eat，再一直 work；

@@ -110,7 +110,7 @@ def main():
         info[name] = {'frames': out_files, 'scale': round(scale, 4), 'height_px': int(bottom - top)}
         print(name, len(out_files), 'scale', round(scale, 3), 'src height', bottom - top)
     json.dump(info, open('frames/info.json', 'w'), indent=1)
-    # make_scml.py 的输入：吃 12 帧/秒（每帧 83 毫秒，约 4.5 秒），工作 6 帧/秒（每帧 166 毫秒，约 5 秒一圈）。
+    # make_scml.py 的输入：吃每帧 83 毫秒（游戏按 33 毫秒一刻取整成 3 刻，实际约 10 帧/秒、5.3 秒），工作 6 帧/秒（每帧 166 毫秒，约 5 秒一圈）。
     # anchor：脚底在画布底边上方 6 像素，所以 y = 31 - 6。
     json.dump({
         'name': 'rcplus_whale', 'symbol': 'girl', 'interval_ms': 33, 'anchor': [36, 31 - (CANVAS[1] - FEET_Y)],

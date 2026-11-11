@@ -299,7 +299,7 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 
 - **样子**：缺氧复制人画风的啾啾（大肥鱼），全部自制动画，不借原版骨架和原版吃饭动作。设定图定稿 A1，流程和提示词见 `docs/art-pipeline.md`，成品预览在 `docs/art-preview/kanim/`。
 - **动画**：mod 自带的 `rcplus_whale_kanim`（`anim/assets/rcplus_whale/`），一个符号 `girl`，84 帧整图，图集 2048×2048。
-  - `eat`（54 帧，约 4.5 秒）：拿出数据磁盘 → 发光变成三角饭团 → 吃掉。
+  - `eat`（54 帧，约 5.3 秒）：拿出数据磁盘 → 发光变成三角饭团 → 吃掉。
   - `work`（30 帧，约 5 秒一圈，循环）：站在圆台上操作。
   - 她的站位烘进了动画（脚在建筑原点 `[36, 31]`，人物约 175 像素高），所以 `WhaleGirlView` 用 `FXHelpers.CreateEffect` 把特效放在控制器原点，层级 `BuildingUse`，和复制人操作时同一层。
 - **什么时候演**（`WhaleGirlView`，`HologramOperator` 每秒调一次）：
