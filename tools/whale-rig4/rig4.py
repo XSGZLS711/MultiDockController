@@ -333,18 +333,35 @@ def shoulders(out, ups, lows, hands, handso, torso):
         for e in (ups[j], lows[j], hands[j]) + ((handso[j],) if len(handso) == 2 else ()):
             m = list(e['m']); m[4] += float(dw[0]); m[5] += float(dw[1]); res[id(e)] = m
     return [dict(e, m=res[id(e)]) if id(e) in res else e for e in out]
+def _far(e, sym):
+    f = vf(sym, e['fr']); a, b, c, d, tx, ty = e['m']; lx, ly = f['x'], f['y'] + f['h'] / 2 - 6
+    return np.array([a * lx + c * ly + tx, b * lx + d * ly + ty])
+def arm_chains(out):
+    """pair upper arm, forearm and hand by geometry (elbow next to the upper arm's far end, hand next to the forearm's far end).
+    The vanilla element list does not keep the two chains in the same order (e.g. when the head is flipped)."""
+    ups = [e for e in out if e['sym'] == 'arm_upper']; lows = [e for e in out if e['sym'] == 'arm_lower']
+    hands = [e for e in out if e['sym'] == 'hand_paint']; hos = [e for e in out if e['sym'] == 'w_hando']
+    if len(ups) != 2 or len(lows) != 2 or len(hands) != 2: return ups, lows, hands, hos
+    def best(a_pts, b_list, key):
+        d0 = sum(np.linalg.norm(a_pts[i] - key(b_list[i])) for i in range(2)); d1 = sum(np.linalg.norm(a_pts[i] - key(b_list[1 - i])) for i in range(2))
+        return b_list if d0 <= d1 else b_list[::-1]
+    lows = best([_far(u, 'arm_upper') for u in ups], lows, lambda e: np.array(e['m'][4:6]))
+    hands = best([_far(l, 'arm_lower') for l in lows], hands, lambda e: np.array(e['m'][4:6]))
+    if len(hos) == 2: hos = best([np.array(h['m'][4:6]) for h in hands], hos, lambda e: np.array(e['m'][4:6]))
+    return ups, lows, hands, hos
 def smooth(t):
     t = min(1.0, max(0.0, t)); return t * t * (3 - 2 * t)
 def reach(out):
     """the vanilla arms stretch to twice their length to grab the helmet; keep hers shorter and let her hop instead"""
-    ups = [e for e in out if e['sym'] == 'arm_upper']; lows = [e for e in out if e['sym'] == 'arm_lower']
-    hands = [e for e in out if e['sym'] == 'hand_paint']; handso = [e for e in out if e['sym'] == 'w_hando']
+    ups, lows, hands, handso = arm_chains(out) if par('chain_pair', 0) else ([e for e in out if e['sym'] == s_] for s_ in ('arm_upper', 'arm_lower', 'hand_paint', 'w_hando'))
     torso = [e for e in out if e['sym'] == 'torso'][0]
     if len(ups) != 2 or len(hands) != 2: return out
     if par('shoulder_fix', 0) and torso['fr'] in (0, 1, 2):
+        ids = [[id(e) for e in L] for L in (ups, lows, hands, handso)]
         out = shoulders(out, ups, lows, hands, handso, torso)
-        ups = [e for e in out if e['sym'] == 'arm_upper']; lows = [e for e in out if e['sym'] == 'arm_lower']
-        hands = [e for e in out if e['sym'] == 'hand_paint']; handso = [e for e in out if e['sym'] == 'w_hando']
+        byid = {}
+        for e0, e1 in zip([x for x in out], out): pass
+        ups, lows, hands, handso = arm_chains(out) if par('chain_pair', 0) else ([e for e in out if e['sym'] == s_] for s_ in ('arm_upper', 'arm_lower', 'hand_paint', 'w_hando'))
     res = {}; kmax = 0.0
     for j in range(2):
         S_ = np.array(ups[j]['m'][4:6]); H_ = np.array(hands[j]['m'][4:6]); d = np.linalg.norm(H_ - S_)
@@ -370,10 +387,43 @@ CW, CH = BLD['bld_back'].size
 def _rmask(e):
     c = Image.new('RGBA', (CW, CH), (0, 0, 0, 0)); render(c, [(msk, None, [e])], scale=0.5 * S, origin=(164 * S, 293 * S))
     return np.asarray(c)[..., 3] > 127
+def _centerline(M, ox, oy, nb=8):
+    """polyline through the middle of a segment mask, from its joint (ox, oy) to the far end"""
+    ys, xs = np.nonzero(M)
+    if not len(xs): return None
+    d = np.hypot(xs - ox, ys - oy); k = d.argmax(); fx, fy = xs[k], ys[k]
+    ax = np.array([fx - ox, fy - oy], float); L = np.linalg.norm(ax); ax /= max(L, 1e-6)
+    t = (xs - ox) * ax[0] + (ys - oy) * ax[1]; pts = [(ox, oy)]
+    for i in range(1, nb):
+        sel = (t > L * (i - 0.5) / nb) & (t <= L * (i + 0.5) / nb)
+        if sel.any(): pts.append((xs[sel].mean(), ys[sel].mean()))
+    pts.append((fx - ax[0] * 0, fy - ax[1] * 0)); return np.array(pts, float)
+def _capsule(pts, r0, r1, shape):
+    """union of round discs along the polyline, radius r0 -> r1"""
+    img = Image.new('L', (shape[1], shape[0]), 0); d = ImageDraw.Draw(img)
+    seg = np.r_[0, np.cumsum(np.hypot(*np.diff(pts, axis=0).T))]; Ltot = max(seg[-1], 1e-6)
+    for i in range(len(pts) - 1):
+        n = max(2, int(np.hypot(*(pts[i + 1] - pts[i])) / 2))
+        for u in np.linspace(0, 1, n):
+            p = pts[i] + u * (pts[i + 1] - pts[i]); s_ = (seg[i] + u * (seg[i + 1] - seg[i])) / Ltot; r = r0 + (r1 - r0) * s_
+            d.ellipse([p[0] - r, p[1] - r, p[0] + r, p[1] + r], fill=255)
+    return np.asarray(img) > 127
+def _even(up, lo, Mu, Ml):
+    """constant-thickness arm: rebuild both segments from their centre lines with the same radius"""
+    k = 0.5 * S; r = par('arm_r', 9.0) * k
+    su = (164 * S + up['m'][4] * k, 293 * S + up['m'][5] * k); sl = (164 * S + lo['m'][4] * k, 293 * S + lo['m'][5] * k)
+    pu = _centerline(Mu, *su); pl = _centerline(Ml, *sl)
+    if pu is None or pl is None: return Mu, Ml
+    pu[-1] = pl[0] if np.hypot(*(pu[-1] - pl[0])) < 6 * r else pu[-1]       # meet exactly at the elbow
+    ARM_AXIS[id(up)] = (pu[0], pu[min(2, len(pu) - 1)], r)
+    return _capsule(pu, r, r, Mu.shape), _capsule(pl, r, r * par('arm_taper', 0.9), Ml.shape)
+ARM_AXIS = {}
 def arm_layers(up, lo):
     """upper arm + forearm as ONE outlined shape (no seam or step at the elbow), split back into an upper part and a forearm part
     so each can sit at its own depth"""
-    Mu, Ml = _rmask(up), _rmask(lo); U = ndi.binary_closing(Mu | Ml, iterations=4)
+    Mu, Ml = _rmask(up), _rmask(lo)
+    if par('even_arms', 0): Mu, Ml = _even(up, lo, Mu, Ml)
+    U = ndi.binary_closing(Mu | Ml, iterations=4)
     lw = max(1, int(round(par('arm_line', 3.0) * 0.5 * S)))
     inner = ndi.binary_erosion(U, iterations=lw)
     A = ndi.gaussian_filter(U.astype(float), 0.8); I = ndi.gaussian_filter(inner.astype(float), 0.8)
@@ -387,7 +437,8 @@ def arm_layers(up, lo):
 ARM_SIDE = {}
 def snap_hands(els, ups, lows):
     """move each hand (both layers) so its wrist sits centred on the forearm's far end, overlapping it by `wrist_in` units"""
-    hands = [e for e in els if e['sym'] == 'hand_paint']; hos = [e for e in els if e['sym'] == 'w_hando']
+    if par('chain_pair', 0): ups, lows, hands, hos = arm_chains(els)
+    else: hands = [e for e in els if e['sym'] == 'hand_paint']; hos = [e for e in els if e['sym'] == 'w_hando']
     k = 0.5 * S; res = {}
     for j, lo in enumerate(lows):
         if j >= len(hands): break
@@ -406,17 +457,30 @@ def snap_hands(els, ups, lows):
         for e in (hands[j],) + ((hos[j],) if j < len(hos) else ()):
             m = list(e['m']); m[4] += float(dv[0]); m[5] += float(dv[1]); res[id(e)] = m
     return [dict(e, m=res[id(e)]) if id(e) in res else e for e in els]
+def put_sleeve(sc, p0, p1, r):
+    """one sleeve drawing (G17 #2, straight) rotated so its frill ring is square to the upper arm, sized to the arm radius"""
+    sl = skin['w_sleeve'][1]['img']; bb = sl.getbbox(); sl = sl.crop(bb)
+    w = 2 * r * par('sleeve_wr', 1.45); s_ = w / sl.width; sl = sl.resize((max(1, round(sl.width * s_)), max(1, round(sl.height * s_))), Image.LANCZOS)
+    v = np.array(p1, float) - np.array(p0, float); ang = math.degrees(math.atan2(v[0], v[1]))     # 0 = arm pointing down
+    big = Image.new('RGBA', (sl.width * 3, sl.height * 3), (0, 0, 0, 0)); cx, cy = big.width // 2, big.height // 2
+    big.alpha_composite(sl, (cx - sl.width // 2, cy - round(sl.height * par('sleeve_top', 0.35))))   # shoulder joint sits this far down the sleeve
+    big = big.rotate(ang, resample=Image.BICUBIC, center=(cx, cy))
+    sc.alpha_composite(big, (int(round(p0[0] - cx)), int(round(p0[1] - cy))))
 def draw_union(im, els):
     ups = [e for e in els if e['sym'] == 'arm_upper']; lows = [e for e in els if e['sym'] == 'arm_lower']
     lay = {}
     if par('wrist_snap', 0): els = snap_hands(els, ups, lows)
+    if par('chain_pair', 0): ups, lows, _h, _o = arm_chains(els)
+    else: ups = [e for e in els if e['sym'] == 'arm_upper']; lows = [e for e in els if e['sym'] == 'arm_lower']
     for u, l in zip(ups, lows):
         lu, ll = arm_layers(u, l); lay[id(u)] = lu; lay[id(l)] = ll
     for e in reversed(els):
         if id(e) in lay:
             im.alpha_composite(lay[id(e)])
             if e['sym'] == 'arm_upper':
-                sc = Image.new('RGBA', (CW, CH), (0, 0, 0, 0)); render(sc, [(skin, None, [dict(e, sym='w_sleeve')])], scale=0.5 * S, origin=(164 * S, 293 * S))
+                sc = Image.new('RGBA', (CW, CH), (0, 0, 0, 0))
+                if par('even_arms', 0) and id(e) in ARM_AXIS: put_sleeve(sc, *ARM_AXIS[id(e)])
+                else: render(sc, [(skin, None, [dict(e, sym='w_sleeve')])], scale=0.5 * S, origin=(164 * S, 293 * S))
                 a = np.asarray(sc).copy(); a[..., 3] = np.where(ARM_SIDE.get(id(e), True), a[..., 3], 0); im.alpha_composite(Image.fromarray(a))
         else: render(im, [(skin, None, [e])], scale=0.5 * S, origin=(164 * S, 293 * S))
 def frame(name, f, bg=True):
