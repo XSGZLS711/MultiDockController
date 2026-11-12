@@ -74,7 +74,7 @@ namespace MultiDockController
             if (choreTypes == null)
             {
                 choreTypes = new HashSet<ChoreType>();
-                ChoreTypes db = Db.Get().ChoreTypes;
+                Database.ChoreTypes db = Db.Get().ChoreTypes;
                 foreach (string[] ids in Devices.Values)
                 {
                     foreach (string id in ids)
@@ -149,7 +149,7 @@ namespace MultiDockController
 
         private static bool IsLive(Chore chore)
         {
-            return chore != null && chore.provider != null && !chore.IsComplete();
+            return chore != null && chore.provider != null && !chore.isComplete && !chore.isNull;
         }
     }
 
