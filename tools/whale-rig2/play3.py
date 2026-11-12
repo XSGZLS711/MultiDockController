@@ -72,6 +72,48 @@ SOCKET = (E('SOCK_X', 27.0), E('SOCK_Y', -65.0))        # her sleeve opening in 
 HELMET_DROP = E('HELMET_DROP', 10)            # how much lower than on a duplicant the helmet sits on her (eyes inside)
 LEG_EXT = {0: 1.0, 1: 0.80, 2: 0.68, 3: 1.03}
 
+_POSE = {}
+def pose(anim, f):
+    """hop, torso matrix and the two retargeted arms of one vanilla frame"""
+    if (anim, f) in _POSE: return _POSE[(anim, f)]
+    fr = V.DUPE[anim][f]
+    torso = find(fr, 'torso')[0]
+    # a small hop when both hands reach far above the shoulders (grabbing / letting go of the helmet)
+    hy = sorted(h['ty'] for h in find(fr, 'hand_paint'))
+    hop = HOP * smooth((torso['ty'] - 65 - hy[-1] - 110) / 60.0) if len(hy) >= 2 else 0.0
+    Mt = T(0, -LIFT - hop) @ V.mat(torso) @ Sc(BODY_K, BODY_K); Mti = np.linalg.inv(Mt)
+    ups, lows, hands = find(fr, 'arm_upper'), find(fr, 'arm_lower'), find(fr, 'hand_paint')
+    arms = []
+    for j in range(2):
+        Sv = np.array([ups[j]['tx'], ups[j]['ty'], 1.0]); Ev = np.array([lows[j]['tx'], lows[j]['ty'], 1.0]); Wv = np.array([hands[j]['tx'], hands[j]['ty'], 1.0])
+        side = 1.0 if (Mti @ Sv)[0] > 0 else -1.0
+        So = (Mt @ np.array([side * SOCKET[0], SOCKET[1], 1.0]))[:2]
+        v = Wv[:2] - So; d = np.linalg.norm(v); u = v / d if d > 1e-6 else np.array([0.0, 1.0])
+        L = arm_len(d); Wn = So + u * L
+        b = max(BONE, L / 2 + 0.01); hgt = math.sqrt(max(b * b - (L / 2) ** 2, 0.0))
+        nrm = np.array([-u[1], u[0]]); sgn = 1.0 if np.dot(Ev[:2] - Sv[:2], nrm) >= 0 else -1.0
+        # how bent the vanilla arm is (0 straight .. 1 folded) scales the elbow offset, so straight arms stay straight
+        vb = np.linalg.norm(Ev[:2] - Sv[:2]) + np.linalg.norm(Wv[:2] - Ev[:2]); bend = 1.0 - min(1.0, np.linalg.norm(Wv[:2] - Sv[:2]) / max(vb, 1e-6))
+        En = So + u * (L / 2) + nrm * sgn * hgt * min(1.0, 0.35 + 2.0 * bend)
+        arms.append((So, En, Wn, hands[j], side, Wn - Wv[:2]))
+    _POSE[(anim, f)] = (hop, Mt, arms)
+    return _POSE[(anim, f)]
+
+FIST = (2, 10, 11, 12); POINT = (52, 61)
+def fore_ang(arm):
+    """forearm direction in degrees from straight down (0 = hanging, 180 = straight up)"""
+    d = arm[2] - arm[1]; return abs(math.degrees(math.atan2(d[0], d[1])))
+def hand_variant(seq, i, j, back):
+    anim, f = seq[i]; e = pose(anim, f)[2][j][3]
+    if (anim == 'working_pre' and 51 <= f <= 66) or (anim == 'working_pst' and 5 <= f <= 21): return 'h_grip'
+    if (anim == 'working_pre' and 17 <= f <= 40) or (anim == 'working_pst' and 32 <= f <= 54): return 'h_fist_front' if back else 'h_fist_side'
+    if e['frame'] in POINT: return 'h_point'
+    if e['frame'] in FIST: return 'h_fist_front'
+    # open hand: pick the view from where the forearm points (median over neighbouring frames, so it does not flicker)
+    a = sorted(fore_ang(pose(*seq[min(len(seq) - 1, max(0, k))])[2][j]) for k in range(i - 3, i + 4))[3]
+    if a < 50: return 'h_side_curled'       # arm hanging: relaxed hand seen from the side
+    return 'h_palm'                          # arm out or up: open hand towards the viewer
+
 def sequence(names):
     out = []
     for n in names: out += [(n, i) for i in range(len(V.DUPE[n]))]
@@ -96,11 +138,8 @@ def render(seq, i, debug=False):
     has_helmet = bool(find(fr, 'helmet_int'))
     if not has_helmet: im.alpha_composite(BLD['bld_helmet'])
     torso = find(fr, 'torso')[0]; head = find(fr, 'snapto_headshape')[0]
-    # a small hop when both hands reach far above the shoulders (grabbing / letting go of the helmet)
-    hy = sorted(h['ty'] for h in find(fr, 'hand_paint'))
-    hop = HOP * smooth((torso['ty'] - 65 - hy[-1] - 110) / 60.0) if len(hy) >= 2 else 0.0
-    UPc = T(0, -LIFT - hop)
-    Mt = UPc @ V.mat(torso) @ Sc(BODY_K, BODY_K); Mh = T(0, -HEAD_UP - hop) @ V.mat(head)
+    hop, Mt, arms = pose(anim, f)
+    UPc = T(0, -LIFT - hop); Mh = T(0, -HEAD_UP - hop) @ V.mat(head)
     back = head['frame'] == 1
     sfx = '_b' if back else '_f'
     # hair lag from the head's recent motion
@@ -109,22 +148,8 @@ def render(seq, i, debug=False):
     x0, a0 = hd(i); x3, a3 = hd(i - 3); x5, a5 = hd(i - 5)
     hair_ang = 0.4 * a3 + max(-12, min(12, 0.2 * (x5 - x0)))
     Mhair = T(head['tx'], head['ty'] - HEAD_UP - hop) @ Rz(hair_ang)
-    # arms
     ups, lows, hands = find(fr, 'arm_upper'), find(fr, 'arm_lower'), find(fr, 'hand_paint')
     Mti = np.linalg.inv(Mt); drawn = set()
-    arms = []
-    for j in range(2):
-        Sv = np.array([ups[j]['tx'], ups[j]['ty'], 1.0]); Ev = np.array([lows[j]['tx'], lows[j]['ty'], 1.0]); Wv = np.array([hands[j]['tx'], hands[j]['ty'], 1.0])
-        side = 1.0 if (Mti @ Sv)[0] > 0 else -1.0
-        So = (Mt @ np.array([side * SOCKET[0], SOCKET[1], 1.0]))[:2]
-        v = Wv[:2] - So; d = np.linalg.norm(v); u = v / d if d > 1e-6 else np.array([0.0, 1.0])
-        L = arm_len(d); Wn = So + u * L
-        b = max(BONE, L / 2 + 0.01); hgt = math.sqrt(max(b * b - (L / 2) ** 2, 0.0))
-        nrm = np.array([-u[1], u[0]]); sgn = 1.0 if np.dot(Ev[:2] - Sv[:2], nrm) >= 0 else -1.0
-        # how bent the vanilla arm is (0 straight .. 1 folded) scales the elbow offset, so straight arms stay straight
-        vb = np.linalg.norm(Ev[:2] - Sv[:2]) + np.linalg.norm(Wv[:2] - Ev[:2]); bend = 1.0 - min(1.0, np.linalg.norm(Wv[:2] - Sv[:2]) / max(vb, 1e-6))
-        En = So + u * (L / 2) + nrm * sgn * hgt * min(1.0, 0.35 + 2.0 * bend)
-        arms.append((So, En, Wn, hands[j], side, Wn - Wv[:2]))
     idx = {id(e): k for k, e in enumerate(ups)}; idx.update({id(e): k for k, e in enumerate(lows)}); idx.update({id(e): k for k, e in enumerate(hands)})
     legs = find(fr, 'leg'); legidx = {id(e): k for k, e in enumerate(legs)}
     if not back: blit(im, 'hairback_f', Mhair)
@@ -148,8 +173,9 @@ def render(seq, i, debug=False):
             j = idx[id(e)]; capsule(im, arms[j][1], arms[j][2], ARM_W); drawn.add(('l', j))
             if ('u', j) in drawn: joint(im, arms[j][1], ARM_W, arms[j][0])
         elif s == 'hand_paint':
-            j = idx[id(e)]; M = T(arms[j][5][0], arms[j][5][1]) @ V.mat(e)
-            blit(im, 'hand', M @ Sc(arms[j][4] * -1.0, 1.0))
+            j = idx[id(e)]; u = arms[j][2] - arms[j][1]; n = np.linalg.norm(u); u = u / n if n > 1e-6 else np.array([0.0, 1.0])
+            R = np.array([[u[1], u[0], 0], [-u[0], u[1], 0], [0, 0, 1.0]])        # hand art points +y: turn it along the forearm
+            blit(im, hand_variant(seq, i, j, back), T(arms[j][2][0], arms[j][2][1]) @ R @ Sc(-arms[j][4], 1.0))
         elif s == 'snapto_headshape' and not back:
             blit(im, 'head_f_worn' if (has_helmet and hk > 0.15) else 'head_f', Mh)
         elif s == 'helmet_int':

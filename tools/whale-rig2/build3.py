@@ -74,5 +74,12 @@ put('legb_r', legb, (930, 743, 1045, 1170), aff(ub, ub, 987, LEGB_HIP, tx=3.0))
 put('legb_l', legb[:, ::-1], (W - 1045, 743, W - 930, 1170), aff(ub, ub, W - 987, LEGB_HIP, tx=3.0))
 handb = piece(G4, (719, 773, 822, 1123)); handb[..., 3] *= 1 - ramp(H, W, 995, 1017)
 put('hand_b', handb, (719, 990, 822, 1123), aff(k, k, 770, 1017))
+# ---------- hand shapes (G5): wrist stub at the top, fingers pointing +y ----------
+G5 = load('G5-hands'); HK = E('HANDS_K', 0.19)
+HANDS = {'h_palm': (101, 219, 289, 553, 207), 'h_back': (399, 219, 592, 553, 494), 'h_side_curled': (705, 219, 834, 546, 780), 'h_side_flat': (1002, 219, 1107, 552, 1056),
+         'h_fist_front': (117, 732, 292, 991, 205), 'h_fist_side': (403, 732, 567, 989, 497), 'h_point': (686, 732, 856, 1036, 772), 'h_grip': (975, 732, 1141, 1011, 1059)}
+for n, (x0, y0, x1, y1, wx) in HANDS.items():
+    a = piece(G5, (x0, y0, x1, y1)); a[..., 3] *= 1 - ramp(H, W, y0 + 55, y0 + 75)      # drop most of the wrist stub
+    put(n, a, (x0, y0 + 50, x1, y1), aff(HK, HK, wx, y0 + 88))
 json.dump(parts, open('p/parts.json', 'w'), indent=1)
 print({n: Image.open(f'p/{n}.png').size for n in parts})

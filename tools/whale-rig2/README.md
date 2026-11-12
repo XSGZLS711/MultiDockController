@@ -23,3 +23,4 @@
 - 这版预览用的参数：`HEAD_K=1.4 HAND_K=1.45 ARM_W=21 HELMET_DROP=34 HEAD_UP=8`（build3 和 play3 都读环境变量）。
 - 成品：`docs/art-preview/rig3/preview/whale-vanilla-motion-v2.mp4` 和同名 `-stills.png`。
 - v3（同日）：手臂按她自己的比例缩短（`ARM_L0`/`ARM_C`：超出自然臂长的伸展只算 28%，肘部按两节等长骨重新摆），够头盔时全身小跳一下（`HOP`）；两条腿都画在身体（含裙子）后面。成品 `whale-vanilla-motion-v3.mp4`。
+- v4（同日）：手型。`docs/art-preview/rig3/G5-hands.png` 是 ChatGPT 出的 8 种手（手心、手背、侧面微屈、侧面伸直、正面拳、侧面拳、食指指点、抓握），`build3.py` 切成 `h_*` 部件。`play3.py` 的 `hand_variant()` 每帧选手型：走路握拳、抓头盔用抓握、原版用指点/握拳的帧照用、其余张开的手看前臂方向（下垂用侧面微屈，伸出或举起用手心），手沿前臂方向摆。参数多了 `ARM_W=20 HANDS_K=0.225`。成品 `whale-vanilla-motion-v4.mp4`。
