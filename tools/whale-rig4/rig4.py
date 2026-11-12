@@ -149,7 +149,7 @@ def addhead34(key, im, worn=False):
     if worn:
         a = np.asarray(im).copy(); yy, xx = np.mgrid[0:a.shape[0], 0:a.shape[1]]; a[yy < par('worn34', 430) - 0.12 * np.abs(xx - 380)] = 0; im = Image.fromarray(a)
     cx, cy = im.width / 2, im.height / 2
-    add('w_head', n, im, im.width * k34, im.height * k34, h0['x'] + (cx - par('chin34_x', 420)) * k34 + par('head_dx', 0), h0['y'] + h0['h'] / 2 + (cy - par('chin34_y', 728)) * k34 + par('head_dy', 0))
+    add('w_head', n, im, im.width * k34, im.height * k34, h0['x'] + (cx - par('chin34_x', 420)) * k34 + par('head_dx', 0) + par('head34_dx', 0), h0['y'] + h0['h'] / 2 + (cy - par('chin34_y', 728)) * k34 + par('head_dy', 0))
 addhead34('f', SH['G11-head34'].crop(H34[0])); addhead34('w', SH['G11-head34'].crop(H34[1]), True)
 def addhead(key, im, hx, hy):
     n = len(HEADS); HEADS[key] = n
@@ -171,8 +171,8 @@ def longb():
     x = h0['x'] + par('lb_dx', -10); top = HT + par('lb_top', 40)
     add('w_longb', 0, Image.fromarray(up), w, h, x, top + h / 2)
     add('w_longb', 1, Image.fromarray(lo), w, h, x, top + h / 2)
-    return (x + (par('lb_px', 0.5) - 0.5) * w, top + cy * k)            # joint (head-local units)
-LB_J = longb()
+    return (x + (par('lb_px', 0.5) - 0.5) * w, top + cy * k), (x, top)   # joint, top centre (head-local units)
+LB_J, LB_T = longb()
 lk = hs * par('long', 1.0)
 def longhair(n, sheet, box, top_off, dx):
     im = cut(sheet, box); h = par('long_len', 235); w = h * im.width / im.height * par('long_w', 1.0)
@@ -216,7 +216,8 @@ def elements(name, f):
         # front -> back: near arm, head (cap), long hair, torso (+ legs), collar, far arm
         hd = [e for e in out if e['sym'] == 'w_head'][0]; out.remove(hd)
         ti = [i for i, e in enumerate(out) if e['sym'] == 'torso'][0]
-        up = dict(head, sym='w_longb', fr=0); lo = dict(head, sym='w_longb', fr=1, m=sway(name, f, head['m']))
+        mu = rot_about(head['m'], LB_T, math.radians(par('lb_tilt', 0)))           # whole long hair leans to her trailing side
+        up = dict(head, sym='w_longb', fr=0, m=mu); lo = dict(head, sym='w_longb', fr=1, m=sway(name, f, mu))
         out[ti:ti] = [hd, up, lo]
     else: out.append(dict(head, sym='w_long', fr=0))                                           # long hair behind everything
     return reach(out)
@@ -226,8 +227,11 @@ def sway(name, f, m):
     """lower long-hair segment: rotate about the joint by a lagged amount (EMA of head x) plus a small idle swing"""
     ema = _headx(name, f - 14)
     for g in range(f - 13, f + 1): ema += par('lb_ema', 0.25) * (_headx(name, g) - ema)
-    th = math.radians(max(-16, min(16, par('lb_k', 0.35) * (_headx(name, f) - ema) + 2.0 * math.sin(f * 0.35))))
-    a, b, c, d, tx, ty = m; jx, jy = LB_J
+    th = math.radians(max(-par('lb_max', 10), min(par('lb_max', 10), par('lb_k', 0.35) * (_headx(name, f) - ema) + 2.0 * math.sin(f * 0.35))))
+    return rot_about(m, LB_J, th)
+def rot_about(m, j, th):
+    """rotate an element matrix by th (screen space) about the point j given in the element's local units"""
+    a, b, c, d, tx, ty = m; jx, jy = j
     px, py = a * jx + c * jy + tx, b * jx + d * jy + ty
     R_ = np.array([[math.cos(th), -math.sin(th)], [math.sin(th), math.cos(th)]]); M = R_ @ np.array([[a, c], [b, d]])
     t = R_ @ np.array([tx - px, ty - py]) + np.array([px, py])
