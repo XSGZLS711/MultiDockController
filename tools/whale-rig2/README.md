@@ -22,3 +22,4 @@
 - `play3.py`：在 `play2.py` 基础上改了：身体整体放大 `BODY_K`（头身比更接近她自己的设定）、手臂加粗且肘部不留接缝、背面时头发盖在手臂上面、戴头盔时头盔下沿落在眼睛和嘴之间（`HELMET_DROP`）、头盔一开始往下拉就去掉呆毛。
 - 这版预览用的参数：`HEAD_K=1.4 HAND_K=1.45 ARM_W=21 HELMET_DROP=34 HEAD_UP=8`（build3 和 play3 都读环境变量）。
 - 成品：`docs/art-preview/rig3/preview/whale-vanilla-motion-v2.mp4` 和同名 `-stills.png`。
+- v3（同日）：手臂按她自己的比例缩短（`ARM_L0`/`ARM_C`：超出自然臂长的伸展只算 28%，肘部按两节等长骨重新摆），够头盔时全身小跳一下（`HOP`）；两条腿都画在身体（含裙子）后面。成品 `whale-vanilla-motion-v3.mp4`。

@@ -43,6 +43,12 @@ SKIN = (253, 228, 208, 255); LINE = (40, 22, 30, 255)
 E = lambda k, d: float(os.environ.get(k, d))
 ARM_W = E('ARM_W', 19.0); LINE_W = 1.9
 BODY_K = E('BODY_K', 1.13); LIFT = E('LIFT', 8.0); HEAD_UP = E('HEAD_UP', 19.0)
+ARM_L0 = E('ARM_L0', 46.0); ARM_C = E('ARM_C', 0.28); BONE = E('BONE', 27.0); HOP = E('HOP', 12.0)
+def arm_len(d):
+    """her arms are much shorter than a duplicant's: reach beyond L0 is compressed"""
+    return d if d <= ARM_L0 else ARM_L0 + ARM_C * (d - ARM_L0)
+def smooth(t):
+    t = min(1.0, max(0.0, t)); return t * t * (3 - 2 * t)
 def joint(canvas, p, w, q=None):
     """erase the outline inside an elbow: skin disc at p, and the skin core of the segment p-q"""
     d = ImageDraw.Draw(canvas); a = (PX @ np.array([p[0], p[1], 1.0]))[:2]; ww = (w - 2 * LINE_W) * 0.5 * S; r = ww / 2
@@ -90,8 +96,11 @@ def render(seq, i, debug=False):
     has_helmet = bool(find(fr, 'helmet_int'))
     if not has_helmet: im.alpha_composite(BLD['bld_helmet'])
     torso = find(fr, 'torso')[0]; head = find(fr, 'snapto_headshape')[0]
-    UPc = T(0, -LIFT)
-    Mt = UPc @ V.mat(torso) @ Sc(BODY_K, BODY_K); Mh = T(0, -HEAD_UP) @ V.mat(head)
+    # a small hop when both hands reach far above the shoulders (grabbing / letting go of the helmet)
+    hy = sorted(h['ty'] for h in find(fr, 'hand_paint'))
+    hop = HOP * smooth((torso['ty'] - 65 - hy[-1] - 110) / 60.0) if len(hy) >= 2 else 0.0
+    UPc = T(0, -LIFT - hop)
+    Mt = UPc @ V.mat(torso) @ Sc(BODY_K, BODY_K); Mh = T(0, -HEAD_UP - hop) @ V.mat(head)
     back = head['frame'] == 1
     sfx = '_b' if back else '_f'
     # hair lag from the head's recent motion
@@ -99,7 +108,7 @@ def render(seq, i, debug=False):
         j = max(0, j); a2, f2 = seq[j]; h = find(V.DUPE[a2][f2], 'snapto_headshape')[0]; return h['tx'], ang(h)
     x0, a0 = hd(i); x3, a3 = hd(i - 3); x5, a5 = hd(i - 5)
     hair_ang = 0.4 * a3 + max(-12, min(12, 0.2 * (x5 - x0)))
-    Mhair = T(head['tx'], head['ty'] - HEAD_UP) @ Rz(hair_ang)
+    Mhair = T(head['tx'], head['ty'] - HEAD_UP - hop) @ Rz(hair_ang)
     # arms
     ups, lows, hands = find(fr, 'arm_upper'), find(fr, 'arm_lower'), find(fr, 'hand_paint')
     Mti = np.linalg.inv(Mt); drawn = set()
@@ -107,8 +116,15 @@ def render(seq, i, debug=False):
     for j in range(2):
         Sv = np.array([ups[j]['tx'], ups[j]['ty'], 1.0]); Ev = np.array([lows[j]['tx'], lows[j]['ty'], 1.0]); Wv = np.array([hands[j]['tx'], hands[j]['ty'], 1.0])
         side = 1.0 if (Mti @ Sv)[0] > 0 else -1.0
-        So = Mt @ np.array([side * SOCKET[0], SOCKET[1], 1.0]); off = So - Sv
-        arms.append((So[:2], (Ev + 0.5 * off)[:2], Wv[:2], hands[j], side))
+        So = (Mt @ np.array([side * SOCKET[0], SOCKET[1], 1.0]))[:2]
+        v = Wv[:2] - So; d = np.linalg.norm(v); u = v / d if d > 1e-6 else np.array([0.0, 1.0])
+        L = arm_len(d); Wn = So + u * L
+        b = max(BONE, L / 2 + 0.01); hgt = math.sqrt(max(b * b - (L / 2) ** 2, 0.0))
+        nrm = np.array([-u[1], u[0]]); sgn = 1.0 if np.dot(Ev[:2] - Sv[:2], nrm) >= 0 else -1.0
+        # how bent the vanilla arm is (0 straight .. 1 folded) scales the elbow offset, so straight arms stay straight
+        vb = np.linalg.norm(Ev[:2] - Sv[:2]) + np.linalg.norm(Wv[:2] - Ev[:2]); bend = 1.0 - min(1.0, np.linalg.norm(Wv[:2] - Sv[:2]) / max(vb, 1e-6))
+        En = So + u * (L / 2) + nrm * sgn * hgt * min(1.0, 0.35 + 2.0 * bend)
+        arms.append((So, En, Wn, hands[j], side, Wn - Wv[:2]))
     idx = {id(e): k for k, e in enumerate(ups)}; idx.update({id(e): k for k, e in enumerate(lows)}); idx.update({id(e): k for k, e in enumerate(hands)})
     legs = find(fr, 'leg'); legidx = {id(e): k for k, e in enumerate(legs)}
     if not back: blit(im, 'hairback_f', Mhair)
@@ -116,9 +132,12 @@ def render(seq, i, debug=False):
     for e in reversed(fr):
         s = e['symbol']
         if s == 'leg':
-            sidel = (Mti @ np.array([e['tx'], e['ty'], 1.0]))[0] < 0
-            name = ('legb_' if back else 'leg_') + ('l' if sidel else 'r')
-            blit(im, name, UPc @ V.mat(e) @ Sc(BODY_K, BODY_K * LEG_EXT.get(e['frame'], 1.0)))
+            if 'legs' in drawn: continue
+            drawn.add('legs')            # her skirt is part of the body piece: both legs go behind it
+            for e2 in legs:
+                sidel = (Mti @ np.array([e2['tx'], e2['ty'], 1.0]))[0] < 0
+                name = ('legb_' if back else 'leg_') + ('l' if sidel else 'r')
+                blit(im, name, UPc @ V.mat(e2) @ Sc(BODY_K, BODY_K * LEG_EXT.get(e2['frame'], 1.0)))
         elif s == 'torso':
             blit(im, 'body' + sfx, Mt)
         elif s == 'arm_upper':
@@ -129,16 +148,16 @@ def render(seq, i, debug=False):
             j = idx[id(e)]; capsule(im, arms[j][1], arms[j][2], ARM_W); drawn.add(('l', j))
             if ('u', j) in drawn: joint(im, arms[j][1], ARM_W, arms[j][0])
         elif s == 'hand_paint':
-            j = idx[id(e)]; M = V.mat(e)
+            j = idx[id(e)]; M = T(arms[j][5][0], arms[j][5][1]) @ V.mat(e)
             blit(im, 'hand', M @ Sc(arms[j][4] * -1.0, 1.0))
         elif s == 'snapto_headshape' and not back:
             blit(im, 'head_f_worn' if (has_helmet and hk > 0.15) else 'head_f', Mh)
         elif s == 'helmet_int':
-            blit(im, 'helmet', T(0, (HELMET_DROP - HEAD_UP) * hk) @ V.mat(e))
+            blit(im, 'helmet', T(0, (HELMET_DROP - HEAD_UP - hop) * hk) @ V.mat(e))
         elif s == 'spring2':
             blit(im, 'spring', V.mat(e) @ T(0, 0))
     if back:
-        blit(im, 'hairback_b', Mhair @ np.linalg.inv(T(head['tx'], head['ty'] - HEAD_UP)) @ Mh); blit(im, 'head_b', Mh)
+        blit(im, 'hairback_b', Mhair @ np.linalg.inv(T(head['tx'], head['ty'] - HEAD_UP - hop)) @ Mh); blit(im, 'head_b', Mh)
     if (anim == 'working_pre' and f >= 35) or (anim == 'working_pst' and f < 36) or 'loop' in anim: im.alpha_composite(BLD['bld_front'])
     return im
 
