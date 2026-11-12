@@ -1,0 +1,58 @@
+// 用无头浏览器把啾啾画出来。
+//   node render.mjs frames <outDir> [--scale 4] [--from 0 --to 345]      整片逐帧 PNG
+//   node render.mjs stills <outDir> <clip:frame,...> [--scale 4] [--nobg] [--zoom]   指定帧
+// 需要的数据（不进仓库）：WHALE_VEC_DATA 目录里的 skeleton.json 和 symbols/*.png
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const { chromium } = createRequire(import.meta.url)('playwright');
+const DATA = process.env.WHALE_VEC_DATA || '/mnt/project-files/multidock-controller/vec/data/';
+const args = process.argv.slice(2);
+const mode = args[0], outDir = args[1];
+const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
+const flag = k => args.includes('--' + k);
+const K = parseFloat(opt('scale', '4'));
+
+const b64 = f => 'data:image/png;base64,' + fs.readFileSync(path.join(DATA, 'symbols', f)).toString('base64');
+const images = { back: b64('bld_back.png'), back_working: b64('bld_back_working.png'), front: b64('bld_front.png'), bld_helmet: b64('bld_helmet.png'), helmet: b64('helmet_int_2.png'), spring: b64('spring2_1.png') };
+const sk = JSON.parse(fs.readFileSync(path.join(DATA, 'skeleton.json'), 'utf8'));
+
+const browser = await chromium.launch();
+const page = await browser.newPage();
+page.on('console', m => console.log('[page]', m.text()));
+page.on('pageerror', e => { console.error('[pageerror]', e.message); process.exitCode = 1; });
+await page.setContent('<canvas id="cv"></canvas>');
+await page.addScriptTag({ path: path.join(here, 'art.js') });
+await page.addScriptTag({ path: path.join(here, 'rig.js') });
+const total = await page.evaluate(([s, im]) => setup(s, im), [sk, images]);
+const seq = await page.evaluate(() => SEQ);
+fs.mkdirSync(outDir, { recursive: true });
+
+const fullView = { K, W: Math.round(294 * K), H: Math.round(307 * K), ox: 164 * K, oy: 293 * K, bg: !flag('nobg'), bgColor: flag('nobg') ? '#8a8f9c' : '#3a3d4a' };
+const save = async (gi, view, name) => {
+  const url = await page.evaluate(([g, v]) => renderFrame(g, v), [gi, view]);
+  fs.writeFileSync(path.join(outDir, name), Buffer.from(url.split(',')[1], 'base64'));
+};
+
+if (mode === 'frames') {
+  const from = parseInt(opt('from', '0')), to = parseInt(opt('to', String(total - 1)));
+  for (let gi = from; gi <= to; gi++) await save(gi, fullView, `f${String(gi).padStart(4, '0')}.png`);
+  console.log('frames', from, to);
+} else if (mode === 'stills') {
+  const list = args[2].split(',').map(s => { const [c, f] = s.split(':'); return /^\d+$/.test(c) && f === undefined ? parseInt(c) : seq.findIndex(q => q.clip === c && q.f === parseInt(f)); });
+  for (const gi of list) {
+    let view = fullView;
+    if (flag('zoom')) {
+      // 以头的位置为中心放大看角色
+      const P = await page.evaluate(g => { const s = skeleton(SEQ[g].clip, SEQ[g].f); return { x: (s.head.P.x + s.hips.x) / 2, y: (s.head.P.y - 60 + s.hips.y + 60) / 2 }; }, gi);
+      const W = Math.round(parseFloat(opt('zw', '230')) * K), H = Math.round(parseFloat(opt('zh', '250')) * K);
+      view = { K, W, H, ox: W / 2 - P.x / 2 * K, oy: H / 2 - P.y / 2 * K, bg: !flag('nobg'), bgColor: flag('nobg') ? '#8a8f9c' : '#3a3d4a' };
+    }
+    await save(gi, view, `s_${seq[gi].clip.replace('working_', '')}_${String(seq[gi].f).padStart(2, '0')}.png`);
+  }
+  console.log('stills', list.join(','));
+}
+await browser.close();

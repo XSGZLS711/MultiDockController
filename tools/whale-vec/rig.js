@@ -1,0 +1,343 @@
+'use strict';
+// 把原版小人操作控制器的骨架数据（每帧每个部件的位置/角度）接到 art.js 的矢量啾啾上，
+// 外加长发、鬓发、裙摆、呆毛的跟随摆动，以及和控制器建筑的合成。
+
+let SK = null;              // skeleton.json
+const IMG = {};             // 建筑和头盔的位图
+const SEQ = [];             // 预览片的帧序列 [{clip, f}]
+const CLIPS = ['working_pre', 'working_loop_1', 'working_loop_5', 'working_loop_3', 'working_pst'];
+const HELMET_DROP = 18;     // 头盔在她头上比在小人头上低多少（眼睛要落在面罩里面）
+
+function setup(sk, images) {
+  SK = sk;
+  SEQ.length = 0;
+  for (const c of CLIPS) for (let f = 0; f < SK.anims[c].length; f++) SEQ.push({ clip: c, f });
+  return Promise.all(Object.entries(images).map(([k, url]) => new Promise((res, rej) => { const im = new Image(); im.onload = () => { IMG[k] = im; res(); }; im.onerror = rej; im.src = url; }))).then(() => SEQ.length);
+}
+
+const ap = (m, x, y) => ({ x: m.a * x + m.c * y + m.tx, y: m.b * x + m.d * y + m.ty });
+function inv(m) { const det = m.a * m.d - m.b * m.c; return { a: m.d / det, b: -m.b / det, c: -m.c / det, d: m.a / det, tx: (m.c * m.ty - m.d * m.tx) / det, ty: (m.b * m.tx - m.a * m.ty) / det }; }
+const norm = (x, y) => { const l = Math.hypot(x, y) || 1; return { x: x / l, y: y / l }; };
+
+// 腿在各帧里的膝盖/脚踝位置（腿的局部坐标，原点在胯）
+const LEGF = { 0: { K: [3, 28], A: [0, 55] }, 3: { K: [-1, 29], A: [-4, 58] }, 1: { K: [20, 20], A: [0, 40] }, 2: { K: [26, 15], A: [2, 30] } };
+const GRIP = new Set([1, 10, 11, 12]);
+
+function skeleton(clip, f) {
+  const raw = SK.anims[clip][f];
+  const els = raw.map((e, i) => ({ sym: SK.symbols[e[0]], frame: e[1], a: e[2], b: e[3], c: e[4], d: e[5], tx: e[6], ty: e[7], idx: i }));
+  const by = s => els.filter(e => e.sym === s);
+  const sk = { clip, f, els };
+  const h = by('snapto_headshape')[0];
+  sk.head = { m: h, frame: h.frame, flip: h.a * h.d - h.b * h.c < 0, P: { x: h.tx, y: h.ty }, tilt: Math.atan2(-h.c, h.d), sx: Math.hypot(h.a, h.b), sy: Math.hypot(h.c, h.d), idx: h.idx };
+  sk.back = h.frame === 1;
+  const ey = by('snapto_eyes')[0], mo = by('snapto_mouth')[0];
+  sk.eyes = ey ? ey.frame : -1; sk.mouth = mo ? mo.frame : -1;
+  sk.torso = by('torso')[0]; sk.skirt = by('skirt')[0]; sk.neck = by('neck')[0];
+  sk.helmet = by('helmet_int')[0] || null; sk.spring = by('spring2')[0] || null;
+  // 手臂：小臂和手按顺序配对；上臂按几何关系找回自己的小臂
+  const U = by('arm_upper'), L = by('arm_lower'), H = by('hand_paint');
+  const dev = (u, l) => { const sy = Math.hypot(u.c, u.d), dx = u.c / sy, dy = u.d / sy; const al = ((l.tx - u.tx) * dx + (l.ty - u.ty) * dy) / sy, pe = (l.tx - u.tx) * -dy + (l.ty - u.ty) * dx; return Math.abs(al - (u.frame >= 3 ? 120 : 50)) + Math.abs(pe); };
+  const swap = dev(U[0], L[1]) + dev(U[1], L[0]) < dev(U[0], L[0]) + dev(U[1], L[1]);
+  sk.arms = [0, 1].map(i => {
+    const l = L[i], hnd = H[i], u = U[swap ? 1 - i : i];
+    const hd = norm(hnd.c, hnd.d);
+    return { S: { x: u.tx, y: u.ty }, E: { x: l.tx, y: l.ty }, W: { x: hnd.tx, y: hnd.ty }, hd, grip: GRIP.has(hnd.frame), handFrame: hnd.frame, uIdx: u.idx, lIdx: l.idx, hIdx: hnd.idx, near: i === 0 };
+  });
+  sk.legs = by('leg').map(l => {
+    const t = LEGF[l.frame] || LEGF[0];
+    const Hh = { x: l.tx, y: l.ty }, Kn = ap(l, t.K[0], t.K[1]), A = ap(l, t.A[0], t.A[1]);
+    const ctrl = { x: 2 * Kn.x - (Hh.x + A.x) / 2, y: 2 * Kn.y - (Hh.y + A.y) / 2 };
+    return { H: Hh, K: ctrl, A, fwd: norm(l.a, l.b), down: norm(l.c, l.d), idx: l.idx };
+  });
+  // 肩和脖子在上身局部坐标里的位置
+  const ti = inv(sk.torso);
+  const sh = sk.arms.map(a => ap(ti, a.S.x, a.S.y)).sort((p, q) => p.x - q.x);
+  sk.sL = sh[0]; sk.sR = sh[1];
+  sk.neckL = ap(ti, sk.neck.tx, sk.neck.ty);
+  sk.hips = { x: sk.torso.tx, y: sk.torso.ty };
+  return sk;
+}
+
+// ---------------- 跟随摆动 ----------------
+// 每束头发是一串节点；每个节点都有一个「目标位置」（跟着头走的设计形状），
+// 节点用弹簧追目标：越靠发梢弹簧越软，于是发梢总是慢半拍，停下来还会晃两下。
+const N = 7;
+function mkLocks(n, x0, x1, o) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1), u = 2 * t - 1, x = lerp(x0, x1, t);
+    out.push({ x, y: o.y0 - o.yr * u * u, len: o.len - o.dlen * u * u + (i % 2 ? o.jit : -o.jit), flare: x * o.fl, w: o.w * (1 - 0.12 * u * u), ph: i * 1.7 + (o.ph || 0),
+      curl: u === 0 ? 1 : Math.sign(u), cs: o.cs, purple: i === (o.purple == null ? 1 : o.purple), seam: u < -0.05 ? 1 : u > 0.05 ? -1 : 0 });
+  }
+  return out;
+}
+const FRONT_LOCKS = mkLocks(9, -68, 68, { y0: -44, yr: 26, len: 178, dlen: 18, jit: 8, fl: 0.5, w: 17.5 });
+const BACK_LOCKS = mkLocks(9, -70, 66, { y0: -30, yr: 36, len: 146, dlen: 6, jit: 8, fl: 0.34, w: 18.5, purple: 2, cs: 0.45 });
+const SIDE_LOCKS = [
+  { x: -77, y: -64, len: 84, flare: -5, w: 10.5, ph: 0.5, curl: -1, side: -1 },
+  { x: 77, y: -64, len: 84, flare: 5, w: 10.5, ph: 2.0, curl: 1, side: 1 },
+];
+
+function headXf(sk, yaw) {
+  const c = Math.cos(sk.head.tilt), s = Math.sin(sk.head.tilt);
+  return { a: c * sk.head.sx, b: s * sk.head.sx, c: -s * sk.head.sy, d: c * sk.head.sy, tx: sk.head.P.x, ty: sk.head.P.y };
+}
+
+function lockTargets(def, sk, st, lean) {
+  const hx = headXf(sk, st.yaw);
+  const root = ap(hx, def.x - (sk.back ? 0 : st.yaw * 3), def.y);
+  const out = [];
+  const tl = sk.head.tilt * 0.5;       // 头歪的时候头发只跟一半
+  for (let j = 0; j < N; j++) {
+    const s = j / (N - 1);
+    // 发梢往外翘起一个小卷
+    const cu = Math.max(0, (s - 0.62) / 0.38), cs = def.curl * (def.cs == null ? 1 : def.cs);
+    const lx = def.flare * Math.pow(s, 1.25) + 8 * Math.sin(s * 5.2 + def.ph) * s + lean * s + cs * 17 * cu * cu;
+    const ly = def.len * (s - 0.16 * cu * cu * cu);
+    out.push({ x: root.x + lx * Math.cos(tl) - ly * Math.sin(tl), y: root.y + lx * Math.sin(tl) + ly * Math.cos(tl) });
+  }
+  return out;
+}
+
+function newState() { return { view: null, yaw: 0.85, groups: {}, skirtQ: null, ahoQ: null, t: 0 }; }
+
+function stepSim(st, sk, first) {
+  const view = sk.back ? 'back' : 'front';
+  // 头的朝向：原版只会左右翻面，这里让脸平滑转过去
+  const yt = sk.back ? 0.85 : (sk.head.flip ? -0.85 : 0.85);
+  if (first || st.view !== view) st.yaw = yt; else st.yaw += (yt - st.yaw) * 0.42;
+  if (Math.abs(yt - st.yaw) < 0.01) st.yaw = yt;
+  const lean = sk.back ? (sk.hips.x - sk.head.P.x) * 0.8 - 6 : (sk.hips.x - sk.head.P.x) * 0.35;
+  const defs = sk.back ? { long: BACK_LOCKS } : { long: FRONT_LOCKS, side: SIDE_LOCKS };
+  const reset = first || st.view !== view;
+  const SUB = 3, dt = 1 / 30 / SUB;
+  for (const g in defs) {
+    const tg = defs[g].map(d => lockTargets(d, sk, st, g === 'side' ? 0 : lean * (g === 'long' ? 1 : 0)));
+    if (reset || !st.groups[g] || st.groups[g].length !== tg.length) {
+      st.groups[g] = tg.map(t => t.map(p => ({ x: p.x, y: p.y, vx: 0, vy: 0 })));
+    } else {
+      const prevT = st.groups[g].prevT || tg;
+      for (let sub = 1; sub <= SUB; sub++) {
+        const u = sub / SUB;
+        st.groups[g].forEach((ch, li) => ch.forEach((p, j) => {
+          const s = j / (N - 1);
+          const T = { x: lerp(prevT[li][j].x, tg[li][j].x, u), y: lerp(prevT[li][j].y, tg[li][j].y, u) };
+          if (j === 0) { p.x = T.x; p.y = T.y; return; }
+          const k = lerp(1400, g === 'side' ? 260 : 150, Math.pow(s, 0.8)), cdamp = 2 * 0.42 * Math.sqrt(k);
+          p.vx += (k * (T.x - p.x) - cdamp * p.vx) * dt; p.vy += (k * (T.y - p.y) - cdamp * p.vy) * dt;
+          p.x += p.vx * dt; p.y += p.vy * dt;
+        }));
+      }
+    }
+    st.groups[g].prevT = tg;
+  }
+  if (sk.back) delete st.groups.side;
+  // 裙摆：一个拖在后面的点
+  const T = sk.torso, down = norm(T.c, T.d), right = norm(T.a, T.b);
+  const P = { x: T.tx + down.x * 6, y: T.ty + down.y * 6 };
+  if (reset || !st.skirtQ) st.skirtQ = { x: P.x, y: P.y, vx: 0, vy: 0, px: P.x, py: P.y };
+  // 呆毛
+  const hx = headXf(sk, st.yaw), A = ap(hx, 0, -215);
+  if (reset || !st.ahoQ) st.ahoQ = { x: A.x, y: A.y, vx: 0, vy: 0, px: A.x, py: A.y };
+  for (const [q, tgt, k, z] of [[st.skirtQ, P, 320, 0.38], [st.ahoQ, A, 420, 0.22]]) {
+    for (let sub = 1; sub <= SUB; sub++) {
+      const u = sub / SUB, tx = lerp(q.px, tgt.x, u), ty = lerp(q.py, tgt.y, u), cd = 2 * z * Math.sqrt(k);
+      q.vx += (k * (tx - q.x) - cd * q.vx) * dt; q.vy += (k * (ty - q.y) - cd * q.vy) * dt; q.x += q.vx * dt; q.y += q.vy * dt;
+    }
+    q.px = tgt.x; q.py = tgt.y;
+  }
+  const dq = { x: st.skirtQ.x - P.x, y: st.skirtQ.y - P.y };
+  st.sway = clamp((dq.x * right.x + dq.y * right.y) * 1.1, -13, 13);
+  st.lift = clamp(-(dq.x * down.x + dq.y * down.y) * 0.35, -1.2, 3.2);
+  const da = { x: st.ahoQ.x - A.x, y: st.ahoQ.y - A.y };
+  st.ahoge = clamp((da.x * Math.cos(sk.head.tilt) + da.y * Math.sin(sk.head.tilt)) / 42, -0.7, 0.7);
+  st.view = view; st.t++;
+}
+
+// 头盔戴到头上的进度 0..1
+function helmetK(clip, f) {
+  if (clip === 'working_pre') return clamp((f - 55) / 2, 0, 1);
+  if (clip === 'working_pst') return clamp((16 - f) / 2, 0, 1);
+  return 1;
+}
+function expression(sk, gi) {
+  const e = sk.eyes, m = sk.mouth;
+  const o = { eyes: 'open', mouth: 'smile', blink: 0 };
+  if (e === 7 || m === 8) o.mouth = 'open';
+  if (e === 22) { o.eyes = 'wide'; o.mouth = 'o'; }
+  // 眨眼
+  for (const b of [10, 43, 303, 341]) { if (gi === b || gi === b + 2) o.blink = 0.55; if (gi === b + 1) o.blink = 1; }
+  return o;
+}
+
+function drawSprite(ctx, im, m, meta, extra) {
+  ctx.save();
+  ctx.transform(m.a, m.b, m.c, m.d, m.tx, m.ty);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(im, -meta.ox * meta.upp, -meta.oy * meta.upp, im.width * meta.upp, im.height * meta.upp);
+  ctx.restore();
+}
+const HELMET_META = { ox: 60.41, oy: 48.67, upp: 2.0081 }, SPRING_META = { ox: 16.99, oy: 29.75, upp: 2.0 };
+
+function hairGroup(ctx, capFn, locks) {
+  // 头发帽 + 发束：统一描边再统一填色
+  ctx.lineJoin = 'round';
+  ctx.beginPath(); if (capFn) capFn(); for (const k of locks) lockPath(ctx, k.chain, k.w, k.curl);
+  ctx.lineWidth = LW * 2; ctx.strokeStyle = C.ink; ctx.stroke();
+  if (capFn) { ctx.beginPath(); capFn(); ctx.fillStyle = C.hair; ctx.fill(); }
+  drawLocksFill(ctx, locks);
+}
+function drawLocksFill(ctx, locks) {
+  for (const k of locks) {
+    const c = k.chain, n = c.length;
+    ctx.beginPath(); lockPath(ctx, c, k.w, k.curl);
+    ctx.fillStyle = hairGrad(ctx, c[0].x, c[0].y, c[n - 1].x, c[n - 1].y, k.purple, k.dark); ctx.fill();
+  }
+  // 每束头发里一条浅色发丝
+  for (const k of locks) {
+    if (k.w < 14) continue;
+    const { cl } = ribbonPts(k.chain, s => 0, 24);
+    const { L, R } = ribbonPts(k.chain, s => k.w * lockProfile(s) * 0.38, 24);
+    const side = k.curl > 0 ? L : R;
+    ctx.beginPath();
+    for (let i = 7; i <= 17; i++) { if (i === 7) ctx.moveTo(side[i][0], side[i][1]); else ctx.lineTo(side[i][0], side[i][1]); }
+    ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(140,190,255,0.5)'; ctx.lineCap = 'round'; ctx.stroke();
+  }
+  for (const k of locks) {
+    if (!k.seam) continue;
+    const { L, R } = ribbonPts(k.chain, s => k.w * lockProfile(s) * 0.9, 24);
+    const side = k.seam > 0 ? R : L;
+    ctx.beginPath();
+    for (let i = 4; i <= 14; i++) { if (i === 4) ctx.moveTo(side[i][0], side[i][1]); else ctx.lineTo(side[i][0], side[i][1]); }
+    ctx.lineWidth = 1.3; ctx.strokeStyle = 'rgba(20,34,96,0.6)'; ctx.lineCap = 'round'; ctx.stroke();
+  }
+}
+function locksOf(st, g, defs) { return st.groups[g].map((ch, i) => ({ chain: ch, w: defs[i].w, curl: defs[i].curl, purple: defs[i].purple, seam: defs[i].seam, dark: i % 2 === 1 })); }
+
+function withXf(ctx, m, fn) { ctx.save(); ctx.transform(m.a, m.b, m.c, m.d, m.tx, m.ty); fn(); ctx.restore(); }
+
+function drawCharacter(ctx, sk, st, gi) {
+  const hx = headXf(sk, st.yaw), back = sk.back, hk = helmetK(sk.clip, sk.f);
+  const worn = !!sk.helmet && hk >= 1;
+  // 戴上头盔以后，头顶在面罩中线以上的部分一律不画（都在头盔里面）
+  let hm = null;
+  if (sk.helmet) { hm = Object.assign({}, sk.helmet); hm.ty += HELMET_DROP * hk; }
+  const underHelmet = fn => {
+    if (!worn) return fn();
+    ctx.save(); ctx.beginPath();
+    const q = [[-600, 2], [600, 2], [600, 900], [-600, 900]].map(p => ap(hm, p[0], p[1]));
+    ctx.moveTo(q[0].x, q[0].y); for (let i = 1; i < 4; i++) ctx.lineTo(q[i].x, q[i].y); ctx.closePath(); ctx.clip();
+    fn(); ctx.restore();
+  };
+  const dressO = { sL: sk.sL, sR: sk.sR, neck: sk.neckL, yaw: back ? 0 : 0.36 + st.yaw * 0.5, sway: st.sway, lift: st.lift };
+  const arms = sk.arms;
+  // 手臂弯曲方向、拇指方向
+  for (const a of arms) {
+    const mid = { x: (a.S.x + a.E.x) / 2, y: (a.S.y + a.E.y) / 2 };
+    const cr = (a.E.x - a.S.x) * (sk.head.P.y - 70 - mid.y) - (a.E.y - a.S.y) * (sk.head.P.x - mid.x);
+    a.bowSide = cr > 0 ? -1 : 1;
+    const cx = sk.hips.x, cy = sk.hips.y - 50;
+    const c2 = a.hd.x * (cy - a.W.y) - a.hd.y * (cx - a.W.x);
+    a.thumb = c2 > 0 ? 1 : -1;
+  }
+  const roles = [];
+  for (const e of sk.els) {
+    if (e.sym === 'arm_upper') roles.push({ r: 'upper', arm: arms.find(a => a.uIdx === e.idx) });
+    else if (e.sym === 'arm_lower') roles.push({ r: 'fore', arm: arms.find(a => a.lIdx === e.idx) });
+    else if (e.sym === 'hand_paint') roles.push({ r: 'hand', arm: arms.find(a => a.hIdx === e.idx) });
+    else if (e.sym === 'leg') roles.push({ r: 'leg', leg: sk.legs.find(l => l.idx === e.idx) });
+    else if (e.sym === 'skirt') roles.push({ r: 'dress' });
+    else if (e.sym === 'neck') roles.push({ r: 'neck' });
+    else if (e.sym === 'snapto_headshape') roles.push({ r: 'head' });
+    else if (e.sym === 'helmet_int') roles.push({ r: 'helmet', e });
+    else if (e.sym === 'spring2') roles.push({ r: 'spring', e });
+  }
+  roles.reverse();
+  const capFront = () => withXfPath(ctx, hx, () => spline(ctx, capPts(st.yaw), true));
+  const backHead = () => {
+    hairGroup(ctx, () => withXfPath(ctx, hx, () => spline(ctx, backCapPts(), true)), locksOf(st, 'long', BACK_LOCKS));
+    withXf(ctx, hx, () => drawHeadBack(ctx, { ahoge: st.ahoge }));
+  };
+  if (!back) underHelmet(() => hairGroup(ctx, capFront, locksOf(st, 'long', FRONT_LOCKS)));
+  let hairDone = false;
+  for (const it of roles) {
+    switch (it.r) {
+      case 'upper': drawUpperArm(ctx, it.arm, back); break;
+      case 'fore': drawForearm(ctx, it.arm); break;
+      case 'hand': drawHand(ctx, it.arm); break;
+      case 'leg': drawLeg(ctx, it.leg); break;
+      case 'dress': withXf(ctx, sk.torso, () => back ? drawDressBack(ctx, dressO) : drawDressFront(ctx, dressO)); break;
+      case 'neck':
+        if (back) break;
+        {
+          const g = dressGeom(dressO);
+          const a = ap(sk.torso, dressO.neck.x, g.top + 6), b = ap(hx, st.yaw * 2, -9);
+          drawNeck(ctx, a, b);
+          withXf(ctx, sk.torso, () => drawCollar(ctx, dressO));
+        }
+        break;
+      case 'head':
+        if (back) { withXf(ctx, hx, () => drawCheekBack(ctx)); break; }
+        {
+          const ex = expression(sk, gi);
+          hairGroup(ctx, null, locksOf(st, 'side', SIDE_LOCKS));
+          underHelmet(() => withXf(ctx, hx, () => drawHeadFront(ctx, { yaw: st.yaw, eyes: ex.eyes, mouth: ex.mouth, blink: ex.blink, ahoge: st.ahoge, ahogeK: sk.helmet ? 0.55 : 1, worn })));
+        }
+        break;
+      case 'helmet': {
+        drawSprite(ctx, IMG.helmet, hm, HELMET_META); break;
+      }
+      case 'spring': {
+        const m = Object.assign({}, it.e); const ext = HELMET_DROP * hk;
+        m.d = m.d * (1 + ext / (119 * m.d)); m.ty += ext / 2;
+        drawSprite(ctx, IMG.spring, m, SPRING_META); break;
+      }
+    }
+  }
+  if (back && !hairDone) backHead();
+}
+function withXfPath(ctx, m, fn) {
+  // 在变换下往当前路径里加子路径（不 beginPath）
+  ctx.save(); ctx.transform(m.a, m.b, m.c, m.d, m.tx, m.ty); fn(); ctx.restore();
+}
+
+// view: {K, W, H, ox, oy, bg}；画布像素 = (ox + x/2*K, oy + y/2*K)
+function drawFrame(canvas, gi, st, view) {
+  const { clip, f } = SEQ[gi];
+  const sk = skeleton(clip, f);
+  const ctx = canvas.getContext('2d');
+  const K = view.K;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (view.bgColor) { ctx.fillStyle = view.bgColor; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+  const bx = view.ox - 164 * K, by = view.oy - 293 * K;
+  const img = n => { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(IMG[n], bx, by, 294 * K, 307 * K); };
+  if (view.bg) {
+    const working = !((clip === 'working_pre' && f < 8) || (clip === 'working_pst' && f > 64));
+    img(working ? 'back_working' : 'back');
+    if (!sk.helmet) img('bld_helmet');
+  }
+  ctx.setTransform(K / 2, 0, 0, K / 2, view.ox, view.oy);
+  const rail = view.bg && ((clip === 'working_pre' && f >= 35) || (clip === 'working_pst' && f < 36) || clip.includes('loop'));
+  drawCharacter(ctx, sk, st, gi);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (rail) img('front');
+  return sk;
+}
+
+// 从头按顺序推进到第 gi 帧（保证摆动状态连续）
+let ST = null, STI = -1;
+function advance(gi) {
+  if (!ST || gi <= STI) { ST = newState(); STI = -1; }
+  const from = Math.max(STI + 1, gi - 45);
+  for (let i = from; i <= gi; i++) { const { clip, f } = SEQ[i]; stepSim(ST, skeleton(clip, f), i === from && STI < 0 || i !== STI + 1 && i === from); STI = i; }
+  return ST;
+}
+function renderFrame(gi, view) {
+  const cv = document.getElementById('cv');
+  if (cv.width !== view.W || cv.height !== view.H) { cv.width = view.W; cv.height = view.H; }
+  const st = advance(gi);
+  drawFrame(cv, gi, st, view);
+  return cv.toDataURL('image/png');
+}
