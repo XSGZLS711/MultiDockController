@@ -15,7 +15,7 @@ namespace MultiDockController
             new POptions().RegisterOptions(this, typeof(PlusOptions));
             base.OnLoad(harmony);
             PlusOptions o = PlusOptions.Instance;
-            Debug.Log($"[RemoteControllerPlus] loaded. options: lubricant={o.DockUsesLubricant} gunk={o.DockEmitsGunk} earlyTech={o.EarlyTech} databanks={o.TerminalUsesDatabanks} inherit={o.InheritOperatorAttributes}");
+            Debug.Log($"[RemoteControllerPlus] loaded. options: lubricant={o.DockUsesLubricant} gunk={o.DockEmitsGunk} earlyTech={o.EarlyTech} databanks={o.TerminalUsesDatabanks} inherit={o.InheritOperatorAttributes} moreDevices={o.WorkerOperatesMoreDevices}");
         }
 
         public override void OnAllModsLoaded(Harmony harmony, IReadOnlyList<KMod.Mod> mods)

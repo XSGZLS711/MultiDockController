@@ -87,6 +87,8 @@ namespace MultiDockController
             public static LocString TERMINAL_USES_DATABANKS_TOOLTIP = "On (vanilla): the controller needs Data Banks delivered to run.\nOff: it runs without Data Banks.\nRequires a game restart.";
             public static LocString INHERIT_ATTRIBUTES = "Worker inherits the operator's attributes";
             public static LocString INHERIT_ATTRIBUTES_TOOLTIP = "On: the remote worker moves at the operating Duplicant's movement speed (work speed and skills already come from the operator in vanilla).\nOff: vanilla.\nRequires a game restart.";
+            public static LocString MORE_DEVICES = "Worker operates more devices";
+            public static LocString MORE_DEVICES_TOOLTIP = "On: besides the vanilla list, the remote worker can also operate Research Stations, Super Computers, Virtual Planetariums, the Materials Study Terminal, Mission Control, the Geotuner, the Power Control Station and Farm Station (making kits only), the Spice Grinder and Egg Incubators (lullabies). Telescopes are not included.\nThe device must be in the dock's range, and the operator still needs the required skill.\nOff: vanilla.\nRequires a game restart.";
         }
 
         public static class DOCK_STATUS
@@ -158,6 +160,8 @@ namespace MultiDockController
             ["OPTIONS.TERMINAL_USES_DATABANKS_TOOLTIP"] = "开（原版）：控制器要有人送数据磁盘才能运行。\n关：不需要数据磁盘也能运行。\n需要重启游戏。",
             ["OPTIONS.INHERIT_ATTRIBUTES"] = "作业机继承操作者属性",
             ["OPTIONS.INHERIT_ATTRIBUTES_TOOLTIP"] = "开：机器人按正在操作的复制人的运动属性移动（工作速度和技能原版就取自操作者）。\n关：原版。\n需要重启游戏。",
+            ["OPTIONS.MORE_DEVICES"] = "作业机能操作更多设备",
+            ["OPTIONS.MORE_DEVICES_TOOLTIP"] = "开：除了原版那些，作业机还能操作研究站、超级计算机、虚拟天象仪、材料研究终端、任务控制站、地热调谐器、电力控制站和农业站（只做零件）、香料研磨机、孵化器（唱摇篮曲）。望远镜不在内。\n设备要在作业坞的范围内，操作的复制人也要有对应的技能。\n关：原版。\n需要重启游戏。",
             ["DOCK_STATUS.NAME"] = "远程控制器：{Controller}",
             ["DOCK_STATUS.TOOLTIP_ACTIVE"] = "{Controller} 正在操作这个作业坞。",
             ["DOCK_STATUS.TOOLTIP_STANDBY"] = "{Controller} 已选中这个作业坞，准备做下一项任务。",
