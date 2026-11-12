@@ -25,3 +25,12 @@
 - 调头用 `node render.mjs stills <目录> working_pre:2 --zoom --head --nobg --scale 12`。
 - 发给他之前全片逐帧自己看一遍。没经他点头不要装进游戏。
 - 旧讨论串的附件已到上限，新讨论串可以正常附文件。
+
+## v3（2026-11-13，讨论串「重画啾啾矢量动画」，分支 `claude/project-thread-wxz7cp`）
+- 头不再手描：`trace.py` 把 G13 的头按颜色分块、取轮廓，直接生成矢量多边形（`head_g13.js`），`head.js` 逐块填色。上面「用 `R(px,py)` 描」那条经验作废。
+- 后面那团头发（`back`）画在身体后面，长发发束从它下面接出去；脸、耳朵、眼睛、前发（`front`）在身体前面；头饰（`band`、`finN`、`finF`、`ahoge`）单独成块，头盔罩下来就不画。
+- 眨眼：全闭是一道弧，半闭是眼皮盖下来一截。背面的后脑勺仍是代码画的，鲸鳍和呆毛用描出来的那几块镜像。
+- 身体：`ARM_W` 19、`LEG_W` 21.5，袖子、手、鞋同比放大（`SLEEVE_K`、`HAND_K`、`SHOE_K`），腰和裙摆加宽。
+- 戴头盔时后发和发根往里收 20%（`TUCK`），不然新头的后发比头盔宽，会从头盔左边支出来一块。
+- 预览：`docs/art-preview/vec/whale-vector-v3.mp4`、`whale-vector-v3-stills.png`、`whale-vector-v3-face-compare.png`；共享盘 `/mnt/project-files/multidock-controller/vec/v3/`。等 Lucian 看。
+- 还没做：导出成游戏里的 kanim、吃数据磁盘那一段。

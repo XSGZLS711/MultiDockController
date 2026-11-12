@@ -26,6 +26,7 @@ page.on('console', m => console.log('[page]', m.text()));
 page.on('pageerror', e => { console.error('[pageerror]', e.message); process.exitCode = 1; });
 await page.setContent('<canvas id="cv"></canvas>');
 await page.addScriptTag({ path: path.join(here, 'art.js') });
+await page.addScriptTag({ path: path.join(here, 'head_g13.js') });
 await page.addScriptTag({ path: path.join(here, 'head.js') });
 await page.addScriptTag({ path: path.join(here, 'rig.js') });
 const total = await page.evaluate(([s, im]) => setup(s, im), [sk, images]);

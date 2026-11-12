@@ -3,9 +3,9 @@
 // 约定：每个 draw* 函数假定 ctx 已经变换到它自己的局部坐标。
 
 const C = {
-  ink: '#15183c',
-  skin: '#fde4d0', skinShade: '#f6cdb6', blush: '#ff9a9a',
-  hair: '#28488c', hairDark: '#1b316f', hairLight: '#4a74cc', tip: '#3f97ff', tip2: '#8fd0ff', purple: '#8266ea',
+  ink: '#0c0f2e',
+  skin: '#feead9', skinShade: '#f6cdb6', blush: '#ff9a9a',
+  hair: '#2c4676', hairDark: '#1b316f', hairLight: '#4a74cc', tip: '#3f97ff', tip2: '#8fd0ff', purple: '#8266ea',
   dress: '#263c86', dressDark: '#1b2c69', white: '#ffffff', whiteShade: '#d5dff3',
   bow: '#2f70dd', bowLight: '#62a0f6', bowDark: '#2052b4',
   shoe: '#1d2452', shoeLight: '#44559c',
@@ -113,8 +113,9 @@ function capsulePath(ctx, a, b, r) {
 function limb(ctx, pts, w, fill, opts = {}) {
   ctx.lineCap = opts.cap || 'round'; ctx.lineJoin = 'round';
   const path = () => { ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y); if (pts.length === 3) ctx.quadraticCurveTo(pts[1].x, pts[1].y, pts[2].x, pts[2].y); else for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y); };
-  if (!opts.noInk) { path(); ctx.strokeStyle = C.ink; ctx.lineWidth = w + LW; ctx.stroke(); }
-  path(); ctx.strokeStyle = fill; ctx.lineWidth = w - LW; ctx.stroke();
+  const lw = opts.lw || LW;
+  if (!opts.noInk) { path(); ctx.strokeStyle = C.ink; ctx.lineWidth = w + lw; ctx.stroke(); }
+  path(); ctx.strokeStyle = fill; ctx.lineWidth = w - lw; ctx.stroke();
 }
 
 // ====================================================================
@@ -149,8 +150,9 @@ function lockProfile(s) {
   const u = (s - a) / (1 - a);
   return top * Math.pow(1 - u, 0.85) * (1 - 0.25 * u);
 }
-function lockPath(ctx, chain, w0, curl = 1) {
-  ribbonPath(ctx, chain, s => w0 * lockProfile(s) * (0.7 + 0.3 * smooth(clamp(s / 0.16, 0, 1))) + 0.3, 44);
+// rt = 发根处的宽度比例（发根藏在头发里面时可以收窄，免得棱角从头发边上露出来）
+function lockPath(ctx, chain, w0, curl = 1, rt = 0.7) {
+  ribbonPath(ctx, chain, s => w0 * lockProfile(s) * (rt + (1 - rt) * smooth(clamp(s / (rt < 0.5 ? 0.3 : 0.16), 0, 1))) + 0.3, 44);
 }
 
 // ====================================================================
@@ -162,14 +164,14 @@ const WAIST = -50, HEM = 8;
 function dressGeom(o) {
   const sw = o.sway || 0, lf = o.lift || 0;
   const top = Math.min(o.sL.y, o.sR.y) - 5;
-  const wl = -20, wr = 20;
-  const hemL = { x: -55 + sw - lf * 3, y: HEM - 4 - lf * 3 }, hemR = { x: 55 + sw + lf * 3, y: HEM - 4 - lf * 3 }, hemC = { x: sw * 0.8, y: HEM + 5 - lf };
+  const wl = -24, wr = 24;
+  const hemL = { x: -61 + sw - lf * 3, y: HEM - 4 - lf * 3 }, hemR = { x: 61 + sw + lf * 3, y: HEM - 4 - lf * 3 }, hemC = { x: sw * 0.8, y: HEM + 5 - lf };
   return { top, wl, wr, hemL, hemR, hemC, sw, lf };
 }
 function skirtPts(g) {
-  return [[g.wl, WAIST - 2, 1], [g.wl - 12, WAIST + 16], [lerp(g.wl - 12, g.hemL.x, 0.6), lerp(WAIST + 16, g.hemL.y, 0.55)], [g.hemL.x, g.hemL.y, 1],
+  return [[g.wl, WAIST - 2, 1], [g.wl - 13, WAIST + 16], [lerp(g.wl - 13, g.hemL.x, 0.6), lerp(WAIST + 16, g.hemL.y, 0.55)], [g.hemL.x, g.hemL.y, 1],
     [lerp(g.hemL.x, g.hemC.x, 0.5), lerp(g.hemL.y, g.hemC.y, 0.72)], [g.hemC.x, g.hemC.y], [lerp(g.hemR.x, g.hemC.x, 0.5), lerp(g.hemR.y, g.hemC.y, 0.72)],
-    [g.hemR.x, g.hemR.y, 1], [lerp(g.wr + 12, g.hemR.x, 0.6), lerp(WAIST + 16, g.hemR.y, 0.55)], [g.wr + 12, WAIST + 16], [g.wr, WAIST - 2, 1]];
+    [g.hemR.x, g.hemR.y, 1], [lerp(g.wr + 13, g.hemR.x, 0.6), lerp(WAIST + 16, g.hemR.y, 0.55)], [g.wr + 13, WAIST + 16], [g.wr, WAIST - 2, 1]];
 }
 function hemCurve(g, off) {
   // 裙摆下缘的中心线（向下偏 off）
@@ -179,7 +181,7 @@ function hemCurve(g, off) {
 function bodicePts(o, g) {
   const { sL, sR } = o;
   const n = o.neck;
-  return [[sL.x - 5, sL.y - 2], [n.x - 13, g.top - 1], [n.x + 13, g.top - 1], [sR.x + 5, sR.y - 2], [sR.x + 8, sR.y + 13], [g.wr + 1, WAIST + 1, 1], [g.wl - 1, WAIST + 1, 1], [sL.x - 8, sL.y + 13]];
+  return [[sL.x - 7, sL.y - 2], [n.x - 14, g.top - 1], [n.x + 14, g.top - 1], [sR.x + 7, sR.y - 2], [sR.x + 11, sR.y + 14], [g.wr + 1, WAIST + 1, 1], [g.wl - 1, WAIST + 1, 1], [sL.x - 11, sL.y + 14]];
 }
 
 function drawWhale(ctx, s = 1) {
@@ -244,7 +246,7 @@ function drawDressFront(ctx, o) {
   const bp = bodicePts(o, g);
   shape(ctx, bp, C.dress);
   // 围裙下摆（带荷叶边的圆角 U 形）
-  const aw = 27, ab = HEM - 12 - g.lf * 0.6, asx = g.sw * 0.55;
+  const aw = 30, ab = HEM - 12 - g.lf * 0.6, asx = g.sw * 0.55;
   const U = sampleCurve([{ x: ax - aw + 3, y: WAIST + 2 }, { x: ax - aw - 2 + asx * 0.5, y: WAIST + 18 }, { x: ax - aw + 3 + asx, y: ab - 10 }, { x: ax - 12 + asx, y: ab }, { x: ax + 12 + asx, y: ab }, { x: ax + aw - 3 + asx, y: ab - 10 }, { x: ax + aw + 2 + asx * 0.5, y: WAIST + 18 }, { x: ax + aw - 3, y: WAIST + 2 }], 40);
   const ev = resampleEven(U, 13);
   ctx.beginPath(); ctx.moveTo(ev[0].x, ev[0].y); scallopsOn(ctx, ev, 2.4, -1); ctx.closePath();
@@ -300,7 +302,8 @@ function drawDressBack(ctx, o) {
 // ====================================================================
 // 四肢（世界坐标）
 // ====================================================================
-const ARM_W = 14.5, LEG_W = 17.5;
+const ARM_W = 19, LEG_W = 21.5;
+const SLEEVE_K = 1.22, HAND_K = 1.24, SHOE_K = 1.12;   // 袖子、手、鞋跟着四肢一起放大
 
 function upperArmCurve(arm) {
   // 长的上臂稍微带一点弧度，短的就是直的
@@ -314,14 +317,14 @@ function drawUpperArm(ctx, arm, back) {
   // 泡泡袖：肩上的一个小鼓包 + 白色荷叶袖口
   const { S } = arm; const dx = pts[1].x - S.x, dy = pts[1].y - S.y, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
   const ang = Math.atan2(uy, ux);
-  ctx.save(); ctx.translate(S.x, S.y); ctx.rotate(ang);
+  ctx.save(); ctx.translate(S.x, S.y); ctx.rotate(ang); ctx.scale(SLEEVE_K, SLEEVE_K);
   // 袖口荷叶边
   const fr = [];
   for (let i = 0; i <= 4; i++) fr.push({ x: 19.5, y: lerp(-11.5, 11.5, i / 4) });
   ctx.beginPath(); ctx.moveTo(13, -11.5); ctx.lineTo(fr[0].x, fr[0].y); scallopsOn(ctx, fr, 2.3, 1); ctx.lineTo(13, 11.5); ctx.closePath();
-  ctx.fillStyle = C.white; ctx.fill(); ctx.lineWidth = LW * 0.85; ctx.lineJoin = 'round'; ctx.strokeStyle = C.ink; ctx.stroke();
+  ctx.fillStyle = C.white; ctx.fill(); ctx.lineWidth = LW * 0.85 / SLEEVE_K; ctx.lineJoin = 'round'; ctx.strokeStyle = C.ink; ctx.stroke();
   // 鼓包
-  shape(ctx, [[-9, 0], [-6, -11], [4, -14.5], [14, -13], [18.5, -6], [18.5, 6], [14, 13], [4, 14.5], [-6, 11]], C.dress);
+  shape(ctx, [[-9, 0], [-6, -11], [4, -14.5], [14, -13], [18.5, -6], [18.5, 6], [14, 13], [4, 14.5], [-6, 11]], C.dress, LW / SLEEVE_K);
   ctx.beginPath(); ctx.ellipse(5, -7.5, 6, 2.6, -0.2, 0, Math.PI * 2); ctx.fillStyle = 'rgba(90,120,210,0.55)'; ctx.fill();
   ctx.restore();
 }
@@ -344,23 +347,24 @@ function drawForearm(ctx, arm) {
 }
 function drawHand(ctx, arm) {
   const { W, hd } = arm; const ang = Math.atan2(hd.y, hd.x), ts = arm.thumb || 1;
-  ctx.save(); ctx.translate(W.x, W.y); ctx.rotate(ang); ctx.scale(1, ts);
+  ctx.save(); ctx.translate(W.x, W.y); ctx.rotate(ang); ctx.scale(HAND_K * 0.9, ts * HAND_K);
+  const hl = LW / HAND_K;
   if (arm.grip) {
     // 握拳
     const pts = [[-3, -7.4, 1], [6, -10.5], [15, -9.5], [20.5, -3], [20, 5], [14, 10], [5, 10], [-3, 7.4, 1]];
     ctx.beginPath(); spline(ctx, pts, true); ctx.fillStyle = C.skin; ctx.fill();
-    ctx.beginPath(); spline(ctx, pts, false); ctx.lineWidth = LW; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = C.ink; ctx.stroke();
-    line(ctx, [[19.5, -2], [14.5, -1.5]], 1.2); line(ctx, [[19.6, 3], [14.8, 3.2]], 1.2);
+    ctx.beginPath(); spline(ctx, pts, false); ctx.lineWidth = hl; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = C.ink; ctx.stroke();
+    line(ctx, [[19.5, -2], [14.5, -1.5]], 1.2 / HAND_K); line(ctx, [[19.6, 3], [14.8, 3.2]], 1.2 / HAND_K);
     // 大拇指压在外面
-    shape(ctx, [[4, 3], [10, 1.5], [15, 4.5], [13, 8.5], [6, 8]], C.skin, LW * 0.8);
+    shape(ctx, [[4, 3], [10, 1.5], [15, 4.5], [13, 8.5], [6, 8]], C.skin, hl * 0.8);
   } else {
     // 大拇指
-    limb(ctx, [{ x: 4, y: 5 }, { x: 11, y: 12.5 }], 7.6, C.skin);
+    limb(ctx, [{ x: 4, y: 5 }, { x: 11, y: 12.5 }], 7.6, C.skin, { lw: hl });
     // 手掌 + 并拢的手指（连指手套一样的圆手）
     const pts = [[-3, -7.4, 1], [5, -10], [15, -10.2], [23, -6.5], [25.5, 0], [23, 6.5], [15, 9.4], [5, 9], [-3, 7.4, 1]];
     ctx.beginPath(); spline(ctx, pts, true); ctx.fillStyle = C.skin; ctx.fill();
-    ctx.beginPath(); spline(ctx, pts, false); ctx.lineWidth = LW; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = C.ink; ctx.stroke();
-    line(ctx, [[25, -2.6], [19.5, -2.8]], 1.2); line(ctx, [[25, 2.6], [19.5, 2.4]], 1.2);
+    ctx.beginPath(); spline(ctx, pts, false); ctx.lineWidth = hl; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = C.ink; ctx.stroke();
+    line(ctx, [[25, -2.6], [19.5, -2.8]], 1.2 / HAND_K); line(ctx, [[25, 2.6], [19.5, 2.4]], 1.2 / HAND_K);
   }
   ctx.restore();
 }
@@ -385,11 +389,11 @@ function drawLeg(ctx, leg) {
   ctx.restore();
   // 玛丽珍鞋
   const f = leg.fwd, d = leg.down;
-  ctx.save(); ctx.transform(f.x, f.y, d.x, d.y, A.x, A.y);
-  shape(ctx, [[-11.5, 3], [-11, 12], [-4, 15.5, 0], [10, 15.5], [21, 13.5], [24.5, 7], [20, 0.5], [11, -1.5], [8, 4], [-1, 5.5], [-8, 2]], C.shoe);
+  ctx.save(); ctx.transform(f.x, f.y, d.x, d.y, A.x, A.y); ctx.scale(SHOE_K, SHOE_K);
+  shape(ctx, [[-11.5, 3], [-11, 12], [-4, 15.5, 0], [10, 15.5], [21, 13.5], [24.5, 7], [20, 0.5], [11, -1.5], [8, 4], [-1, 5.5], [-8, 2]], C.shoe, LW / SHOE_K);
   ctx.beginPath(); ctx.ellipse(16.5, 4.8, 4.2, 1.9, 0.25, 0, Math.PI * 2); ctx.fillStyle = C.shoeLight; ctx.fill();
   // 鞋带
-  limb(ctx, [{ x: -8.5, y: -1 }, { x: 8.5, y: -1.5 }], 6.2, C.shoe, { cap: 'butt' });
+  limb(ctx, [{ x: -8.5, y: -1 }, { x: 8.5, y: -1.5 }], 6.2, C.shoe, { cap: 'butt', lw: LW / SHOE_K });
   ctx.restore();
 }
 

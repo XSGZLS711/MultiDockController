@@ -67,12 +67,14 @@ function mkLocks(n, x0, x1, o) {
   const out = [];
   for (let i = 0; i < n; i++) {
     const t = i / (n - 1), u = 2 * t - 1, x = lerp(x0, x1, t);
-    out.push({ x, y: o.y0 - o.yr * u * u, len: o.len - o.dlen * u * u + (i % 2 ? o.jit : -o.jit), flare: x * o.fl, w: o.w * (1 - 0.12 * u * u), ph: i * 1.7 + (o.ph || 0),
-      curl: u === 0 ? 1 : Math.sign(u), cs: o.cs, purple: i === (o.purple == null ? 1 : o.purple), seam: u < -0.05 ? 1 : u > 0.05 ? -1 : 0 });
+    out.push({ x, y: o.y0 - o.yr * u * u, len: o.len - o.dlen * u * u + (i % 2 ? o.jit : -o.jit), flare: (x - (o.cx || 0)) * o.fl, w: o.w * (1 - 0.12 * u * u), ph: i * 1.7 + (o.ph || 0),
+      curl: u === 0 ? 1 : Math.sign(u), cs: o.cs, rt: o.rt, purple: i === (o.purple == null ? 1 : o.purple), seam: u < -0.05 ? 1 : u > 0.05 ? -1 : 0 });
   }
   return out;
 }
-const FRONT_LOCKS = mkLocks(9, -68, 68, { y0: -44, yr: 26, len: 178, dlen: 18, jit: 8, fl: 0.5, w: 17.5 });
+const TUCK = 0.2, TUCK_CX = -12;
+const FRONT_LOCKS = mkLocks(10, -91, 59, { y0: -62, yr: 24, len: 196, dlen: 18, jit: 8, fl: 0.46, w: 17.5, cx: -18, rt: 0.3 });
+FRONT_LOCKS.forEach(d => { d.front = true; });
 const BACK_LOCKS = mkLocks(9, -70, 66, { y0: -30, yr: 36, len: 146, dlen: 6, jit: 8, fl: 0.34, w: 18.5, purple: 2, cs: 0.45 });
 const SIDE_LOCKS = [
   { x: -77, y: -64, len: 84, flare: -5, w: 10.5, ph: 0.5, curl: -1, side: -1 },
@@ -86,14 +88,17 @@ function headXf(sk, yaw) {
 
 function lockTargets(def, sk, st, lean) {
   const hx = headXf(sk, st.yaw);
-  const root = ap(hx, def.x - (sk.back ? 0 : st.yaw * 3), def.y);
+  // 正面：头朝左时发根跟着头一起镜像；戴着头盔时整团头发往里收一点（TUCK），不从头盔边上支出来
+  const fm = sk.back || !def.front ? 1 : headTurn(st.yaw).m, tk = def.front ? 1 - TUCK * (st.tuck || 0) : 1;
+  const root = ap(hx, def.front ? (TUCK_CX + (def.x - TUCK_CX) * tk) * fm : def.x - (sk.back ? 0 : st.yaw * 3), def.y);
+  const flare = def.flare * (def.front ? Math.sign(fm) * tk : 1), curl = def.curl * (def.front ? Math.sign(fm) : 1);
   const out = [];
   const tl = sk.head.tilt * 0.5;       // 头歪的时候头发只跟一半
   for (let j = 0; j < N; j++) {
     const s = j / (N - 1);
     // 发梢往外翘起一个小卷
-    const cu = Math.max(0, (s - 0.62) / 0.38), cs = def.curl * (def.cs == null ? 1 : def.cs);
-    const lx = def.flare * Math.pow(s, 1.25) + 8 * Math.sin(s * 5.2 + def.ph) * s + lean * s + cs * 17 * cu * cu;
+    const cu = Math.max(0, (s - 0.62) / 0.38), cs = curl * (def.cs == null ? 1 : def.cs);
+    const lx = flare * Math.pow(s, 1.25) + 8 * Math.sin(s * 5.2 + def.ph) * s + lean * s + cs * 17 * cu * cu;
     const ly = def.len * (s - 0.16 * cu * cu * cu);
     out.push({ x: root.x + lx * Math.cos(tl) - ly * Math.sin(tl), y: root.y + lx * Math.sin(tl) + ly * Math.cos(tl) });
   }
@@ -108,6 +113,7 @@ function stepSim(st, sk, first) {
   const yt = sk.back ? 0.85 : (sk.head.flip ? -0.85 : 0.85);
   if (first || st.view !== view) st.yaw = yt; else st.yaw += (yt - st.yaw) * 0.62;
   if (Math.abs(yt - st.yaw) < 0.01) st.yaw = yt;
+  st.tuck = sk.helmet && !sk.back ? helmetK(sk.clip, sk.f) : 0;
   const lean = sk.back ? (sk.hips.x - sk.head.P.x) * 0.8 - 6 : (sk.hips.x - sk.head.P.x) * 0.35;
   const defs = sk.back ? { long: BACK_LOCKS } : { long: FRONT_LOCKS, side: SIDE_LOCKS };
   const reset = first || st.view !== view;
@@ -183,7 +189,7 @@ const HELMET_META = { ox: 60.41, oy: 48.67, upp: 2.0081 }, SPRING_META = { ox: 1
 function hairGroup(ctx, capFn, locks) {
   // 头发帽 + 发束：统一描边再统一填色
   ctx.lineJoin = 'round';
-  ctx.beginPath(); if (capFn) capFn(); for (const k of locks) lockPath(ctx, k.chain, k.w, k.curl);
+  ctx.beginPath(); if (capFn) capFn(); for (const k of locks) lockPath(ctx, k.chain, k.w, k.curl, k.rt);
   ctx.lineWidth = LW * 2; ctx.strokeStyle = C.ink; ctx.stroke();
   if (capFn) { ctx.beginPath(); capFn(); ctx.fillStyle = C.hair; ctx.fill(); }
   drawLocksFill(ctx, locks);
@@ -191,7 +197,7 @@ function hairGroup(ctx, capFn, locks) {
 function drawLocksFill(ctx, locks) {
   for (const k of locks) {
     const c = k.chain, n = c.length;
-    ctx.beginPath(); lockPath(ctx, c, k.w, k.curl);
+    ctx.beginPath(); lockPath(ctx, c, k.w, k.curl, k.rt);
     ctx.fillStyle = hairGrad(ctx, c[0].x, c[0].y, c[n - 1].x, c[n - 1].y, k.purple, k.dark); ctx.fill();
   }
   // 每束头发里一条浅色发丝
@@ -213,7 +219,7 @@ function drawLocksFill(ctx, locks) {
     ctx.lineWidth = 1.3; ctx.strokeStyle = 'rgba(20,34,96,0.6)'; ctx.lineCap = 'round'; ctx.stroke();
   }
 }
-function locksOf(st, g, defs) { return st.groups[g].map((ch, i) => ({ chain: ch, w: defs[i].w, curl: defs[i].curl, purple: defs[i].purple, seam: defs[i].seam, dark: i % 2 === 1 })); }
+function locksOf(st, g, defs) { return st.groups[g].map((ch, i) => ({ chain: ch, w: defs[i].w, curl: defs[i].curl, purple: defs[i].purple, seam: defs[i].seam, dark: i % 2 === 1, rt: defs[i].rt })); }
 
 function withXf(ctx, m, fn) { ctx.save(); ctx.transform(m.a, m.b, m.c, m.d, m.tx, m.ty); fn(); ctx.restore(); }
 
@@ -257,12 +263,18 @@ function drawCharacter(ctx, sk, st, gi) {
     else if (e.sym === 'spring2') roles.push({ r: 'spring', e });
   }
   roles.reverse();
-  const capFront = () => withXfPath(ctx, hxm, () => spline(ctx, capPts(), true));
   const backHead = () => {
     hairGroup(ctx, () => withXfPath(ctx, hx, () => spline(ctx, backCapPts(), true)), locksOf(st, 'long', BACK_LOCKS));
     withXf(ctx, hx, () => drawHeadBack(ctx, { ahoge: st.ahoge }));
   };
-  if (!back) underHelmet(() => hairGroup(ctx, capFront, locksOf(st, 'long', FRONT_LOCKS)));
+  if (!back) underHelmet(() => {
+    // 长发发束先统一描边，再画后面那团头发，最后给发束填色：发束和头发接在一起，中间没有线
+    const locks = locksOf(st, 'long', FRONT_LOCKS);
+    ctx.lineJoin = 'round'; ctx.beginPath(); for (const k of locks) lockPath(ctx, k.chain, k.w, k.curl, k.rt);
+    ctx.lineWidth = LW * 2; ctx.strokeStyle = C.ink; ctx.stroke();
+    withXf(ctx, hxm, () => { ctx.translate(TUCK_CX, 0); ctx.scale(1 - TUCK * (st.tuck || 0), 1); ctx.translate(-TUCK_CX, 0); drawHairBack(ctx); });
+    drawLocksFill(ctx, locks);
+  });
   let hairDone = false;
   for (const it of roles) {
     switch (it.r) {
