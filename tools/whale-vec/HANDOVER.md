@@ -60,3 +60,14 @@ Lucian 对 v1 的意见：「左边的休眠鲸鱼四周的边框没有对齐控
 - 吃米团时脸朝左（`flip`），身体不镜像。
 - 手：两只手的路线改成「关键位置 + 弹簧去追」（`buildFlow` 里的 `K` 和 `TR`），有缓起缓停和一点回弹。左手先伸出去，磁盘在手上方亮出来；两手捧到胸前一合变成米团；捧着（原版第 2 号手型，托在米团下面两侧，米团画在手前面）；每口先往下一沉再送到嘴边，咬完往回一拽；吃完拍两下手。米团的位置跟着两只手腕的中点走。
 - 预览：`docs/art-preview/vec/whale-resident-flow-v2.mp4`、`whale-resident-flow-v2-stills.png`；共享盘 `/mnt/project-files/multidock-controller/vec/flow-v2/`。
+
+## 常驻流程 v3（2026-11-13）
+Lucian 对 v2 的意见：「不行，这个吃东西的效果还要改，参考游戏中复制人吃东西的动画，但是稍微淑女一些」。
+- 原版数据：从他 Windows 上的游戏文件里解出 `anim_eat_table`、`anim_eat_floor`，放在 `scratch/vanilla-motion-ref` 分支的 `scratch/vanilla-motion/eat.json`（只作参考，不合并）。`eat_convert.py` 把在餐桌吃的三段转成 `eat_skeleton.json`（放数据目录，不进仓库）。
+- 原版怎么吃（30 帧每秒）：`working_pre` 43 帧，远侧那只手伸下去拿（14 到 18），举过头顶、头后仰、嘴张得比头大（19 到 31），送到嘴边一口按进去（32 到 40）；`working_loop` 28 帧，两手握拳在胸前，鼓着腮帮嚼；`working_pst` 27 帧，咽下去（头一仰），两臂张开舒一口气，回到放松站姿（和控制器 `working_pre` 第 0 帧是同一个姿势）。
+- 她怎么吃（`flow.js` 第 5 段，178 帧）：帧的顺序是 pre 全段、loop、（pre 41 倒放到 36 再放到 42、loop）两遍、pst。身体和头的晃动、另一只手、整体节奏用原版的帧，左右镜像（`eatRaw`：位置按胯镜像，部件不翻面，手翻面），脸朝左，腿用放松站姿的腿，头的摆幅和缩放减半（`eatPose`）。
+- 淑女的地方：不举过头顶，拿到面前看一眼（小圆嘴、睁大眼）；嘴只张一点（`head.js` 的 `ah` 嘴型）；一个米团分三小口，每口嚼一轮（闭眼笑、脸红）；咽的时候头只仰一半；吃完两臂只张开一半，不张嘴。
+- 米团：磁盘在面前亮出来一闪变成米团浮着，她伸手拿走。米团的中心和倾斜用弹簧追关键位置（`K`），咬的时候目标跟着当前帧的嘴走，让米团剩下的最高点正好到嘴边（`TOP`）。拿米团的手是镜像后画面左边那条（原版的远侧手臂），手和小臂挪到最前面画，手腕在米团底下（`GRIP`），手肘永远朝下（`armPose` 的 `elbow: 'down'`，不然身体后仰时会选到手肘朝上、小臂吊下来的解）。
+- 原版用到而没描的手型（3、44、49）换成最接近的（`EAT_HAND`）。
+- 预览：`docs/art-preview/vec/whale-resident-flow-v3.mp4`、`whale-resident-flow-v3-stills.png`；共享盘 `/mnt/project-files/multidock-controller/vec/flow-v3/`。
+

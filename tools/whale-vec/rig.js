@@ -3,15 +3,16 @@
 // 外加长发、鬓发、裙摆、呆毛的跟随摆动，以及和控制器建筑的合成。
 
 let SK = null;              // skeleton.json
+let EAT = null;             // eat_skeleton.json：原版在餐桌吃东西的关节数据（可以没有）
 const IMG = {};             // 建筑和头盔的位图
 const SEQ = [];             // 预览片的帧序列 [{clip, f}]
 const CLIPS = ['working_pre', 'working_loop_1', 'working_loop_5', 'working_loop_3', 'working_pst'];
 const HELMET_DROP = 18;     // 头盔在她头上比在小人头上低多少（眼睛要落在面罩里面）
 
-function setup(sk, images, mode) {
-  SK = sk;
+function setup(sk, images, mode, eat) {
+  SK = sk; EAT = eat || null;
   SEQ.length = 0;
-  if (mode === 'flow') buildFlow(SEQ);     // flow.js：常驻流程（登场、待机、上工、吃米团、退场）
+  if (mode === 'flow' || mode === 'eatdbg') buildFlow(SEQ, mode);     // flow.js：常驻流程（登场、待机、上工、吃米团、退场）
   else for (const c of CLIPS) for (let f = 0; f < SK.anims[c].length; f++) SEQ.push({ clip: c, f });
   return Promise.all(Object.entries(images).map(([k, url]) => new Promise((res, rej) => { const im = new Image(); im.onload = () => { IMG[k] = im; res(); }; im.onerror = rej; im.src = url; }))).then(() => SEQ.length);
 }

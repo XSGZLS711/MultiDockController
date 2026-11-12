@@ -9,15 +9,20 @@
 - `trace.py`：描图工具。把设计稿按颜色分块、取轮廓、平滑化简成多边形（`python3 trace.py`，需要 opencv-python-headless、numpy、scipy）。
 - `rig.js`：把原版小人 `anim_interacts_remote_terminal` 每帧的关节位置接到这些部件上。肘、腕、胯用原版的点；肩膀固定在她自己的肩上（`SHOULDER`），原版跑步和前倾时肩关节会滑到胸口，整条胳膊跟着平移回来；手用原版每帧的手型和朝向（`hand_paint` 的矩阵）；叠放顺序照原版每帧的顺序。长发、鬓发、裙摆、呆毛是「追目标的弹簧」，发梢慢半拍。头盔和弹簧用原版位图，头盔罩下来后头在面罩中线以上的部分不画、头饰收起，眼睛在面罩里面。
 - `flow.js`：常驻流程的预览（加 `--flow`）。没磁盘时屏幕上一只睡着的小鲸鱼，磁盘送到蓝光从屏幕飞到台子上展开成她，待机（呼吸、眨眼、转头看屏幕、哼歌），戴头盔干活，吃菠菜叶包的三角米团，磁盘用完挥手化成蓝光回屏幕。摘戴头盔和干活用原版的帧，其余是在原版站姿上自己摆的姿势，手臂用两段骨骼去够目标点（`armPose`）。
+- `eat_convert.py`：把原版小人在餐桌吃东西的动画（`anim_eat_table` 的 `working_pre`、`working_loop`、`working_pst`）转成 `eat_skeleton.json`，`flow.js` 的吃米团那一段用它（左右镜像后脸朝左，见 `eatRaw`、`eatPose`）。
+- `caption.py`：给整段流程的每一帧加底部说明条，出预览视频用。
 - `render.mjs`：无头 Chromium 逐帧出 PNG。
 
 ```
 node render.mjs frames <输出目录> --scale 3.2          # 整片 346 帧（pre、loop_1、loop_5、loop_3、pst）
 node render.mjs stills <输出目录> working_pre:0,working_loop_5:40 --zoom --scale 4 [--nobg] [--head]   # --head 只放大看头
-node render.mjs frames <输出目录> --flow --scale 3.2   # 常驻流程 874 帧，另存每帧的说明文字 caps.json
+node render.mjs frames <输出目录> --flow --scale 3.2   # 常驻流程 894 帧，另存每帧的说明文字 caps.json
+node render.mjs frames <输出目录> --flow eatdbg --scale 1.6   # 只看原版吃东西的动作直接套在她身上的样子
+python3 caption.py <输出目录> <带说明条的目录>            # 再用下面的 ffmpeg 合成（带说明条的不用 crop）
+python3 eat_convert.py <eat.json> <数据目录>/eat_skeleton.json
 ffmpeg -framerate 30 -i <目录>/f%04d.png -vf crop=940:982:0:0 -c:v libx264 -pix_fmt yuv420p -crf 15 out.mp4
 ```
 
-数据不进仓库（来自游戏文件，只作参考）：`WHALE_VEC_DATA` 指向的目录里要有 `skeleton.json`（从 `scratch/vanilla-motion-ref` 分支的 `motion.json` 里抽出来的关节数据）和 `symbols/` 下的控制器、头盔位图。项目共享盘上在 `multidock-controller/vec/data/`。
+数据不进仓库（来自游戏文件，只作参考）：`WHALE_VEC_DATA` 指向的目录里要有 `skeleton.json`（从 `scratch/vanilla-motion-ref` 分支的 `motion.json` 里抽出来的关节数据）、`eat_skeleton.json`（同一分支 `scratch/vanilla-motion/eat.json` 经 `eat_convert.py` 转出来的）和 `symbols/` 下的控制器、头盔位图。项目共享盘上在 `multidock-controller/vec/data/`。
 
 预览：`docs/art-preview/vec/`。

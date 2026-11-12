@@ -31,7 +31,10 @@ await page.addScriptTag({ path: path.join(here, 'hands_g7.js') });
 await page.addScriptTag({ path: path.join(here, 'head.js') });
 await page.addScriptTag({ path: path.join(here, 'rig.js') });
 await page.addScriptTag({ path: path.join(here, 'flow.js') });
-const total = await page.evaluate(([s, im, m]) => setup(s, im, m), [sk, images, flag('flow') ? 'flow' : '']);
+// 原版吃东西的关节数据（eat_convert.py 生成），常驻流程里吃米团那一段用
+const eatPath = path.join(DATA, 'eat_skeleton.json');
+const eat = fs.existsSync(eatPath) ? JSON.parse(fs.readFileSync(eatPath, 'utf8')) : null;
+const total = await page.evaluate(([s, im, m, e]) => setup(s, im, m, e), [sk, images, flag('flow') ? (opt('flow', '') === 'eatdbg' ? 'eatdbg' : 'flow') : '', eat]);
 const seq = await page.evaluate(() => SEQ.map(e => ({ clip: e.clip, f: e.f, cap: e.cap || '' })));
 fs.mkdirSync(outDir, { recursive: true });
 

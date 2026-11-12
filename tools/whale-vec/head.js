@@ -59,6 +59,7 @@ function drawEyeClosed(ctx, c, hw, dir, happy) {
 function drawMouth(ctx, x, y, mode) {
   ctx.save(); ctx.translate(x, y);
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (mode === 'ah') { ctx.translate(0, 1); ctx.scale(0.62, 0.66); mode = 'open'; }   // 咬东西：张得小小的
   if (mode === 'open') {
     const mp = () => { ctx.beginPath(); ctx.moveTo(-9, -3.2); ctx.quadraticCurveTo(0, -0.6, 9, -3.2); ctx.bezierCurveTo(8.6, 7.5, 4.5, 11, 0, 11); ctx.bezierCurveTo(-4.5, 11, -8.6, 7.5, -9, -3.2); ctx.closePath(); };
     mp(); ctx.fillStyle = '#a23a55'; ctx.fill();
