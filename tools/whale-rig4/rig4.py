@@ -136,9 +136,20 @@ def open_neck(im, row, top, ext):
         r[:, 3] *= min(1.0, t * 3.0)
         out[y] = np.where(out[y][:, 3:4] > 0, out[y], r)
     return Image.fromarray(out.clip(0, 255).astype(np.uint8)), ext
+def drop_bow(im):
+    """remove the blue bow (and its navy outline) from the collar piece: the dress art already has its own bow"""
+    a = np.asarray(im).copy(); r, g, b = [a[..., i].astype(int) for i in range(3)]
+    blue = (a[..., 3] > 60) & (b > 150) & (b - r > 60)
+    blue = ndi.binary_closing(blue, iterations=4)
+    near = ndi.binary_dilation(blue, iterations=int(par('bow_line', 14)))
+    dark = (a[..., 3] > 20) & ((r + g + b) < 520)
+    a[..., 3] = np.where(blue | (near & dark), 0, a[..., 3]); return Image.fromarray(a)
 for n in (0, 1):
     im = cut('G16-collar-backhead', CB[n]); ext = 0
     if n == 0: im, ext = open_neck(im, 31, 22, int(par('neck_ext', 40)))
+    if n == 0 and par('collar_nobow', 0): im = drop_bow(im)
+    if n == 0 and par('neck_only', 0):              # keep just the skin neck (rows above the collar ring)
+        a = np.asarray(im).copy(); a[ext + int(par('neck_only_rows', 40)):] = 0; im = Image.fromarray(a)
     f = vf('neck', n); w = par('collar_w%d' % n, 62); h = w * im.height / im.width
     cy = f['y'] + par('collar_dy%d' % n, 0) - (h * ext / im.height) / 2
     rot = par('collar_rot%d' % n, 0)
@@ -204,11 +215,14 @@ def elements(name, f):
     m = near(mo[0], (0, 2, 8, 37)) if mo else 0; e_ = near(ey[0], (0, 3, 7, 22)) if ey else 0
     key = 'b' if back else ('w' if helmet else 'f')
     legs = [e for e in src if e['sym'] == 'leg']
-    out = []; pend = []
+    out = []; pend = []; pend_neck = None
     for e in src:
         if e['sym'] in ('snapto_eyes', 'snapto_mouth', 'leg', 'foot'): continue
         if e['sym'] == 'snapto_headshape': out.append(dict(head, sym='w_head', fr=HEADS[key]))
-        elif e['sym'] == 'torso': out.append(e); out.extend(legs)          # her skirt is part of the dress: both legs go behind it
+        elif e['sym'] == 'neck' and not back and par('neck_only', 0) and not par('neck_front', 0): pend_neck = e                    # bare neck goes behind the dress collar
+        elif e['sym'] == 'torso':
+            out.append(e); out.extend(legs)          # her skirt is part of the dress: both legs go behind it
+            if not back and par('neck_only', 0) and pend_neck is not None: out.append(pend_neck)
         elif e['sym'] == 'arm_lower':
             out.append(e)
             if pend: out.append(dict(pend.pop(0), sym='w_hando'))
