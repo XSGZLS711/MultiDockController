@@ -1,8 +1,9 @@
-# 交接：啾啾操作远程控制器的动画（#18 / PR #19），2026-11-12 晚（v20 更新）
+# 交接：啾啾操作远程控制器的动画（#18 / PR #19），2026-11-12 晚（v21 更新）
 
 ## 现状
 - 方案 A（Lucian 选的）：按原版复制人的拼法做，啾啾的部件一张对一张换进原版骨架，每帧用原版的元素列表和变换。动作他已认可。
-- 最新预览是 **v20**：`whale-on-vanilla-rig-v20.mp4`、`whale-v20-arms-zoom.png`（三个被指出的动作 v19/v20 大图 + v19 里手腕缺口最大的 8 帧前后对比）。只调参数和装配，没出新图：
+- 最新预览是 **v21**：`whale-on-vanilla-rig-v21.mp4`、`whale-v21-arms-zoom.png`（三个被指出的动作 v19 / v21）。泡泡袖换成按原版 `arm_sleeve` 做法画的 5 张（`G17-arms.png`，ChatGPT 1 次；参考图 `rig4work/rig4/v14w/ref-arms.png` 含原版素材只放本机）：每张对应一个 arm_upper 帧，`sleeve_only()` 只留袖子（白边往下 `sleeve_cut` 像素以下切掉），颜色调成裙子的深蓝，按帧盒子贴（`drawn_sleeve 1`、`sleeve_k 0.95`、`sleeve_wk 1.25`、`sleeve_y -3`）。胳膊本身还是程序画的（ChatGPT 画的胳膊对不上关节，没用）。
+- 上一版 v20：`whale-on-vanilla-rig-v20.mp4`、`whale-v20-arms-zoom.png`（三个被指出的动作 v19/v20 大图 + v19 里手腕缺口最大的 8 帧前后对比）。只调参数和装配，没出新图：
   - 手没接上：`snap_hands()` 每帧把手（两层）挪到小臂末端正中、压进 `wrist_in 3` 单位（`wrist_snap 1`）。`wristcheck.py [步长]` 量全片每帧两只手的缺口，v19 最大 9.7 单位，v20 全部 ≤3（每 2 帧量一次，350 次里 0 次 >3）。
   - 肩膀像「球旁边粘一根胳膊」：肩根更严格贴到裙子的肩角（`sh_tol 2`、`sh_y -74`、`sh_lx -30`、`sh_rx 30`），泡泡袖缩小（`sleeve_w 38`、`sleeve_up 0.3`），胳膊从袖口出来。
   - 根本限制：泡泡袖还是**一张图**贴在所有角度上，胳膊是程序画的。原版用 `arm_sleeve`（8 帧，跟 arm_upper 同帧号同变换）。如果还不行，下一步按原版做法让 ChatGPT 按 5 个用到的 arm_upper 帧画「带袖上臂」。

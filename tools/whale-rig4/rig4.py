@@ -10,7 +10,7 @@ db = build(V + 'body_comp_default_build.txt')
 ib = build(V + 'anim_interacts_remote_terminal_build.prefab'); iatlas = Image.open(V + 'anim_interacts_remote_terminal_0.png').convert('RGBA')
 ia = anim(V + 'anim_interacts_remote_terminal_anim.prefab')
 K4 = SP + 'work/rig2/k4/'
-SH = {n: Image.open(K4 + n + '.png').convert('RGBA') for n in ('G7-hands', 'G8-body-arms', 'G9-legs-feet', 'G10-head', 'G11-head34', 'G12-legs-ankle', 'G13-body34', 'G14-shoes', 'G15-legs-whole', 'G16-collar-backhead')}
+SH = {n: Image.open(K4 + n + '.png').convert('RGBA') for n in ('G7-hands', 'G8-body-arms', 'G9-legs-feet', 'G10-head', 'G11-head34', 'G12-legs-ankle', 'G13-body34', 'G14-shoes', 'G15-legs-whole', 'G16-collar-backhead', 'G17-arms')}
 def cut(sheet, box, pad=3):
     x0, y0, x1, y1 = box; im = SH[sheet].crop((x0 - pad, y0 - pad, x1 + pad, y1 + pad))
     # keep only what is inside (other pieces never reach into the padded box)
@@ -125,6 +125,23 @@ for n in [0, 1]:
     im, w, h, f = limb('arm_lower', n, par('fore_grow', 0.0), par('arm_line', 2.2))
     add('arm_lower', n, im, w, h, f['x'], f['y'])
     msk.setdefault('arm_lower', []).append(dict(skin['arm_lower'][-1], img=LIMB_MASK[('arm_lower', n)]))
+# drawn puff sleeves (G17, one per vanilla arm_upper frame 0-4, like vanilla's arm_sleeve): fitted to the frame box, only the sleeve kept
+G17B = [(82, 144, 253, 500), (380, 146, 548, 523), (686, 149, 852, 508), (969, 144, 1221, 731), (1340, 143, 1577, 756)]
+def sleeve_only(im):
+    a = np.asarray(im).copy(); H_ = a.shape[0]; r, g, b = [a[..., i].astype(int) for i in range(3)]
+    white = (a[..., 3] > 150) & (r > 215) & (g > 215) & (b > 215)
+    rows = np.nonzero(white[:int(H_ * 0.5)].any(1))[0]
+    cut = int(rows.max()) + int(par('sleeve_cut', 6)) if len(rows) else int(H_ * 0.3)
+    a[cut:, 3] = 0
+    nv = (a[..., 3] > 0) & (b > 90) & (r < 90) & (b > r + 40)          # recolour the sleeve navy to the dress navy
+    a[..., :3] = np.where(nv[..., None], (a[..., :3].astype(float) * np.array([34 / 50, 55 / 61, 101 / 127])).clip(0, 255).astype(np.uint8), a[..., :3])
+    return Image.fromarray(a)
+if par('drawn_sleeve', 0):
+    skin['w_sleeve'] = []
+    for n, b in enumerate(G17B):
+        im = sleeve_only(cut('G17-arms', b)); f = vf('arm_upper', n); k = f['h'] * par('sleeve_k', 1.15) / (b[3] - b[1] + 6)
+        w, h = im.width * k * par('sleeve_wk', 1.0), im.height * k
+        add('w_sleeve', n, im, w, h, f['x'] + par('sleeve_x', 0), f['y'] - f['h'] / 2 + h / 2 - (f['h'] * (par('sleeve_k', 1.15) - 1)) * 0.3 + par('sleeve_y', 0))
 # whole legs (thigh + frilly sock + shoe drawn as ONE piece, G15); the game always moves leg and foot together, so the foot slot stays empty
 LW = [(171,122,420,636),(671,143,952,628),(1170,170,1518,576),(1799,122,1963,634)]
 for n, b in zip([0, 1, 2, 3], LW):
