@@ -12,7 +12,7 @@ const HELMET_DROP = 18;     // 头盔在她头上比在小人头上低多少（�
 function setup(sk, images, mode, eat) {
   SK = sk; EAT = eat || null;
   SEQ.length = 0;
-  if (mode === 'flow' || mode === 'eatdbg') buildFlow(SEQ, mode);     // flow.js：常驻流程（登场、待机、上工、吃米团、退场）
+  if (mode === 'flow' || mode === 'eatdbg' || mode === 'game') buildFlow(SEQ, mode);     // flow.js：常驻流程（登场、待机、上工、吃米团、退场）
   else for (const c of CLIPS) for (let f = 0; f < SK.anims[c].length; f++) SEQ.push({ clip: c, f });
   return Promise.all(Object.entries(images).map(([k, url]) => new Promise((res, rej) => { const im = new Image(); im.onload = () => { IMG[k] = im; res(); }; im.onerror = rej; im.src = url; }))).then(() => SEQ.length);
 }
@@ -275,7 +275,9 @@ function locksOf(st, g, defs) { return st.groups[g].map((ch, i) => ({ chain: ch,
 
 function withXf(ctx, m, fn) { ctx.save(); ctx.transform(m.a, m.b, m.c, m.d, m.tx, m.ty); fn(); ctx.restore(); }
 
-function drawCharacter(ctx, sk, st, gi) {
+// part：导出给游戏用。'below' 只画头盔下面那些层，'above' 只画头盔上面那些层（拉头盔的那只手），两种都不画头盔和弹簧
+// （游戏里头盔、弹簧用原版自己的图，夹在这两层中间）。不传就全画。
+function drawCharacter(ctx, sk, st, gi, part) {
   const hx = headXf(sk, st.yaw), back = sk.back, hk = sk.hk;
   // 正面的头按朝右画，朝左时镜像；转身那一两帧略收窄
   const tn = headTurn(st.yaw);
@@ -316,7 +318,7 @@ function drawCharacter(ctx, sk, st, gi) {
     hairGroup(ctx, () => withXfPath(ctx, hx, () => spline(ctx, backCapPts(), true)), locksOf(st, 'long', BACK_LOCKS));
     withXf(ctx, hx, () => drawHeadBack(ctx, { ahoge: st.ahoge }));
   };
-  if (!back) underHelmet(() => {
+  if (!back && part !== 'above') underHelmet(() => {
     // 长发发束先统一描边，再画后面那团头发，最后给发束填色：发束和头发接在一起，中间没有线
     const locks = locksOf(st, 'long', FRONT_LOCKS);
     ctx.lineJoin = 'round'; ctx.beginPath(); for (const k of locks) lockPath(ctx, k.chain, k.w, k.curl, k.rt);
@@ -324,8 +326,11 @@ function drawCharacter(ctx, sk, st, gi) {
     withXf(ctx, hxm, () => { ctx.translate(TUCK_CX, 0); ctx.scale(1 - TUCK * (st.tuck || 0), 1); ctx.translate(-TUCK_CX, 0); drawHairBack(ctx); });
     drawLocksFill(ctx, locks);
   });
-  let hairDone = false; const seen = new Set();
+  let hairDone = false, zone = 0; const seen = new Set();
   for (const it of roles) {
+    if (it.r === 'helmet' || it.r === 'spring') { zone = 1; if (part) continue; }
+    if (part && (it.r === 'fore' || it.r === 'hand') && !seen.has(it.arm)) { seen.add(it.arm); continue; }
+    if ((part === 'below' && zone === 1) || (part === 'above' && zone === 0)) continue;
     switch (it.r) {
       case 'upper': drawUpperArm(ctx, it.arm, back); break;
       // 小臂和手一起画，放在两者里靠前的那一层：整只手 → 小臂 → 手上的肤色
@@ -365,6 +370,7 @@ function drawCharacter(ctx, sk, st, gi) {
       }
     }
   }
+  if (part === 'above') return;
   if (back && !hairDone) backHead();
   if (sk.props) for (const p of sk.props) if (p.layer !== 'mid' && p.layer !== 'hand') p.draw(ctx);
 }
@@ -405,21 +411,28 @@ function drawFrame(canvas, gi, st, view) {
     if (sc.mon) { ctx.setTransform(K, 0, 0, K, bx, by); drawMonitor(ctx, sc.mon); ctx.setTransform(1, 0, 0, 1, 0, 0); }
     if (sk.none || !sk.helmet) img('bld_helmet');
   }
+  // 导出给游戏：不画控制器，只画她自己（和屏幕上那层小鲸鱼）；view.part 见 drawCharacter
+  const part = view.game ? (view.part || 'below') : undefined;
+  if (view.game && part === 'below' && sc.mon) { ctx.setTransform(K, 0, 0, K, bx, by); drawMonitor(ctx, sc.mon); ctx.setTransform(1, 0, 0, 1, 0, 0); }
   if (!sk.none) {
-    if (sk.fx) drawCharFx(ctx, canvas, view, sk, st, gi);
-    else { charXf(); applyXf(ctx, sk.xf); drawCharacter(ctx, sk, st, gi); }
+    if (sk.fx) { if (part !== 'above') drawCharFx(ctx, canvas, view, sk, st, gi); }
+    else { charXf(); applyXf(ctx, sk.xf); drawCharacter(ctx, sk, st, gi, part); }
   }
-  if (sc.over) { charXf(); sc.over(ctx); }
+  if (part !== 'above') {
+    if (sc.over) { charXf(); sc.over(ctx); }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (view.bg && sc.rail) img('front');
+    if (sc.top) { charXf(); sc.top(ctx); }
+  }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  if (view.bg && sc.rail) img('front');
-  if (sc.top) { charXf(); sc.top(ctx); ctx.setTransform(1, 0, 0, 1, 0, 0); }
   return sk;
 }
 
 // 从头按顺序推进到第 gi 帧（保证摆动状态连续）
 let ST = null, STI = -1;
 function advance(gi) {
-  if (!ST || gi <= STI) { ST = newState(); STI = -1; ST.fresh = true; }
+  if (ST && gi === STI) return ST;     // 同一帧画第二遍（导出时分两层）：状态不动
+  if (!ST || gi < STI) { ST = newState(); STI = -1; ST.fresh = true; }
   let from = STI + 1;
   if (gi - from > 45) { from = gi - 45; ST.fresh = true; }
   for (let i = from; i <= gi; i++) {
@@ -435,4 +448,33 @@ function renderFrame(gi, view) {
   const st = advance(gi);
   drawFrame(cv, gi, st, view);
   return cv.toDataURL('image/png');
+}
+
+// ---- 导出给游戏 ----
+// 这一帧在游戏里要用到的东西：属于哪一段（tag）、头盔和弹簧的变换（原版符号的帧号 + 2×3 矩阵，和 drawCharacter 里画的位置一致）
+function gameInfo(gi) {
+  const e = SEQ[gi], sk = frameSk(gi), o = { tag: e.tag || '', none: !!sk.none };
+  if (!sk.none && sk.helmet) {
+    const hk = sk.hk, m6 = m => [m.a, m.b, m.c, m.d, m.tx, m.ty];
+    const hm = Object.assign({}, sk.helmet); hm.tx += sk.headShift.x; hm.ty += HELMET_DROP * hk + sk.headShift.y;
+    o.helmet = { frame: sk.helmet.frame, m: m6(hm) };
+    if (sk.spring) { const m = Object.assign({}, sk.spring), ext = HELMET_DROP * hk + sk.headShift.y; m.d = m.d * (1 + ext / (119 * m.d)); m.ty += ext / 2; o.spring = { frame: sk.spring.frame, m: m6(m) }; }
+  }
+  return o;
+}
+// 画一帧（透明底），裁到有内容的范围。返回 {x, y, w, h, url}（x、y 是裁出来那块的左上角在画布上的位置），整帧是空的返回 null
+function renderGame(gi, view) {
+  const cv = document.getElementById('cv');
+  if (cv.width !== view.W || cv.height !== view.H) { cv.width = view.W; cv.height = view.H; }
+  const st = advance(gi);
+  drawFrame(cv, gi, st, view);
+  const d = cv.getContext('2d').getImageData(0, 0, view.W, view.H).data;
+  let x0 = view.W, y0 = view.H, x1 = -1, y1 = -1;
+  for (let y = 0; y < view.H; y++) for (let x = 0, p = y * view.W * 4 + 3; x < view.W; x++, p += 4) if (d[p] > 2) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null;
+  x0 = Math.max(0, x0 - 1); y0 = Math.max(0, y0 - 1); x1 = Math.min(view.W - 1, x1 + 1); y1 = Math.min(view.H - 1, y1 + 1);
+  if (!renderGame.cv) renderGame.cv = document.createElement('canvas');
+  const c2 = renderGame.cv; c2.width = x1 - x0 + 1; c2.height = y1 - y0 + 1;
+  c2.getContext('2d').drawImage(cv, x0, y0, c2.width, c2.height, 0, 0, c2.width, c2.height);
+  return { x: x0, y: y0, w: c2.width, h: c2.height, url: c2.toDataURL('image/png') };
 }

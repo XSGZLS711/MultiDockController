@@ -152,8 +152,8 @@ function drawMonitor(ctx, m) {
     ctx.fillStyle = `rgba(170,225,255,${0.5 * lit})`; ctx.fillRect(-ul, -vl / 2 + 1.5, ul * 2, 6.5);
   }
   if (m.whale) {
-    const sleep = m.whale === 'sleep', t = m.t || 0, a = (sleep ? 0.62 + 0.14 * Math.sin(t / 14) : 1) * (m.wa == null ? 1 : m.wa);
-    ctx.save(); ctx.translate(-1, 5 + (sleep ? Math.sin(t / 14) * 0.6 : -1.2 * Math.abs(Math.sin(t / 2.2))));
+    const sleep = m.whale === 'sleep', t = m.t || 0, w92 = t * 2 * Math.PI / 92, a = (sleep ? 0.62 + 0.14 * Math.sin(w92) : 1) * (m.wa == null ? 1 : m.wa);
+    ctx.save(); ctx.translate(-1, 5 + (sleep ? Math.sin(w92) * 0.6 : -1.2 * Math.abs(Math.sin(t / 2.2))));
     ctx.scale(1.0, 1.0);
     ctx.globalAlpha = a; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     ctx.shadowColor = 'rgba(120,220,255,0.9)'; ctx.shadowBlur = 5;
@@ -288,23 +288,25 @@ function buildFlow(SEQ, mode) {
   PLAT = rawOf('working_pre', 46);
   RELAX = shiftRaw(rawOf('working_pre', 0), HIP.x - (-2.91), HIP.y - (-62.7));
   if (mode === 'eatdbg') { for (const c of ['eat_pre', 'eat_loop', 'eat_pst']) for (let f = 0; f < EAT.anims[c].length; f++) SEQ.push({ clip: 'flow', f: SEQ.length, cap: c + ' ' + f, make: () => eatPose(c, f) }); return; }
-  let cap = '';
-  const seg = (n, fn) => { for (let i = 0; i < n; i++) { const gi = SEQ.length; SEQ.push({ clip: 'flow', f: gi, cap, make: () => fn(i, n, gi) }); } };
-  const van = (clip, f0, f1, sceneFn) => { for (let f = f0; f <= f1; f++) SEQ.push({ clip, f, cap, scene: Object.assign({ bg: 'working', rail: true }, sceneFn ? sceneFn(f) : null) }); };
+  // tag：这一段在游戏里叫什么（导出用，见 pack_kanim.py）；game：导出给游戏时多出几段、个别地方略有不同
+  let cap = '', tag = ''; const game = mode === 'game';
+  const seg = (n, fn) => { for (let i = 0; i < n; i++) { const gi = SEQ.length; SEQ.push({ clip: 'flow', f: gi, cap, tag, make: () => fn(i, n, gi) }); } };
+  const van = (clip, f0, f1, sceneFn) => { for (let f = f0; f <= f1; f++) SEQ.push({ clip, f, cap, tag, scene: Object.assign({ bg: 'working', rail: true }, sceneFn ? sceneFn(f) : null) }); };
   const none = scene => ({ none: true, scene: Object.assign({ bg: 'off', rail: false }, scene) });
 
   // 1. 没磁盘：屏幕里的小鲸鱼在睡觉；磁盘送到，它醒了
   cap = '没有磁盘：她在屏幕里睡觉';
-  seg(40, (i, n, gi) => none({ mon: { lit: 0.22, whale: 'sleep', t: gi } }));
-  cap = '磁盘送到：登场';
+  if (!game) seg(40, (i, n, gi) => none({ mon: { lit: 0.22, whale: 'sleep', t: gi } }));
+  cap = '磁盘送到：登场'; tag = 'wake';
   seg(16, (i, n, gi) => none({ mon: { lit: lerp(0.22, 1, ramp(i, 0, 8)), whale: 'wake', t: gi, flash: i > 11 ? (i - 11) / 5 * 0.8 : 0 } }));
   // 2. 登场：蓝光从屏幕飞到台子上，展开成她
+  tag = 'enter';
   seg(14, (i, n, gi) => none({ mon: { lit: lerp(1, 0, ramp(i, 0, 12)), flash: Math.max(0, 0.8 - i * 0.2) }, top: orbFlight(ramp(i, 0, 13), gi) }));
   seg(20, (i, n, gi) => { const d = 1 - (i + 1) / 20; return pose({ fx: holoFx(d), expr: { blink: 1 }, scene: { top: ctx => drawOrb(ctx, CHEST.x, CHEST.y, 13 * ramp(d, 0.55, 1), 1) } }); });
   seg(14, (i, n) => { const s = Math.sin(clamp(i / 9, 0, 1) * Math.PI); return pose({ xf: { x: FEET.x, y: FEET.y, sx: 1 + 0.045 * s, sy: 1 - 0.06 * s }, expr: { blink: i < 4 ? 1 : i < 6 ? 0.55 : 0, mouth: i > 5 ? 'open' : 'smile' } }); });
 
   // 3. 待机
-  cap = '待机：没活的时候摘了头盔待着';
+  cap = '待机：没活的时候摘了头盔待着'; tag = 'idle';
   const idle = (n, o = {}) => seg(n, (i, nn, gi) => {
     const look = o.look && i >= o.look[0] && i < o.look[1];
     const hum = o.hum ? ramp(i, o.hum[0], o.hum[0] + 8) * (1 - ramp(i, o.hum[1] - 8, o.hum[1])) : 0, ht = o.hum ? i - o.hum[0] : 0;
@@ -312,24 +314,33 @@ function buildFlow(SEQ, mode) {
       if (!hum) return;
       for (let k = 0; k < 3; k++) { const ph = ((ht / 46) + k / 3) % 1; drawNote(ctx, HIP.x + 122 + ph * 30 + Math.sin(ph * 7 + k) * 8, HIP.y - 150 - ph * 70, 1.7 - ph * 0.3, Math.sin(ph * Math.PI) * hum); }
     };
-    return pose({ bob: breathe(gi) + (hum ? -1.2 * hum * Math.abs(Math.sin(ht * Math.PI / 15)) : 0), tilt: 5.5 * hum * Math.sin(ht * Math.PI / 15), flip: look,
+    return pose({ bob: breathe(i) + (hum ? -1.2 * hum * Math.abs(Math.sin(ht * Math.PI / 15)) : 0), tilt: 5.5 * hum * Math.sin(ht * Math.PI / 15), flip: look,
       expr: { blink: blinkAt(i, o.blinks || []), eyes: hum > 0.5 ? 'happy' : 'open', mouth: hum > 0.5 ? 'open' : 'smile' }, scene: { over: notes } });
   });
+  // 游戏里待机切成四小段按顺序接着播（a 呼吸眨眼、b 回头看一眼、c 哼歌、d 歇一下），每段的头尾都是正面站好的姿势：
+  // 有活或者该吃米团时，播完手上这一小段就能接上，不会从哼歌、回头的半中间跳过去。先空播一圈，头发的摆动才首尾相接
+  if (game) { tag = ''; idle(150, { blinks: [18, 128], look: [36, 70], hum: [78, 132] }); tag = 'idle'; }
   idle(150, { blinks: [18, 128], look: [36, 70], hum: [78, 132] });
+  if (game) SEQ.filter(e => e.tag === 'idle').forEach((e, k) => { e.tag = k < 36 ? 'idle_a' : k < 78 ? 'idle_b' : k < 132 ? 'idle_c' : 'idle_d'; });
 
   // 4. 有活了：戴头盔干活
   cap = '有活了：戴上头盔开工';
-  const helmetOn = () => { seg(8, (i, n, gi) => pose({ base: ramp(i + 1, 0, 8), bob: breathe(gi) * (1 - (i + 1) / 8), scene: { bg: 'working' } })); van('working_pre', 47, 72); };
-  const helmetOff = () => { van('working_pst', 0, 26, f => ({ bg: f < 22 ? 'working' : 'off' })); seg(8, (i, n, gi) => pose({ base: 1 - ramp(i + 1, 0, 8) })); };
-  helmetOn();
-  van('working_loop_1', 0, 63); van('working_loop_3', 0, 74);
+  const helmetOn = () => { seg(8, (i, n, gi) => pose({ base: ramp(i + 1, 0, 8), bob: breathe(i) * (1 - (i + 1) / 8), scene: { bg: 'working' } })); van('working_pre', 47, 72); };
+  // 游戏里摘头盔那段收尾短两帧：控制器的 working_pst 第 36 帧起栏杆不再画在她前面，要在那之前切回待机
+  const OFFN = game ? 6 : 8;
+  const helmetOff = () => { van('working_pst', 0, 26, f => ({ bg: f < 22 ? 'working' : 'off' })); seg(OFFN, (i, n, gi) => pose({ base: 1 - ramp(i + 1, 0, OFFN) })); };
+  tag = 'helmet_on'; helmetOn();
+  tag = 'loop_1'; van('working_loop_1', 0, 63);
+  if (game) { tag = 'loop_2'; van('working_loop_2', 0, 84); }
+  tag = 'loop_3'; van('working_loop_3', 0, 74);
+  if (game) { tag = 'loop_4'; van('working_loop_4', 0, 56); tag = 'loop_5'; van('working_loop_5', 0, 60); }
   cap = '到点吃米团：做完手上这件，摘头盔';
-  helmetOff();
+  tag = 'helmet_off'; helmetOff();
 
   // 5. 吃米团。节奏照原版小人在餐桌吃东西的三段（拿起来 43 帧、嚼 28 帧一轮、咽下去收尾 27 帧），
   // 但身体不用原版的帧（原版嚼的时候整个身子一伸一缩，放在她身上像波浪）：她站稳了吃，只有呼吸、凑过去咬、嚼的时候点头。
   // 整个人连脚一起转向左边（整体左右翻面）。下面的坐标都是翻面之前的（脸朝右，x 正方向是她的前方）。
-  cap = '吃米团：转过身，站稳了小口吃';
+  cap = '吃米团：转过身，站稳了小口吃'; tag = 'eat';
   {
     const BS = 1.15, GRIP = { x: 1, y: 45 }, TOP = [25, 15, 4];   // 米团大小；手腕在米团正下方；咬过 k 口以后剩下的最高点
     const PRE = 43, LOOP = 28, PST = 27, BITE = [36, 76, 116], PST0 = PRE + 3 * LOOP + 24, EATN = PST0 + PST, GRAB = 18;
@@ -424,25 +435,36 @@ function buildFlow(SEQ, mode) {
   }
 
   // 6. 吃完再开工
-  cap = '吃完再戴头盔开工';
-  helmetOn();
-  van('working_loop_5', 0, 60);
-  cap = '磁盘用完：做完手上这件，摘头盔';
-  helmetOff();
+  if (!game) {
+    cap = '吃完再戴头盔开工'; tag = '';
+    helmetOn();
+    van('working_loop_5', 0, 60);
+    cap = '磁盘用完：做完手上这件，摘头盔';
+    helmetOff();
+  }
 
   // 7. 退场：挥挥手，化成蓝光回屏幕
-  cap = '退场：挥挥手，化成蓝光回到屏幕里';
+  cap = '退场：挥挥手，化成蓝光回到屏幕里'; tag = 'bye';
   seg(40, (i, n, gi) => {
     const aw = ramp(i, 0, 8), wv = Math.sin((i - 8) * Math.PI / 5.5);
-    return pose({ bob: breathe(gi), aw, tilt: 3 * aw, expr: { eyes: i > 6 ? 'happy' : 'open', mouth: 'open' },
+    return pose({ bob: breathe(i), aw, tilt: 3 * aw, expr: { eyes: i > 6 ? 'happy' : 'open', mouth: 'open' },
       arms: [null, { x: 118 + 5 * wv, y: -138, ang: 180 + 20 * wv, frame: 0, l1: 54, l2: 42 }] });
   });
+  tag = 'exit';
   seg(20, (i, n, gi) => {
     const d = (i + 1) / 20, wv = Math.sin((i + 32) * Math.PI / 5.5);
-    return pose({ bob: breathe(gi), tilt: 3, fx: holoFx(d), expr: { eyes: 'happy', mouth: 'open' }, arms: [null, { x: 118 + 5 * wv, y: -138, ang: 180 + 20 * wv, frame: 0, l1: 54, l2: 42 }],
+    return pose({ bob: breathe(i + 40), tilt: 3, fx: holoFx(d), expr: { eyes: 'happy', mouth: 'open' }, arms: [null, { x: 118 + 5 * wv, y: -138, ang: 180 + 20 * wv, frame: 0, l1: 54, l2: 42 }],
       scene: { top: ctx => drawOrb(ctx, CHEST.x, CHEST.y, 13 * ramp(d, 0.55, 1), 1) } });
   });
   seg(14, (i, n, gi) => none({ mon: { lit: lerp(0, 1, ramp(i, 4, 13)), flash: i === 13 ? 0.9 : 0 }, top: orbFlight(1 - ramp(i, 0, 13), gi, -1) }));
-  cap = '没有磁盘：屏幕上留一只睡着的小鲸鱼';
-  seg(50, (i, n, gi) => none({ mon: { lit: lerp(1, 0.22, ramp(i, 0, 16)), whale: i < 12 ? 'wake' : 'sleep', t: gi, wa: i < 12 ? 1 : ramp(i, 12, 18) * 0.9 + 0.1, flash: Math.max(0, 0.9 - i * 0.2) } }));
+  cap = '没有磁盘：屏幕上留一只睡着的小鲸鱼'; tag = 'settle';
+  seg(50, (i, n, gi) => none({ mon: { lit: lerp(1, 0.22, ramp(i, 0, 16)), whale: i < 12 ? 'wake' : 'sleep', t: game ? i + 42 : gi, wa: i < 12 ? 1 : ramp(i, 12, 18) * 0.9 + 0.1, flash: Math.max(0, 0.9 - i * 0.2) } }));
+  if (game) {
+    // 屏幕上睡着的小鲸鱼：92 帧一圈，首尾相接
+    tag = 'mon_sleep'; seg(92, i => none({ mon: { lit: 0.22, whale: 'sleep', t: i } }));
+    // 挥手的最后 6 帧并进退场那一段：游戏里从这儿起控制器开始播收工动画
+    const b = SEQ.map((e, k) => e.tag === 'bye' ? k : -1).filter(k => k >= 0); for (const k of b.slice(-6)) SEQ[k].tag = 'exit';
+    // 退场再切一刀：化成蓝光（exit，她还站在台子上）和蓝光飞回屏幕（exit_orb，这时控制器才开始收工、栏杆退到后面）
+    const x = SEQ.map((e, k) => e.tag === 'exit' ? k : -1).filter(k => k >= 0); for (const k of x.slice(-14)) SEQ[k].tag = 'exit_orb';
+  }
 }

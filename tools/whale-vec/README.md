@@ -26,3 +26,15 @@ ffmpeg -framerate 30 -i <目录>/f%04d.png -vf crop=940:982:0:0 -c:v libx264 -pi
 数据不进仓库（来自游戏文件，只作参考）：`WHALE_VEC_DATA` 指向的目录里要有 `skeleton.json`（从 `scratch/vanilla-motion-ref` 分支的 `motion.json` 里抽出来的关节数据）、`eat_skeleton.json`（同一分支 `scratch/vanilla-motion/eat.json` 经 `eat_convert.py` 转出来的）和 `symbols/` 下的控制器、头盔位图。项目共享盘上在 `multidock-controller/vec/data/`。
 
 预览：`docs/art-preview/vec/`。
+
+## 导出给游戏
+
+```
+node render.mjs game /tmp/game --scale 1          # 逐帧透明图 + frames.json
+python3 pack_kanim.py /tmp/game ../../anim/assets  # 拼图集、写 kanim（rcplus_jiujiu_*）
+node render.mjs frames /tmp/pv --flow --scale 1 --nobg
+python3 check_kanim.py ../../anim/assets /tmp/pv <原版数据目录> /tmp/check.png   # 读回来和预览逐帧比
+```
+
+各段叫什么、放在哪个 kanim 里见 `pack_kanim.py` 的 `GROUPS`，游戏里怎么接见 `src/WhaleGirlView.cs`。改了动作要三步都重跑，再把 `WhaleGirlView.Clips` 里的帧数对一下。
+

@@ -79,3 +79,14 @@ Lucian 对 v3 的意见：「她现在吃东西，脚还没有转到她的右侧
 - `eatRaw`、`eatPose`、`blendSk` 现在只有 `--flow eatdbg` 在用。
 - 预览：`docs/art-preview/vec/whale-resident-flow-v4.mp4`、`whale-resident-flow-v4-stills.png`；共享盘 `/mnt/project-files/multidock-controller/vec/flow-v4/`。
 
+## 做进游戏（2026-11-13，同一讨论串）
+
+Lucian 看过常驻流程 v4 说「这个动画基本上挺完善了」，让把剩下的做完，他进游戏看。
+
+- 导出：`node render.mjs game <帧目录> --scale 1`（`flow.js` 的 `buildFlow(SEQ, 'game')`：每段带 `tag`，多出 loop_2 / loop_4、待机先空播一圈再切成 idle_a..d、退场切成 bye / exit / exit_orb、屏幕小鲸鱼 92 帧一圈的 mon_sleep）。每帧透明底裁到内容，戴头盔的帧分 below / above 两层，`frames.json` 记位置和头盔、弹簧的矩阵。
+- 打包：`python3 pack_kanim.py <帧目录> ../../anim/assets`，直接写 kanim 二进制（格式和 kanimal 的输出逐字节核对过），7 个 kanim 各一张图集。
+- 核对：`node render.mjs frames <预览目录> --flow --scale 1 --nobg` 再 `python3 check_kanim.py ../../anim/assets <预览目录> <原版数据目录> 对比图.png`。待机、吃、屏幕这些段逐像素一致；戴头盔的段差在头盔边缘的重新取样和头发摆动的起始状态。
+- 游戏里：`src/WhaleGirlView.cs`（状态机、带着控制器播动画、头盔用 symbol 覆盖）和 `src/HologramOperator.cs`（`Tick`、吃米团时不接新活）。说明在 `docs/design.md` 7.5。
+- 我替 Lucian 定的两处默认（他还没拍板）：退场 = 挥手后化成蓝光回屏幕；吃米团不额外扣磁盘。
+- 还没验证的：游戏里的层级、头盔替换、和控制器动画的同步；换 controller 时会不会闪一帧。
+
