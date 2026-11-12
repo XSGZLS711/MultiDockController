@@ -2,7 +2,7 @@
 import json, os
 import numpy as np
 from PIL import Image
-K4 = '/private/tmp/claude-501/-Users-lucian-Projects-Large-Projects-desk-fish/5676120c-b500-4cea-a766-6af9a1096ad9/scratchpad/work/rig2/k4/'
+K4 = '/Users/lucian/Projects/Large_Projects/desk-fish/tools/clips/work/rcplus/rig4work/work/rig2/k4/'
 G = Image.open(K4 + 'G10-head.png').convert('RGBA')
 def cut(b, pad=3): return G.crop((b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad))
 HEAD_F, HEAD_B = (52,168,281,387), (329,167,549,382)

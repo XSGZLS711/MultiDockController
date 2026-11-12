@@ -2,7 +2,7 @@
 import sys, os, json, math
 import numpy as np
 from PIL import Image, ImageDraw
-SP = '/private/tmp/claude-501/-Users-lucian-Projects-Large-Projects-desk-fish/5676120c-b500-4cea-a766-6af9a1096ad9/scratchpad/'
+SP = '/Users/lucian/Projects/Large_Projects/desk-fish/tools/clips/work/rcplus/rig4work/'
 sys.path.insert(0, os.path.expanduser('~/Projects/Large_Projects/desk-fish/tools/clips/work/rcplus/repo/tools/build-kanim/skin'))
 from kanim_render import build, anim, render
 V = os.path.expanduser('~/Projects/Large_Projects/desk-fish/tools/clips/work/rcplus/vanilla/')
