@@ -331,7 +331,10 @@ function drawCharacter(ctx, sk, st, gi) {
       // 小臂和手一起画，放在两者里靠前的那一层：整只手 → 小臂 → 手上的肤色
       case 'fore': case 'hand':
         if (!seen.has(it.arm)) { seen.add(it.arm); break; }
-        drawHand(ctx, it.arm); drawForearm(ctx, it.arm); drawHand(ctx, it.arm, true); break;
+        drawHand(ctx, it.arm); drawForearm(ctx, it.arm); drawHand(ctx, it.arm, true);
+        // 拿在这只手里的东西：紧跟着这只手画（手在后面，东西在前面）
+        if (sk.props) for (const p of sk.props) if (p.layer === 'hand' && sk.lr[p.arm] === it.arm) p.draw(ctx);
+        break;
       case 'leg': drawLeg(ctx, it.leg); break;
       case 'dress': withXf(ctx, sk.torso, () => back ? drawDressBack(ctx, dressO) : drawDressFront(ctx, dressO)); break;
       case 'neck':
@@ -363,7 +366,7 @@ function drawCharacter(ctx, sk, st, gi) {
     }
   }
   if (back && !hairDone) backHead();
-  if (sk.props) for (const p of sk.props) if (p.layer !== 'mid') p.draw(ctx);
+  if (sk.props) for (const p of sk.props) if (p.layer !== 'mid' && p.layer !== 'hand') p.draw(ctx);
 }
 // 两侧鬓发的摆动量：用两条看不见的弹簧链算出发梢落后了多少（头的局部坐标，已按朝向换算）
 function sideSway(st, sk, sgn) {
