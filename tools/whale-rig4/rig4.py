@@ -133,8 +133,21 @@ def sleeve_only(im):
     rows = np.nonzero(white[:int(H_ * 0.5)].any(1))[0]
     cut = int(rows.max()) + int(par('sleeve_cut', 6)) if len(rows) else int(H_ * 0.3)
     a[cut:, 3] = 0
+    # per column: nothing below the frill (the largest white blob) -> no stubs of the drawn arm under it
+    lab, nl = ndi.label(white)
+    fr_ = lab == (1 + int(np.argmax(ndi.sum(white, lab, range(1, nl + 1))))) if nl else white
+    fy = np.nonzero(fr_.any(1))[0]; top_frill = int(fy.min()) if len(fy) else cut
+    for x in range(a.shape[1]):
+        ys = np.nonzero(fr_[:, x])[0]; lim = ys.max() + 2 if len(ys) else top_frill
+        a[lim:, x, 3] = 0
+    keep = ndi.binary_opening(a[..., 3] > 40, iterations=4)          # drop thin slivers of the drawn arm's outline
+    lab, nl = ndi.label(keep)
+    if nl: keep = lab == (1 + int(np.argmax(ndi.sum(keep, lab, range(1, nl + 1)))))
+    keep = keep | (ndi.binary_dilation(keep, iterations=1) & (a[..., 3] > 200))
+    a[..., 3] = np.where(keep, a[..., 3], 0)
     nv = (a[..., 3] > 0) & (b > 90) & (r < 90) & (b > r + 40)          # recolour the sleeve navy to the dress navy
     a[..., :3] = np.where(nv[..., None], (a[..., :3].astype(float) * np.array([34 / 50, 55 / 61, 101 / 127])).clip(0, 255).astype(np.uint8), a[..., :3])
+    a[..., :3] = np.where((a[..., 3] == 0)[..., None], np.array([15, 18, 50], np.uint8), a[..., :3])   # no light fringe when resampled
     return Image.fromarray(a)
 if par('drawn_sleeve', 0):
     skin['w_sleeve'] = []
@@ -366,9 +379,12 @@ def arm_layers(up, lo):
     A = ndi.gaussian_filter(U.astype(float), 0.8); I = ndi.gaussian_filter(inner.astype(float), 0.8)
     rgb = np.array(INK, float)[None, None] * (1 - I[..., None]) + np.array(SKIN, float)[None, None] * I[..., None]
     out = np.dstack([rgb, A * 255]).clip(0, 255).astype(np.uint8)
-    ru = ndi.binary_dilation(Mu, iterations=lw + 3); rl = ndi.binary_dilation(Ml, iterations=lw + 3)
+    du = ndi.distance_transform_edt(~Mu); dl = ndi.distance_transform_edt(~Ml); near = ndi.binary_dilation(U, iterations=3)
+    ru = near & (du <= dl + 1.5); rl = near & (dl <= du + 1.5)          # split the one outlined shape between the two layers, barely overlapping
     lu = out.copy(); lu[..., 3] = np.where(ru, lu[..., 3], 0); ll = out.copy(); ll[..., 3] = np.where(rl, ll[..., 3], 0)
+    ARM_SIDE[id(up)] = du < dl - 2          # where the sleeve may show: the upper-arm side of the elbow only
     return Image.fromarray(lu), Image.fromarray(ll)
+ARM_SIDE = {}
 def snap_hands(els, ups, lows):
     """move each hand (both layers) so its wrist sits centred on the forearm's far end, overlapping it by `wrist_in` units"""
     hands = [e for e in els if e['sym'] == 'hand_paint']; hos = [e for e in els if e['sym'] == 'w_hando']
@@ -399,7 +415,9 @@ def draw_union(im, els):
     for e in reversed(els):
         if id(e) in lay:
             im.alpha_composite(lay[id(e)])
-            if e['sym'] == 'arm_upper': render(im, [(skin, None, [dict(e, sym='w_sleeve')])], scale=0.5 * S, origin=(164 * S, 293 * S))
+            if e['sym'] == 'arm_upper':
+                sc = Image.new('RGBA', (CW, CH), (0, 0, 0, 0)); render(sc, [(skin, None, [dict(e, sym='w_sleeve')])], scale=0.5 * S, origin=(164 * S, 293 * S))
+                a = np.asarray(sc).copy(); a[..., 3] = np.where(ARM_SIDE.get(id(e), True), a[..., 3], 0); im.alpha_composite(Image.fromarray(a))
         else: render(im, [(skin, None, [e])], scale=0.5 * S, origin=(164 * S, 293 * S))
 def frame(name, f, bg=True):
     els = elements(name, f)
