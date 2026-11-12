@@ -117,7 +117,11 @@ def addhead(key, im, hx, hy):
     n = len(HEADS); HEADS[key] = n
     add('w_head', n, im, im.width * hs, im.height * hs, h0['x'] + (HC.C['W'] / 2 - hx) * hs, h0['y'] + (HC.C['H'] / 2 - hy) * hs)
 addhead('w', HC.front(None, 0, True), HC.C['head'][0] + 117.5, HC.C['head'][1] + 112.5)
-addhead('b', HC.back(), HC.C['headb'][0] + 113, HC.C['headb'][1] + 110.5)
+G4 = Image.open(SP + 'work/rig2/k3/G4-parts-back.png').convert('RGBA')
+BB4 = (140, 17, 695, 831); kb = h0['h'] * par('headb', 0.86) / (398.0 / 1.23)
+imb = G4.crop(BB4); HEADS['b'] = len(HEADS)
+CH4 = (418, 105 + 413 / 1.23)
+add('w_head', HEADS['b'], imb, imb.width * kb, imb.height * kb * par('hairb_len', 0.9), h0['x'] + ((BB4[0] + BB4[2]) / 2 - CH4[0]) * kb, h0['y'] + h0['h'] / 2 + ((BB4[1] + BB4[3]) / 2 * par('hairb_len', 0.9) + BB4[1] * (1 - par('hairb_len', 0.9)) - CH4[1]) * kb)
 lk = hs * par('long', 1.0)
 def longhair(n, box, top_off):
     im = cut('G10-head', box); w = im.width * lk * par('long_w', 1.15); h = par('long_len', 235)
@@ -157,11 +161,35 @@ def elements(name, f):
         elif e['sym'] in ('helmet_int', 'spring2'):
             k = helmet_k(name, f); m = list(e['m']); m[5] += par('helmet_drop', 40) * k * (1.0 if e['sym'] == 'helmet_int' else 0.5); out.append(dict(e, m=m))
         else: out.append(e)
-    long = dict(head, sym='w_long', fr=1 if back else 0)
     if back:
-        i = min(k for k, e in enumerate(out) if e['sym'] == 'torso'); out.insert(i, long)     # on her back, over the dress, under the near arm
-    else: out.append(long)                                                                   # behind everything
-    return out
+        hd = [e for e in out if e['sym'] == 'w_head'][0]; out.remove(hd); out.insert(0, hd)   # her hair hangs over her back and over both arms
+    else: out.append(dict(head, sym='w_long', fr=0))                                           # long hair behind everything
+    return reach(out)
+def smooth(t):
+    t = min(1.0, max(0.0, t)); return t * t * (3 - 2 * t)
+def reach(out):
+    """the vanilla arms stretch to twice their length to grab the helmet; keep hers shorter and let her hop instead"""
+    ups = [e for e in out if e['sym'] == 'arm_upper']; lows = [e for e in out if e['sym'] == 'arm_lower']
+    hands = [e for e in out if e['sym'] == 'hand_paint']; handso = [e for e in out if e['sym'] == 'w_hando']
+    torso = [e for e in out if e['sym'] == 'torso'][0]
+    if len(ups) != 2 or len(hands) != 2: return out
+    res = {}; kmax = 0.0
+    for j in range(2):
+        S_ = np.array(ups[j]['m'][4:6]); H_ = np.array(hands[j]['m'][4:6]); d = np.linalg.norm(H_ - S_)
+        L0 = par('reach_l0', 100.0)
+        k = 1.0 if d <= L0 else (L0 + par('reach_c', 0.35) * (d - L0)) / d
+        kmax = max(kmax, 1 - k)
+        for e in (ups[j], lows[j], hands[j]) + ((handso[j],) if len(handso) == 2 else ()):
+            m = list(e['m']); t = S_ + k * (np.array(m[4:6]) - S_); m[4], m[5] = float(t[0]), float(t[1])
+            if e is ups[j]: m[0], m[1], m[2], m[3] = [v * k for v in m[:4]]
+            res[id(e)] = m
+    hop = par('hop', 26.0) * smooth(kmax / 0.4)
+    new = []
+    for e in out:
+        m = list(res.get(id(e), e['m']))
+        if e['sym'] not in ('helmet_int', 'spring2'): m[5] -= hop
+        new.append(dict(e, m=m))
+    return new
 S = 4
 BLD = {}
 for k in ('bld_back', 'bld_back_working', 'bld_helmet', 'bld_front'):
