@@ -10,7 +10,7 @@ db = build(V + 'body_comp_default_build.txt')
 ib = build(V + 'anim_interacts_remote_terminal_build.prefab'); iatlas = Image.open(V + 'anim_interacts_remote_terminal_0.png').convert('RGBA')
 ia = anim(V + 'anim_interacts_remote_terminal_anim.prefab')
 K4 = SP + 'work/rig2/k4/'
-SH = {n: Image.open(K4 + n + '.png').convert('RGBA') for n in ('G7-hands', 'G8-body-arms', 'G9-legs-feet', 'G10-head', 'G11-head34', 'G12-legs-ankle', 'G13-body34', 'G14-shoes', 'G15-legs-whole')}
+SH = {n: Image.open(K4 + n + '.png').convert('RGBA') for n in ('G7-hands', 'G8-body-arms', 'G9-legs-feet', 'G10-head', 'G11-head34', 'G12-legs-ankle', 'G13-body34', 'G14-shoes', 'G15-legs-whole', 'G16-collar-backhead')}
 def cut(sheet, box, pad=3):
     x0, y0, x1, y1 = box; im = SH[sheet].crop((x0 - pad, y0 - pad, x1 + pad, y1 + pad))
     # keep only what is inside (other pieces never reach into the padded box)
@@ -117,15 +117,30 @@ def addhead3(key, im):
     n = len(HEADS); HEADS[key] = n
     cx, cy = (HB3[0] + HB3[2]) / 2, (HB3[1] + HB3[3]) / 2
     add('w_head', n, im, im.width * h3, im.height * h3, h0['x'] + (cx - CHIN3[0]) * h3 + par('head_dx', 0), h0['y'] + h0['h'] / 2 + (cy - CHIN3[1]) * h3 + par('head_dy', 0))
-# neck: a short skin column in the vanilla neck slot (between head and dress collar)
-def neck_img():
-    K = 8; w, h = par('neck_w', 30), par('neck_h', 46); W_, H_ = int(w * K), int(h * K)
-    im = Image.new('RGBA', (W_, H_), (0, 0, 0, 0)); d = ImageDraw.Draw(im); ln = int(3.0 * K)
-    d.rounded_rectangle([0, -H_, W_ - 1, H_ - 1], radius=W_ // 2, fill=INK + (255,)); d.rounded_rectangle([ln, -H_, W_ - 1 - ln, H_ - 1 - ln], radius=(W_ - 2 * ln) // 2, fill=SKIN + (255,))
-    return im.resize((W_ // 2, H_ // 2), Image.LANCZOS), w, h
+# neck slot = her dress collar (like vanilla: the "neck" symbol is the outfit's collar ring, drawn in front of the torso, behind the head)
+# G16 piece 1: front collar + bow + short skin neck stub; piece 2: collar from behind with a tiny nape strip
+CB = {0: (56, 388, 329, 624), 1: (415, 410, 670, 545)}
+def open_neck(im, row, top, ext):
+    """replace the drawn flat top of the neck stub (rows < top) by the stub's own profile (row `row`) carried up `ext` px,
+    darker toward the top (shadow under the chin) and fading out, so no cut-off cylinder top ever shows"""
+    a = np.asarray(im).astype(np.float32); H_, W_ = a.shape[:2]
+    prof = a[row].copy(); sk = (prof[:, 3] > 100) & (prof[:, 0] > 200) & (prof[:, 1] > 150)
+    xs = np.nonzero(sk)[0]; x0, x1 = xs.min(), xs.max()
+    ol = int(par('neck_line', 7))
+    prof[:x0 - ol] = 0; prof[x1 + ol + 1:] = 0
+    out = np.zeros((H_ + ext, W_, 4), np.float32); out[ext:] = a
+    out[:ext + top, x0 - ol - 2:x1 + ol + 3] = 0
+    for y in range(ext + top):
+        t = y / (ext + top)                          # 0 at the very top
+        r = prof.copy(); shade = 1 - 0.12 * (1 - t) ; r[:, :3] *= np.where(sk[:, None], shade, 1.0)
+        r[:, 3] *= min(1.0, t * 3.0)
+        out[y] = np.where(out[y][:, 3:4] > 0, out[y], r)
+    return Image.fromarray(out.clip(0, 255).astype(np.uint8)), ext
 for n in (0, 1):
-    im, w, h = neck_img(); f = vf('neck', n)
-    add('neck', n, im, w, h, f['x'] + par('neck_dx', 0), f['y'] + par('neck_dy', -6))
+    im = cut('G16-collar-backhead', CB[n]); ext = 0
+    if n == 0: im, ext = open_neck(im, 31, 22, int(par('neck_ext', 40)))
+    f = vf('neck', n); w = par('collar_w%d' % n, 62); h = w * im.height / im.width
+    add('neck', n, im, w, h, f['x'] + par('collar_dx%d' % n, 0), f['y'] + par('collar_dy%d' % n, 0) - (h * ext / im.height) / 2)
 # three-quarter head (G11): left = with eyes, right = eyeless (under the helmet)
 H34 = [(144, 55, 833, 828), (942, 55, 1631, 828)]
 k34 = h0['h'] * par('head34', 0.9) / 550.0
@@ -139,11 +154,25 @@ addhead34('f', SH['G11-head34'].crop(H34[0])); addhead34('w', SH['G11-head34'].c
 def addhead(key, im, hx, hy):
     n = len(HEADS); HEADS[key] = n
     add('w_head', n, im, im.width * hs, im.height * hs, h0['x'] + (HC.C['W'] / 2 - hx) * hs, h0['y'] + (HC.C['H'] / 2 - hy) * hs)
-G4 = Image.open(SP + 'work/rig2/k3/G4-parts-back.png').convert('RGBA')
-BB4 = (140, 17, 695, 831); kb = h0['h'] * par('headb', 0.86) / (398.0 / 1.23)
-imb = G4.crop(BB4); HEADS['b'] = len(HEADS)
-CH4 = (418, 105 + 413 / 1.23)
-add('w_head', HEADS['b'], imb, imb.width * kb, imb.height * kb * par('hairb_len', 0.9), h0['x'] + ((BB4[0] + BB4[2]) / 2 - CH4[0]) * kb, h0['y'] + h0['h'] / 2 + ((BB4[1] + BB4[3]) / 2 * par('hairb_len', 0.9) + BB4[1] * (1 - par('hairb_len', 0.9)) - CH4[1]) * kb)
+# three-quarter BACK head (G16 piece 3): head-cap hair only; the long hair is its own two-segment piece (w_longb)
+BH = (757, 114, 1219, 685)
+imb = cut('G16-collar-backhead', BH); HEADS['b'] = len(HEADS); kb = k34 * par('headb', 1.0)
+add('w_head', HEADS['b'], imb, imb.width * kb, imb.height * kb, h0['x'] + (imb.width / 2 - par('chinb_x', 250)) * kb + par('head_dx', 0), h0['y'] + h0['h'] / 2 + (imb.height / 2 - par('chinb_y', 470)) * kb + par('head_dy', 0) + par('headb_dy', 0))
+# long hair from behind (G16 piece 4), cut into an upper and a lower segment; the lower one lags behind her movement
+LB = (1289, 221, 1686, 805)
+def longb():
+    im = cut('G16-collar-backhead', LB); a = np.asarray(im).copy(); H_ = a.shape[0]
+    cy = int(H_ * par('lb_cut', 0.42)); ov = int(H_ * 0.06)
+    up = a.copy(); up[cy + ov:] = 0
+    ramp = np.clip((cy + ov - np.arange(H_)) / (2 * ov), 0, 1)        # upper fades out over the overlap
+    up[..., 3] = (up[..., 3] * ramp[:, None]).astype(np.uint8)
+    lo = a.copy(); lo[:cy - ov] = 0
+    h = par('lb_len', 250); k = h / H_; w = im.width * k * par('lb_w', 1.0)
+    x = h0['x'] + par('lb_dx', -10); top = HT + par('lb_top', 40)
+    add('w_longb', 0, Image.fromarray(up), w, h, x, top + h / 2)
+    add('w_longb', 1, Image.fromarray(lo), w, h, x, top + h / 2)
+    return (x + (par('lb_px', 0.5) - 0.5) * w, top + cy * k)            # joint (head-local units)
+LB_J = longb()
 lk = hs * par('long', 1.0)
 def longhair(n, sheet, box, top_off, dx):
     im = cut(sheet, box); h = par('long_len', 235); w = h * im.width / im.height * par('long_w', 1.0)
@@ -184,9 +213,25 @@ def elements(name, f):
             k = helmet_k(name, f); m = list(e['m']); m[5] += par('helmet_drop', 40) * k * (1.0 if e['sym'] == 'helmet_int' else 0.5); out.append(dict(e, m=m))
         else: out.append(e)
     if back:
-        hd = [e for e in out if e['sym'] == 'w_head'][0]; out.remove(hd); out.insert(0, hd)   # her hair hangs over her back and over both arms
+        # front -> back: near arm, head (cap), long hair, torso (+ legs), collar, far arm
+        hd = [e for e in out if e['sym'] == 'w_head'][0]; out.remove(hd)
+        ti = [i for i, e in enumerate(out) if e['sym'] == 'torso'][0]
+        up = dict(head, sym='w_longb', fr=0); lo = dict(head, sym='w_longb', fr=1, m=sway(name, f, head['m']))
+        out[ti:ti] = [hd, up, lo]
     else: out.append(dict(head, sym='w_long', fr=0))                                           # long hair behind everything
     return reach(out)
+def _headx(name, f):
+    return [e for e in ia[name][max(0, min(f, len(ia[name]) - 1))] if e['sym'] == 'snapto_headshape'][0]['m'][4]
+def sway(name, f, m):
+    """lower long-hair segment: rotate about the joint by a lagged amount (EMA of head x) plus a small idle swing"""
+    ema = _headx(name, f - 14)
+    for g in range(f - 13, f + 1): ema += par('lb_ema', 0.25) * (_headx(name, g) - ema)
+    th = math.radians(max(-16, min(16, par('lb_k', 0.35) * (_headx(name, f) - ema) + 2.0 * math.sin(f * 0.35))))
+    a, b, c, d, tx, ty = m; jx, jy = LB_J
+    px, py = a * jx + c * jy + tx, b * jx + d * jy + ty
+    R_ = np.array([[math.cos(th), -math.sin(th)], [math.sin(th), math.cos(th)]]); M = R_ @ np.array([[a, c], [b, d]])
+    t = R_ @ np.array([tx - px, ty - py]) + np.array([px, py])
+    return [M[0, 0], M[1, 0], M[0, 1], M[1, 1], float(t[0]), float(t[1])]
 def smooth(t):
     t = min(1.0, max(0.0, t)); return t * t * (3 - 2 * t)
 def reach(out):
