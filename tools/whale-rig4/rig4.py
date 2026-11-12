@@ -35,13 +35,34 @@ def fit(sym, n, im, ks=1.0, mode='h', dx=0.0, dy=0.0, valign='c', out=None):
     return s
 # hands
 HB = [(105,137,305,295),(508,143,641,302),(852,136,1006,304),(1213,158,1363,282),(1579,154,1740,286),(130,565,287,703),(473,573,673,710),(838,582,1029,692),(1200,525,1392,723),(1575,538,1746,730)]
-for n, b in zip([0, 1, 2, 10, 11, 12, 20, 22, 52, 61], HB): fit('hand_paint', n, cut('G7-hands', b), par('hand', 1.25), 'a')
+def open_at(fr, r):
+    """turn the outline into skin within r units of the symbol origin (the joint)"""
+    im = fr['img']; a = np.asarray(im).copy(); kx, ky = im.width / fr['w'], im.height / fr['h']
+    ox, oy = (fr['w'] / 2 - fr['x']) * kx, (fr['h'] / 2 - fr['y']) * ky
+    yy, xx = np.mgrid[0:im.height, 0:im.width]
+    dark = (a[..., 3] > 60) & (a[..., :3].sum(-1) < 330) & (((xx - ox) / kx) ** 2 + ((yy - oy) / ky) ** 2 < r * r)
+    a[dark] = SKIN_ + (255,); fr['img'] = Image.fromarray(a)
+SKIN_ = (253, 228, 208)
+for n, b in zip([0, 1, 2, 10, 11, 12, 20, 22, 52, 61], HB):
+    fit('hand_paint', n, cut('G7-hands', b), par('hand', 1.25), 'a')
+    fr = skin['hand_paint'][-1]; full = fr['img']; skin.setdefault('w_hando', []).append(dict(fr, img=full))      # whole hand: goes behind the forearm
+    al = np.asarray(full)[..., 3] > 128; px = max(1, int(round(par('hand_line', 2.6) * full.width / fr['w'])))
+    from scipy import ndimage as _nd
+    keep = _nd.binary_erosion(al, iterations=px); a = np.asarray(full).copy(); a[..., 3] = np.where(keep, a[..., 3], 0); fr['img'] = Image.fromarray(a)   # skin only: goes in front
 # torso (dress incl. skirt replaces torso + belt + pelvis)
 TB = [(42,59,304,335),(368,54,627,333),(656,55,912,330),(986,57,1261,333),(1297,67,1548,324)]
 for n, b in zip([0, 1, 2, 20, 22], TB): fit('torso', n, cut('G8-body-arms', b), par('torso', 1.5), 'h', dy=par('torso_dy', -6), valign='t')
 from scipy import ndimage as ndi
 datlas = Image.open(V + 'body_comp_default_0.png').convert('RGBA')
 SKIN = (253, 228, 208); INK = (27, 31, 72)
+def origin_px(f, K, pad):
+    return (f['w'] / 2 - f['x'] + pad) * K, (f['h'] / 2 - f['y'] + pad) * K
+JOINT_R = {}
+def joints(f, a, K, pad):
+    ox, oy = origin_px(f, K, pad); ys, xs = np.nonzero(a)
+    d = (xs - ox) ** 2 + (ys - oy) ** 2; i = d.argmax()
+    r = JOINT_R['r']
+    return [(ox, oy, r)] if r > 0 else []
 def limb(sym, n, grow, line):
     """her bare arm segment: the vanilla segment's silhouette (so joints meet exactly as in the game), skin fill, navy outline"""
     f = vf(sym, n); W_, H_ = datlas.size; u = f['uv']
@@ -54,10 +75,15 @@ def limb(sym, n, grow, line):
     elif grow < 0: a = ndi.binary_erosion(a, iterations=int(-grow * K))
     inner = ndi.binary_erosion(a, iterations=int(line * K))
     out = np.zeros(a.shape + (4,), np.uint8); out[a] = INK + (255,); out[inner] = SKIN + (255,)
+    # open ends: no outline around the joints, so the next piece's skin runs straight into this one
+    yy, xx = np.mgrid[0:a.shape[0], 0:a.shape[1]]
+    for (jx, jy, r) in joints(f, a, K, pad):
+        m = a & ((xx - jx) ** 2 + (yy - jy) ** 2 < (r * K) ** 2); out[m] = SKIN + (255,)
     im = Image.fromarray(out).resize((a.shape[1] // 2, a.shape[0] // 2), Image.LANCZOS)
     return im, f['w'] + 2 * pad, f['h'] + 2 * pad, f
 SLV = cut('G8-body-arms', (109,427,225,540))            # puff sleeve (top of her upper-arm drawing)
 for n in [0, 1, 2, 3, 4]:
+    JOINT_R.update(r=0)
     im, w, h, f = limb('arm_upper', n, par('arm_grow', 1.5), par('arm_line', 2.2))
     # puff sleeve over the shoulder end (the symbol origin is the shoulder joint)
     k = im.width / w; ox, oy = (w / 2 - f['x']) * k, (h / 2 - f['y']) * k
@@ -66,24 +92,31 @@ for n in [0, 1, 2, 3, 4]:
     big.alpha_composite(sl, (round(sl.width + ox - sl.width / 2 + par('sleeve_dx', 0) * k), round(sl.height + oy - sl.height * par('sleeve_up', 0.45))))
     add('arm_upper', n, big, w + 2 * sl.width / k, h + 2 * sl.height / k, f['x'], f['y'])
 for n in [0, 1]:
+    JOINT_R.update(r=par('fore_r', 9) if n == 0 else 0)
     im, w, h, f = limb('arm_lower', n, par('fore_grow', 0.0), par('arm_line', 2.2))
     add('arm_lower', n, im, w, h, f['x'], f['y'])
 LB = [(193,49,351,429),(575,53,764,420),(975,90,1198,407),(1405,54,1550,437)]
 for n, b in zip([0, 1, 2, 3], LB): fit('leg', n, cut('G9-legs-feet', b), par('leg', 1.1), 'h')
 FB = [(182,582,340,781),(565,584,760,767),(969,599,1182,772),(1413,579,1548,786)]
 for n, b in zip([0, 1, 2, 3], FB): fit('foot', n, cut('G9-legs-feet', b), par('foot', 1.25), 'a')
-# head: one composed picture per expression (face never comes apart)
+# head: her own drawn head (G3 parts sheet: face, bangs, side locks, headband, ahoge, fins) as ONE piece
 import headcomp as HC
 h0 = vf('snapto_headshape', 0); HT = h0['y'] - h0['h'] / 2
-hs = h0['h'] * par('head', 0.97) / 225.0
+G3 = Image.open(SP + 'work/rig2/k3/G3-parts-front.png').convert('RGBA')
+HB3 = (47, 33, 638, 620); CHIN3 = (343, 548); SKULL3 = 398.0
+h3 = h0['h'] * par('head', 1.0) / SKULL3
+hs = h0['h'] * 0.97 / 225.0
 HEADS = {}
+def addhead3(key, im):
+    n = len(HEADS); HEADS[key] = n
+    cx, cy = (HB3[0] + HB3[2]) / 2, (HB3[1] + HB3[3]) / 2
+    add('w_head', n, im, im.width * h3, im.height * h3, h0['x'] + (cx - CHIN3[0]) * h3 + par('head_dx', 0), h0['y'] + h0['h'] / 2 + (cy - CHIN3[1]) * h3 + par('head_dy', 0))
+hf = G3.crop(HB3); addhead3('f', hf)
+
 def addhead(key, im, hx, hy):
     n = len(HEADS); HEADS[key] = n
-    add('w_head', n, im, im.width * hs, im.height * hs, h0['x'] + (HC.C['W'] / 2 - hx) * hs + par('head_dx', 0), h0['y'] + (HC.C['H'] / 2 - hy) * hs + par('head_dy', 0))
-FX, FY = HC.C['head'][0] + 117.5, HC.C['head'][1] + 112.5
-for e in (0, 3, 7, 22):
-    for m in (0, 2, 8, 37): addhead(('f', e, m), HC.front(e, m), FX, FY)
-for m in (0, 2, 8, 37): addhead(('w', m), HC.front(None, m, True), FX, FY)
+    add('w_head', n, im, im.width * hs, im.height * hs, h0['x'] + (HC.C['W'] / 2 - hx) * hs, h0['y'] + (HC.C['H'] / 2 - hy) * hs)
+addhead('w', HC.front(None, 0, True), HC.C['head'][0] + 117.5, HC.C['head'][1] + 112.5)
 addhead('b', HC.back(), HC.C['headb'][0] + 113, HC.C['headb'][1] + 110.5)
 lk = hs * par('long', 1.0)
 def longhair(n, box, top_off):
@@ -110,13 +143,17 @@ def elements(name, f):
     ey = [e['fr'] for e in src if e['sym'] == 'snapto_eyes']; mo = [e['fr'] for e in src if e['sym'] == 'snapto_mouth']
     def near(v, opts): return min(opts, key=lambda o: abs(o - v))
     m = near(mo[0], (0, 2, 8, 37)) if mo else 0; e_ = near(ey[0], (0, 3, 7, 22)) if ey else 0
-    key = 'b' if back else (('w', m) if helmet else ('f', e_, m))
+    key = 'b' if back else ('w' if helmet else 'f')
     legs = [e for e in src if e['sym'] in ('leg', 'foot')]
-    out = []
+    out = []; pend = []
     for e in src:
         if e['sym'] in ('snapto_eyes', 'snapto_mouth', 'leg', 'foot'): continue
         if e['sym'] == 'snapto_headshape': out.append(dict(head, sym='w_head', fr=HEADS[key]))
         elif e['sym'] == 'torso': out.append(e); out.extend(legs)          # her skirt is part of the dress: both legs go behind it
+        elif e['sym'] == 'arm_lower':
+            out.append(e)
+            if pend: out.append(dict(pend.pop(0), sym='w_hando'))
+        elif e['sym'] == 'hand_paint': out.append(e); pend.append(e)
         elif e['sym'] in ('helmet_int', 'spring2'):
             k = helmet_k(name, f); m = list(e['m']); m[5] += par('helmet_drop', 40) * k * (1.0 if e['sym'] == 'helmet_int' else 0.5); out.append(dict(e, m=m))
         else: out.append(e)
