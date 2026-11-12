@@ -424,10 +424,11 @@ def arm_layers(up, lo):
     Mu, Ml = _rmask(up), _rmask(lo)
     if par('even_arms', 0): Mu, Ml = _even(up, lo, Mu, Ml)
     U = ndi.binary_closing(Mu | Ml, iterations=4)
-    lw = max(1, int(round(par('arm_line', 3.0) * 0.5 * S)))
+    lw = max(1, int(round(par('arm_line_px', 4.5))))
     inner = ndi.binary_erosion(U, iterations=lw)
-    A = ndi.gaussian_filter(U.astype(float), 0.8); I = ndi.gaussian_filter(inner.astype(float), 0.8)
-    rgb = np.array(INK, float)[None, None] * (1 - I[..., None]) + np.array(SKIN, float)[None, None] * I[..., None]
+    bl = par('arm_blur', 0.5)
+    A = ndi.gaussian_filter(U.astype(float), bl); I = ndi.gaussian_filter(inner.astype(float), bl)
+    rgb = np.array(HAND_INK, float)[None, None] * (1 - I[..., None]) + np.array(HAND_SKIN, float)[None, None] * I[..., None]
     out = np.dstack([rgb, A * 255]).clip(0, 255).astype(np.uint8)
     du = ndi.distance_transform_edt(~Mu); dl = ndi.distance_transform_edt(~Ml); near = ndi.binary_dilation(U, iterations=3)
     ru = near & (du <= dl + 1.5); rl = near & (dl <= du + 1.5)          # split the one outlined shape between the two layers, barely overlapping
@@ -435,6 +436,7 @@ def arm_layers(up, lo):
     ARM_SIDE[id(up)] = du < dl - 2          # where the sleeve may show: the upper-arm side of the elbow only
     return Image.fromarray(lu), Image.fromarray(ll)
 ARM_SIDE = {}
+HAND_INK = (12, 13, 26); HAND_SKIN = (252, 221, 199)
 def snap_hands(els, ups, lows):
     """move each hand (both layers) so its wrist sits centred on the forearm's far end, overlapping it by `wrist_in` units"""
     if par('chain_pair', 0): ups, lows, hands, hos = arm_chains(els)
@@ -466,7 +468,7 @@ def put_sleeve(sc, p0, p1, r):
     big.alpha_composite(sl, (cx - sl.width // 2, cy - round(sl.height * par('sleeve_top', 0.35))))   # shoulder joint sits this far down the sleeve
     big = big.rotate(ang, resample=Image.BICUBIC, center=(cx, cy))
     sc.alpha_composite(big, (int(round(p0[0] - cx)), int(round(p0[1] - cy))))
-def draw_union(im, els):
+def draw_union(im, els, arms_only=False):
     ups = [e for e in els if e['sym'] == 'arm_upper']; lows = [e for e in els if e['sym'] == 'arm_lower']
     lay = {}
     if par('wrist_snap', 0): els = snap_hands(els, ups, lows)
@@ -474,7 +476,23 @@ def draw_union(im, els):
     else: ups = [e for e in els if e['sym'] == 'arm_upper']; lows = [e for e in els if e['sym'] == 'arm_lower']
     for u, l in zip(ups, lows):
         lu, ll = arm_layers(u, l); lay[id(u)] = lu; lay[id(l)] = ll
+    hand_of = {}
+    if par('hand_top', 0) and par('chain_pair', 0):
+        _u, _l, hs_, hos_ = arm_chains(els)
+        for j in range(min(len(_l), len(hs_), len(hos_))): hand_of[id(hs_[j])] = (hos_[j], lay.get(id(_l[j])))
+    late = []
     for e in reversed(els):
+        if par('hand_top', 0) and e['sym'] == 'w_hando' and hand_of: continue
+        if id(e) in hand_of:
+            ho, ll = hand_of[id(e)]
+            hc = Image.new('RGBA', (CW, CH), (0, 0, 0, 0)); render(hc, [(skin, None, [ho])], scale=0.5 * S, origin=(164 * S, 293 * S))
+            if ll is not None:                      # open the hand's outline only where the forearm's skin runs into it
+                L = np.asarray(ll); fin = (L[..., 3] > 200) & (L[..., :3].astype(int).sum(-1) > 500)
+                fin = ndi.binary_erosion(fin, iterations=1)
+                H = np.asarray(hc).copy(); dk = (H[..., 3] > 0) & ~((H[..., 0] > 235) & (H[..., 1] > 200) & (H[..., 2] > 180) & (H[..., 2] < 225))
+                H[..., :3] = np.where((fin & dk)[..., None], np.array(HAND_SKIN, np.uint8), H[..., :3]); hc = Image.fromarray(H)
+            im.alpha_composite(hc); continue
+        if arms_only and not (id(e) in lay or e['sym'] in ('hand_paint',)): continue
         if id(e) in lay:
             im.alpha_composite(lay[id(e)])
             if e['sym'] == 'arm_upper':
@@ -492,7 +510,11 @@ def frame(name, f, bg=True):
         if not any(e['sym'] == 'helmet_int' for e in els): im.alpha_composite(BLD['bld_helmet'])
     if par('arm_union', 0): draw_union(im, els)
     else: render(im, [(skin, None, els)], scale=0.5 * S, origin=(164 * S, 293 * S))
-    if bg and ((name == 'working_pre' and f >= 35) or (name == 'working_pst' and f < 36) or 'loop' in name): im.alpha_composite(BLD['bld_front'])
+    if bg and ((name == 'working_pre' and f >= 35) or (name == 'working_pst' and f < 36) or 'loop' in name):
+        im.alpha_composite(BLD['bld_front'])
+        hd = [e for e in els if e['sym'] == 'w_head']
+        if par('arms_over_rail', 0) and par('arm_union', 0) and hd and hd[0]['m'][0] * hd[0]['m'][3] - hd[0]['m'][1] * hd[0]['m'][2] < 0:
+            draw_union(im, els, arms_only=True)          # facing left over the console: her arms reach over the front rail
     return im
 def sheet(spec, out, cols=4, scale=0.6, crop=(60, 60, 290, 307)):
     tiles = []
