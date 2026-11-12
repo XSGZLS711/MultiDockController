@@ -352,9 +352,31 @@ def arm_layers(up, lo):
     ru = ndi.binary_dilation(Mu, iterations=lw + 3); rl = ndi.binary_dilation(Ml, iterations=lw + 3)
     lu = out.copy(); lu[..., 3] = np.where(ru, lu[..., 3], 0); ll = out.copy(); ll[..., 3] = np.where(rl, ll[..., 3], 0)
     return Image.fromarray(lu), Image.fromarray(ll)
+def snap_hands(els, ups, lows):
+    """move each hand (both layers) so its wrist sits centred on the forearm's far end, overlapping it by `wrist_in` units"""
+    hands = [e for e in els if e['sym'] == 'hand_paint']; hos = [e for e in els if e['sym'] == 'w_hando']
+    k = 0.5 * S; res = {}
+    for j, lo in enumerate(lows):
+        if j >= len(hands): break
+        ml = _rmask(lo); ys, xs = np.nonzero(ml)
+        if not len(xs): continue
+        ex, ey = 164 * S + lo['m'][4] * k, 293 * S + lo['m'][5] * k
+        d = np.hypot(xs - ex, ys - ey); far = d > d.max() - par('wrist_band', 6) * k
+        W = np.array([xs[far].mean(), ys[far].mean()]); ax = (W - [ex, ey]) / max(1e-6, np.linalg.norm(W - [ex, ey]))
+        h = hos[j] if j < len(hos) else hands[j]
+        c = Image.new('RGBA', (CW, CH), (0, 0, 0, 0)); render(c, [(skin, None, [h])], scale=k, origin=(164 * S, 293 * S))
+        hy, hx = np.nonzero(np.asarray(c)[..., 3] > 100)
+        if not len(hx): continue
+        t = (hx - ex) * ax[0] + (hy - ey) * ax[1]; base = t < t.min() + par('wrist_band', 6) * k   # hand pixels nearest the elbow = wrist
+        Hb = np.array([hx[base].mean(), hy[base].mean()])
+        dv = (W - par('wrist_in', 3) * k * ax - Hb) / k
+        for e in (hands[j],) + ((hos[j],) if j < len(hos) else ()):
+            m = list(e['m']); m[4] += float(dv[0]); m[5] += float(dv[1]); res[id(e)] = m
+    return [dict(e, m=res[id(e)]) if id(e) in res else e for e in els]
 def draw_union(im, els):
     ups = [e for e in els if e['sym'] == 'arm_upper']; lows = [e for e in els if e['sym'] == 'arm_lower']
     lay = {}
+    if par('wrist_snap', 0): els = snap_hands(els, ups, lows)
     for u, l in zip(ups, lows):
         lu, ll = arm_layers(u, l); lay[id(u)] = lu; lay[id(l)] = ll
     for e in reversed(els):
