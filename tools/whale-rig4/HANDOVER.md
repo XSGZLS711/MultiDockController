@@ -69,7 +69,7 @@ ffmpeg -y -framerate 30 -i out/f%04d.png -vf "crop=920:988:240:240" -c:v libx264
 
 ## ChatGPT 出图
 - 用 Mac 上的 ChatGPT.app，对话叫 **Draw Chibi Whale Maid**（左上角模式要切到 ChatGPT，不是 Codex）。不用火山/Seedream。
-- 操作脚本在 `tools/whale-rig4/chatgpt/`（工作目录里也有一份）：`front.sh` 切到前台，`gen.sh <参考图|-> <提示词.txt> <截图名> [等待秒]` 贴图贴词发送并截屏，`grab.sh x y out.png` 右键图片复制并存盘，`shot.sh` 截屏。坐标是屏幕点（1470 宽）。
+- 操作脚本在 `tools/whale-rig4/chatgpt/`（工作目录里也有一份）：`front.sh` 切到前台，`gen.sh <参考图|-> <提示词.txt> <截图名> [最长等待秒]` 贴图贴词发送，之后每 10 秒截屏查一次（`waitimg.sh`），图一出好就截屏返回，不要固定长等，`grab.sh x y out.png` 右键图片复制并存盘，`shot.sh` 截屏。坐标是屏幕点（1470 宽）。
 - Mac 锁屏时截屏只有壁纸、切不到前台，要 Lucian 解锁。右键「复制图像」后要等 4 秒以上。有时给两张候选要选一张。桌面挂件（啾啾）会挡住窗口一角，点击避开。
 - 用过的提示词：`docs/art-preview/rig3/prompt-G1..G16.txt`。v14 只出了 1 张（G16，一次成功）。好用的做法：把原版对应部件渲染成带编号的参考图一起贴进去，逐件描述；相邻部件能合成一张就合成一张出（腿+袜+鞋）；先让它画一个完整人物当参考再拆件。
 - 这个讨论串的附件已满 24 个，所以开了新讨论串。
