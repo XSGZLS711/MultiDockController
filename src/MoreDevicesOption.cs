@@ -34,6 +34,12 @@ namespace MultiDockController
             [FarmStationConfig.ID] = new[] { "FarmingFabricate" },         // 农业站：只做零件
             [SpiceGrinderConfig.ID] = new[] { "Cook" },                    // 香料研磨机
             [EggIncubatorConfig.ID] = new[] { "EggSing" },                 // 孵化器：唱摇篮曲
+            [DoctorStationConfig.ID] = new[] { "Doctor" },                 // 医务站：只算给病人治疗，病人自己来坐不算
+            [AdvancedDoctorStationConfig.ID] = new[] { "Doctor" },         // 病诊站：同上
+            [MedicalCotConfig.ID] = new[] { "Doctor" },                    // 分诊床：只算照顾躺着的病人
+            [GroundTrapConfig.ID] = new[] { "ArmTrap" },                   // 小动物陷阱：布置
+            [AirTrapConfig.ID] = new[] { "ArmTrap" },                      // 飞行小动物陷阱：布置
+            [WaterTrapConfig.ID] = new[] { "ArmTrap" },                    // 捕鱼陷阱：布置
         };
 
         private static HashSet<ChoreType> choreTypes;

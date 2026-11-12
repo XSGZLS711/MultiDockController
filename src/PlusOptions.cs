@@ -44,6 +44,11 @@ namespace MultiDockController
         [JsonProperty]
         public bool WorkerOperatesMoreDevices { get; set; } = false;
 
+        /// <summary>#24：作业机做需要技能的活时戴上那个技能的帽子。</summary>
+        [Option(Key + "SKILL_HAT", Key + "SKILL_HAT_TOOLTIP", Key + "CATEGORY_WORKER")]
+        [JsonProperty]
+        public bool WorkerWearsSkillHat { get; set; } = false;
+
         private static PlusOptions instance;
 
         /// <summary>当前生效的设置（游戏启动时读一次；改了要重启才生效）。</summary>

@@ -233,6 +233,7 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   | 控制器消耗数据磁盘 | #7 | 开 |
   | 作业机继承操作者属性 | #8 | 关 |
   | 作业机能操作更多设备 | #22 | 关 |
+  | 作业机戴技能帽 | #24 | 关 |
 
 - **临时诊断**（#6 用，实现后删掉）：`TechProbe` 在进游戏时，把解锁远程控制器的科技及所有前置科技的层级写进 Player.log，用来挑「第 3 级」节点。
 
@@ -267,8 +268,19 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 
 - **原版**：作业坞只收集 `Components.RemoteDockWorkTargets` 里登记的设备（实现 `IRemoteDockWorkTarget`）交出来的那一件活，并且只看坞那一行左右 12 格。登记过的只有：需要人操作的 `ComplexFabricator`、堆肥、海水淡化器清盐、冰冷风扇、烟熏炉清理、原油精炼器、油井泄压、人力发电机、牧场站一族、收蜂巢、基因 / 遗物分析站。
 - **做法**：给更多设备挂 `RemoteOperableDevice : RemoteDockWorkTargetComponent`（`[SkipSaveFileSerialization]`，不进存档）。设备每新建一件指定类型的活就记下来，作业坞来要时交出一件还活着（`provider != null` 且没完成）的。领活、走路、干活、技能（`consumerState.resume` 取操作者）、属性（`RemoteWorker.GetAttributes` 取操作者）全是原版流程。
-- **名单**（设备 → 活的类型）：研究站 / 超级计算机 / 两种虚拟天象仪 / 材料研究终端 / 两种任务控制站 / 地热调谐器 → `Research`；电力控制站 → `PowerFabricate`；农业站 → `FarmingFabricate`；香料研磨机 → `Cook`；孵化器 → `EggSing`。DLC 没装的设备不在 `Assets.BuildingDefs` 里，自动跳过；已经有 `IRemoteDockWorkTarget` 的不重复挂。
+- **名单**（设备 → 活的类型）：研究站 / 超级计算机 / 两种虚拟天象仪 / 材料研究终端 / 两种任务控制站 / 地热调谐器 → `Research`；电力控制站 → `PowerFabricate`；农业站 → `FarmingFabricate`；香料研磨器 → `Cook`；孵化器 → `EggSing`；医务站 / 病诊站 / 分诊床 → `Doctor`（病人的 `GetDoctored` / `Heal` 等不算）；三种小动物陷阱 → `ArmTrap`。DLC 没装的设备不在 `Assets.BuildingDefs` 里，自动跳过；已经有 `IRemoteDockWorkTarget` 的不重复挂。
 - **不加望远镜**：`Telescope` / `ClusterTelescope` 开工时 `worker.GetComponent<CreatureSimTemperatureTransfer>().enabled = false`，作业机没有这个组件，会空引用。
 - **新增补丁**：
   - P22a `GeneratedBuildings.LoadGeneratedBuildings` 后缀：给名单里的设备 prefab 挂组件（开关关着不挂）。
   - P22b `StandardChoreBase` 所有构造函数后缀：活建好后按类型和所在物体找组件记下来。开关关着时第一行就返回。
+
+### 7.4 #24 作业机戴技能帽
+
+- **要哪个技能**：先看 `Workable.requiredSkillPerk`，空的话再看作业机当前这件活的 `HasSkillPerk` 前置条件的参数（电控站、农业站是这样加的）。
+- **哪顶帽子**：`Db.Get().Skills` 里带这个技能许可、有 `hat` 的技能中 `tier` 最低的那个，和复制人学会这个技能时得到的帽子一样。
+- **戴 / 摘**：`MinionResume.ApplyHat(hat, 动画控制器)`，原版复制人换帽子用的就是它；作业机本来就有复制人的身体和帽子槽（`Accessorizer`）。
+- **新增补丁**：
+  - P24a `Workable.StartWork` 后缀：开工的是作业机就按技能戴帽子（不需要技能就摘掉）。
+  - P24b `Workable.StopWork` 后缀：作业机收工（完成或中断）就摘帽子。
+  - P24c `RemoteWorkerConfig.OnSpawn` 后缀：作业机生成 / 读档时摘帽子，免得存档时戴着。
+- 开关关着时三个补丁第一行就返回。
