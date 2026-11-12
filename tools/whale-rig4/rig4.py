@@ -100,7 +100,10 @@ def limb(sym, n, grow, line):
     for (jx, jy, r) in joints(f, a, K, pad):
         m = a & ((xx - jx) ** 2 + (yy - jy) ** 2 < (r * K) ** 2); out[m] = SKIN + (255,)
     im = Image.fromarray(out).resize((a.shape[1] // 2, a.shape[0] // 2), Image.LANCZOS)
+    mk = np.zeros(a.shape + (4,), np.uint8); mk[a] = (255, 255, 255, 255)
+    LIMB_MASK[(sym, n)] = Image.fromarray(mk).resize(im.size, Image.LANCZOS)
     return im, f['w'] + 2 * pad, f['h'] + 2 * pad, f
+LIMB_MASK = {}; msk = {}
 SLV = cut('G8-body-arms', (109,427,225,540))            # puff sleeve (top of her upper-arm drawing)
 for n in [0, 1, 2, 3, 4]:
     JOINT_R.update(r=0)
@@ -109,12 +112,19 @@ for n in [0, 1, 2, 3, 4]:
     k = im.width / w; ox, oy = (w / 2 - f['x']) * k, (h / 2 - f['y']) * k
     sw = par('sleeve_w', 34) * k; sl = SLV.resize((round(sw), round(sw * SLV.height / SLV.width)), Image.LANCZOS)
     big = Image.new('RGBA', (im.width + 2 * sl.width, im.height + 2 * sl.height), (0, 0, 0, 0)); big.alpha_composite(im, (sl.width, sl.height))
-    big.alpha_composite(sl, (round(sl.width + ox - sl.width / 2 + par('sleeve_dx', 0) * k), round(sl.height + oy - sl.height * par('sleeve_up', 0.45))))
+    spos = (round(sl.width + ox - sl.width / 2 + par('sleeve_dx', 0) * k), round(sl.height + oy - sl.height * par('sleeve_up', 0.45)))
+    big.alpha_composite(sl, spos)
     add('arm_upper', n, big, w + 2 * sl.width / k, h + 2 * sl.height / k, f['x'], f['y'])
+    # for the one-piece arm: silhouette only (same box) and sleeve only (same box)
+    mb = Image.new('RGBA', big.size, (0, 0, 0, 0)); mb.alpha_composite(LIMB_MASK[('arm_upper', n)], (sl.width, sl.height))
+    msk.setdefault('arm_upper', []).append(dict(skin['arm_upper'][-1], img=mb))
+    sb = Image.new('RGBA', big.size, (0, 0, 0, 0)); sb.alpha_composite(sl, spos)
+    skin.setdefault('w_sleeve', []).append(dict(skin['arm_upper'][-1], img=sb))
 for n in [0, 1]:
     JOINT_R.update(r=par('fore_r', 9) if n == 0 else 0)
     im, w, h, f = limb('arm_lower', n, par('fore_grow', 0.0), par('arm_line', 2.2))
     add('arm_lower', n, im, w, h, f['x'], f['y'])
+    msk.setdefault('arm_lower', []).append(dict(skin['arm_lower'][-1], img=LIMB_MASK[('arm_lower', n)]))
 # whole legs (thigh + frilly sock + shoe drawn as ONE piece, G15); the game always moves leg and foot together, so the foot slot stays empty
 LW = [(171,122,420,636),(671,143,952,628),(1170,170,1518,576),(1799,122,1963,634)]
 for n, b in zip([0, 1, 2, 3], LW):
@@ -252,6 +262,8 @@ def elements(name, f):
         elif e['sym'] in ('helmet_int', 'spring2'):
             k = helmet_k(name, f); m = list(e['m']); m[5] += par('helmet_drop', 40) * k * (1.0 if e['sym'] == 'helmet_int' else 0.5); out.append(dict(e, m=m))
         else: out.append(e)
+    if not back and par('mirror_torso', 0) and head['m'][0] * head['m'][3] - head['m'][1] * head['m'][2] < 0:
+        out = [dict(e, m=[-e['m'][0], -e['m'][1]] + list(e['m'][2:])) if e['sym'] in ('torso', 'w_tcollar') else e for e in out]
     if back:
         # front -> back: near arm, head (cap), long hair, torso (+ legs), collar, far arm
         hd = [e for e in out if e['sym'] == 'w_head'][0]; out.remove(hd)
@@ -276,6 +288,21 @@ def rot_about(m, j, th):
     R_ = np.array([[math.cos(th), -math.sin(th)], [math.sin(th), math.cos(th)]]); M = R_ @ np.array([[a, c], [b, d]])
     t = R_ @ np.array([tx - px, ty - py]) + np.array([px, py])
     return [M[0, 0], M[1, 0], M[0, 1], M[1, 1], float(t[0]), float(t[1])]
+def shoulders(out, ups, lows, hands, handso, torso):
+    """the vanilla rig slides the shoulder joints toward the middle of its narrow torso (side-on run, leaning reach);
+    her dress has its shoulders at fixed places, so move each whole arm chain until its root is within `sh_tol` of her shoulder"""
+    t = torso['m']; M = np.array([[t[0], t[2]], [t[1], t[3]]]); T = np.array(t[4:6])
+    loc = [np.linalg.solve(M, np.array(u['m'][4:6]) - T) for u in ups]
+    order = sorted(range(2), key=lambda j: loc[j][0])
+    anchors = [np.array([par('sh_lx', -24.0), par('sh_y', -80.0)]), np.array([par('sh_rx', 27.0), par('sh_y', -80.0)])]
+    res = {}
+    for rank, j in enumerate(order):
+        d = anchors[rank] - loc[j]; L = np.linalg.norm(d); tol = par('sh_tol', 8.0)
+        if L <= tol: continue
+        dw = M @ (d * (L - tol) / L)
+        for e in (ups[j], lows[j], hands[j]) + ((handso[j],) if len(handso) == 2 else ()):
+            m = list(e['m']); m[4] += float(dw[0]); m[5] += float(dw[1]); res[id(e)] = m
+    return [dict(e, m=res[id(e)]) if id(e) in res else e for e in out]
 def smooth(t):
     t = min(1.0, max(0.0, t)); return t * t * (3 - 2 * t)
 def reach(out):
@@ -284,6 +311,10 @@ def reach(out):
     hands = [e for e in out if e['sym'] == 'hand_paint']; handso = [e for e in out if e['sym'] == 'w_hando']
     torso = [e for e in out if e['sym'] == 'torso'][0]
     if len(ups) != 2 or len(hands) != 2: return out
+    if par('shoulder_fix', 0) and torso['fr'] in (0, 1, 2):
+        out = shoulders(out, ups, lows, hands, handso, torso)
+        ups = [e for e in out if e['sym'] == 'arm_upper']; lows = [e for e in out if e['sym'] == 'arm_lower']
+        hands = [e for e in out if e['sym'] == 'hand_paint']; handso = [e for e in out if e['sym'] == 'w_hando']
     res = {}; kmax = 0.0
     for j in range(2):
         S_ = np.array(ups[j]['m'][4:6]); H_ = np.array(hands[j]['m'][4:6]); d = np.linalg.norm(H_ - S_)
@@ -306,6 +337,31 @@ BLD = {}
 for k in ('bld_back', 'bld_back_working', 'bld_helmet', 'bld_front'):
     im = Image.open(SP + 'work/vm/scratch/vanilla-motion/symbols/' + k + '.png').convert('RGBA'); BLD[k] = im.resize((im.width * S, im.height * S), Image.LANCZOS)
 CW, CH = BLD['bld_back'].size
+def _rmask(e):
+    c = Image.new('RGBA', (CW, CH), (0, 0, 0, 0)); render(c, [(msk, None, [e])], scale=0.5 * S, origin=(164 * S, 293 * S))
+    return np.asarray(c)[..., 3] > 127
+def arm_layers(up, lo):
+    """upper arm + forearm as ONE outlined shape (no seam or step at the elbow), split back into an upper part and a forearm part
+    so each can sit at its own depth"""
+    Mu, Ml = _rmask(up), _rmask(lo); U = ndi.binary_closing(Mu | Ml, iterations=4)
+    lw = max(1, int(round(par('arm_line', 3.0) * 0.5 * S)))
+    inner = ndi.binary_erosion(U, iterations=lw)
+    A = ndi.gaussian_filter(U.astype(float), 0.8); I = ndi.gaussian_filter(inner.astype(float), 0.8)
+    rgb = np.array(INK, float)[None, None] * (1 - I[..., None]) + np.array(SKIN, float)[None, None] * I[..., None]
+    out = np.dstack([rgb, A * 255]).clip(0, 255).astype(np.uint8)
+    ru = ndi.binary_dilation(Mu, iterations=lw + 3); rl = ndi.binary_dilation(Ml, iterations=lw + 3)
+    lu = out.copy(); lu[..., 3] = np.where(ru, lu[..., 3], 0); ll = out.copy(); ll[..., 3] = np.where(rl, ll[..., 3], 0)
+    return Image.fromarray(lu), Image.fromarray(ll)
+def draw_union(im, els):
+    ups = [e for e in els if e['sym'] == 'arm_upper']; lows = [e for e in els if e['sym'] == 'arm_lower']
+    lay = {}
+    for u, l in zip(ups, lows):
+        lu, ll = arm_layers(u, l); lay[id(u)] = lu; lay[id(l)] = ll
+    for e in reversed(els):
+        if id(e) in lay:
+            im.alpha_composite(lay[id(e)])
+            if e['sym'] == 'arm_upper': render(im, [(skin, None, [dict(e, sym='w_sleeve')])], scale=0.5 * S, origin=(164 * S, 293 * S))
+        else: render(im, [(skin, None, [e])], scale=0.5 * S, origin=(164 * S, 293 * S))
 def frame(name, f, bg=True):
     els = elements(name, f)
     working = not ((name == 'working_pre' and f < 8) or (name == 'working_pst' and f > 64))
@@ -313,7 +369,8 @@ def frame(name, f, bg=True):
     if bg:
         im.alpha_composite(BLD['bld_back_working' if working else 'bld_back'])
         if not any(e['sym'] == 'helmet_int' for e in els): im.alpha_composite(BLD['bld_helmet'])
-    render(im, [(skin, None, els)], scale=0.5 * S, origin=(164 * S, 293 * S))
+    if par('arm_union', 0): draw_union(im, els)
+    else: render(im, [(skin, None, els)], scale=0.5 * S, origin=(164 * S, 293 * S))
     if bg and ((name == 'working_pre' and f >= 35) or (name == 'working_pst' and f < 36) or 'loop' in name): im.alpha_composite(BLD['bld_front'])
     return im
 def sheet(spec, out, cols=4, scale=0.6, crop=(60, 60, 290, 307)):
