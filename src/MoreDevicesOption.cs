@@ -149,7 +149,7 @@ namespace MultiDockController
 
         private static bool IsLive(Chore chore)
         {
-            return chore != null && chore.provider != null && !chore.isComplete && !chore.isNull;
+            return chore != null && chore.provider != null && !chore.isComplete;
         }
     }
 
