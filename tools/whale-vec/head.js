@@ -66,6 +66,11 @@ function drawMouth(ctx, x, y, mode) {
     mp(); ctx.lineWidth = 2; ctx.strokeStyle = C.ink; ctx.stroke();
   } else if (mode === 'o') {
     ctx.beginPath(); ctx.ellipse(0, 2, 3.8, 4.8, 0, 0, Math.PI * 2); ctx.fillStyle = '#a23a55'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = C.ink; ctx.stroke();
+  } else if (mode === 'chew1' || mode === 'chew2') {
+    // 嚼东西：抿着的小嘴，左右来回动
+    const k = mode === 'chew1' ? 1 : -1;
+    ctx.beginPath(); ctx.moveTo(-5.5 + k, 0.5); ctx.quadraticCurveTo(-2.5 + k, 3.2 + k * 0.6, 0.3 + k, 0.4); ctx.quadraticCurveTo(3 + k, 3.2 - k * 0.6, 5.8 + k, 0.5);
+    ctx.lineWidth = 2.3; ctx.strokeStyle = C.ink; ctx.stroke();
   } else {
     // 微笑：两头略翘的小弧
     ctx.beginPath(); ctx.moveTo(-9.4, -2.6); ctx.bezierCurveTo(-6.5, 4.6, 6.5, 4.6, 9.4, -2.6);
@@ -125,7 +130,8 @@ function drawHeadFront(ctx, o) {
   ctx.save(); ctx.beginPath(); g13Path(ctx, 'face', 1); ctx.clip();
   for (const [bx, by, br] of [[-13.5, -27.5, 13], [56, -31, 11]]) {
     const g = ctx.createRadialGradient(bx, by, 0, bx, by, br);
-    g.addColorStop(0, 'rgba(250,150,140,0.5)'); g.addColorStop(0.6, 'rgba(250,154,146,0.3)'); g.addColorStop(1, 'rgba(250,160,150,0)');
+    const bk = 1 + (o.blush || 0);
+    g.addColorStop(0, `rgba(250,150,140,${0.5 * bk})`); g.addColorStop(0.6, `rgba(250,154,146,${0.3 * bk})`); g.addColorStop(1, 'rgba(250,160,150,0)');
     ctx.save(); ctx.translate(bx, by); ctx.scale(1, 0.74); ctx.translate(-bx, -by);
     ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill(); ctx.restore();
   }

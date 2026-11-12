@@ -30,8 +30,9 @@ await page.addScriptTag({ path: path.join(here, 'head_g13.js') });
 await page.addScriptTag({ path: path.join(here, 'hands_g7.js') });
 await page.addScriptTag({ path: path.join(here, 'head.js') });
 await page.addScriptTag({ path: path.join(here, 'rig.js') });
-const total = await page.evaluate(([s, im]) => setup(s, im), [sk, images]);
-const seq = await page.evaluate(() => SEQ);
+await page.addScriptTag({ path: path.join(here, 'flow.js') });
+const total = await page.evaluate(([s, im, m]) => setup(s, im, m), [sk, images, flag('flow') ? 'flow' : '']);
+const seq = await page.evaluate(() => SEQ.map(e => ({ clip: e.clip, f: e.f, cap: e.cap || '' })));
 fs.mkdirSync(outDir, { recursive: true });
 
 const fullView = { K, W: Math.round(294 * K), H: Math.round(307 * K), ox: 164 * K, oy: 293 * K, bg: !flag('nobg'), bgColor: flag('nobg') ? '#8a8f9c' : '#3a3d4a' };
@@ -43,19 +44,21 @@ const save = async (gi, view, name) => {
 if (mode === 'frames') {
   const from = parseInt(opt('from', '0')), to = parseInt(opt('to', String(total - 1)));
   for (let gi = from; gi <= to; gi++) await save(gi, fullView, `f${String(gi).padStart(4, '0')}.png`);
+  fs.writeFileSync(path.join(outDir, 'caps.json'), JSON.stringify(seq.map(e => e.cap)));
   console.log('frames', from, to);
 } else if (mode === 'stills') {
   const list = args[2].split(',').map(s => { const [c, f] = s.split(':'); return /^\d+$/.test(c) && f === undefined ? parseInt(c) : seq.findIndex(q => q.clip === c && q.f === parseInt(f)); });
+  const nameOf = gi => flag('flow') ? `g${String(gi).padStart(4, '0')}.png` : `s_${seq[gi].clip.replace('working_', '')}_${String(seq[gi].f).padStart(2, '0')}.png`;
   for (const gi of list) {
     let view = fullView;
     if (flag('zoom')) {
       // 以头的位置为中心放大看角色
       // --head：只看头（调脸的时候用）
-      const P = await page.evaluate(([g, hd]) => { const s = skeleton(SEQ[g].clip, SEQ[g].f); if (hd) return ap(headXf(s, 0), 0, -88); return { x: (s.head.P.x + s.hips.x) / 2, y: (s.head.P.y - 60 + s.hips.y + 60) / 2 }; }, [gi, flag('head')]);
+      const P = await page.evaluate(([g, hd]) => { const s = frameSk(g); if (s.none) return { x: 71, y: -230 }; if (hd) return ap(headXf(s, 0), 0, -88); return { x: (s.head.P.x + s.hips.x) / 2, y: (s.head.P.y - 60 + s.hips.y + 60) / 2 }; }, [gi, flag('head')]);
       const W = Math.round(parseFloat(opt('zw', '230')) * K), H = Math.round(parseFloat(opt('zh', '250')) * K);
       view = { K, W, H, ox: W / 2 - P.x / 2 * K, oy: H / 2 - P.y / 2 * K, bg: !flag('nobg'), bgColor: flag('nobg') ? '#8a8f9c' : '#3a3d4a' };
     }
-    await save(gi, view, `s_${seq[gi].clip.replace('working_', '')}_${String(seq[gi].f).padStart(2, '0')}.png`);
+    await save(gi, view, nameOf(gi));
   }
   console.log('stills', list.join(','));
 }

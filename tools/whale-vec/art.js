@@ -184,13 +184,14 @@ function bodicePts(o, g) {
   return [[sL.x - 7, sL.y - 2], [n.x - 14, g.top - 1], [n.x + 14, g.top - 1], [sR.x + 7, sR.y - 2], [sR.x + 11, sR.y + 14], [g.wr + 1, WAIST + 1, 1], [g.wl - 1, WAIST + 1, 1], [sL.x - 11, sL.y + 14]];
 }
 
-function drawWhale(ctx, s = 1) {
-  ctx.save(); ctx.scale(s, s);
-  ctx.beginPath();
-  // 身子
+function whalePath(ctx) {
   ctx.moveTo(-11, 1); ctx.bezierCurveTo(-11, -6, -3, -8, 3, -6); ctx.bezierCurveTo(7, -5, 8, -2, 10, -3);
   ctx.bezierCurveTo(10, -6, 9, -8, 12, -9); ctx.bezierCurveTo(12, -6, 14, -6, 15, -8); ctx.bezierCurveTo(16, -4, 13, -1, 11, 1);
   ctx.bezierCurveTo(8, 6, -2, 8, -8, 6); ctx.bezierCurveTo(-10, 5, -11, 3, -11, 1); ctx.closePath();
+}
+function drawWhale(ctx, s = 1) {
+  ctx.save(); ctx.scale(s, s);
+  ctx.beginPath(); whalePath(ctx);
   ctx.fillStyle = '#8fc6ff'; ctx.fill();
   ctx.lineWidth = 1.1; ctx.strokeStyle = '#3f7fe0'; ctx.lineJoin = 'round'; ctx.stroke();
   ctx.fillStyle = '#2b5fcb'; ctx.beginPath(); ctx.arc(-6.5, 0.5, 1.1, 0, Math.PI * 2); ctx.fill();

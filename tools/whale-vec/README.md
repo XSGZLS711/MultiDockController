@@ -8,11 +8,13 @@
 - `hands_g7.js`：10 种手型（原版 `hand_paint` 的第 0、1、2、10、11、12、20、22、52、61 帧，一一对应），从 `docs/art-preview/rig3/G7-hands.png` 描出来，原点是手腕关节。也由 `trace.py` 生成。
 - `trace.py`：描图工具。把设计稿按颜色分块、取轮廓、平滑化简成多边形（`python3 trace.py`，需要 opencv-python-headless、numpy、scipy）。
 - `rig.js`：把原版小人 `anim_interacts_remote_terminal` 每帧的关节位置接到这些部件上。肘、腕、胯用原版的点；肩膀固定在她自己的肩上（`SHOULDER`），原版跑步和前倾时肩关节会滑到胸口，整条胳膊跟着平移回来；手用原版每帧的手型和朝向（`hand_paint` 的矩阵）；叠放顺序照原版每帧的顺序。长发、鬓发、裙摆、呆毛是「追目标的弹簧」，发梢慢半拍。头盔和弹簧用原版位图，头盔罩下来后头在面罩中线以上的部分不画、头饰收起，眼睛在面罩里面。
+- `flow.js`：常驻流程的预览（加 `--flow`）。没磁盘时屏幕上一只睡着的小鲸鱼，磁盘送到蓝光从屏幕飞到台子上展开成她，待机（呼吸、眨眼、转头看屏幕、哼歌），戴头盔干活，吃菠菜叶包的三角米团，磁盘用完挥手化成蓝光回屏幕。摘戴头盔和干活用原版的帧，其余是在原版站姿上自己摆的姿势，手臂用两段骨骼去够目标点（`armPose`）。
 - `render.mjs`：无头 Chromium 逐帧出 PNG。
 
 ```
 node render.mjs frames <输出目录> --scale 3.2          # 整片 346 帧（pre、loop_1、loop_5、loop_3、pst）
 node render.mjs stills <输出目录> working_pre:0,working_loop_5:40 --zoom --scale 4 [--nobg] [--head]   # --head 只放大看头
+node render.mjs frames <输出目录> --flow --scale 3.2   # 常驻流程 857 帧，另存每帧的说明文字 caps.json
 ffmpeg -framerate 30 -i <目录>/f%04d.png -vf crop=940:982:0:0 -c:v libx264 -pix_fmt yuv420p -crf 15 out.mp4
 ```
 

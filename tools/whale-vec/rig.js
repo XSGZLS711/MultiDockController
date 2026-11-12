@@ -8,10 +8,11 @@ const SEQ = [];             // 预览片的帧序列 [{clip, f}]
 const CLIPS = ['working_pre', 'working_loop_1', 'working_loop_5', 'working_loop_3', 'working_pst'];
 const HELMET_DROP = 18;     // 头盔在她头上比在小人头上低多少（眼睛要落在面罩里面）
 
-function setup(sk, images) {
+function setup(sk, images, mode) {
   SK = sk;
   SEQ.length = 0;
-  for (const c of CLIPS) for (let f = 0; f < SK.anims[c].length; f++) SEQ.push({ clip: c, f });
+  if (mode === 'flow') buildFlow(SEQ);     // flow.js：常驻流程（登场、待机、上工、吃米团、退场）
+  else for (const c of CLIPS) for (let f = 0; f < SK.anims[c].length; f++) SEQ.push({ clip: c, f });
   return Promise.all(Object.entries(images).map(([k, url]) => new Promise((res, rej) => { const im = new Image(); im.onload = () => { IMG[k] = im; res(); }; im.onerror = rej; im.src = url; }))).then(() => SEQ.length);
 }
 
@@ -44,10 +45,20 @@ function leftIsFront(clip, f) {
 }
 
 function skeleton(clip, f) {
-  const raw = SK.anims[clip][f];
+  const sk = skeletonRaw(SK.anims[clip][f], leftIsFront(clip, f));
+  sk.clip = clip; sk.f = f; sk.hk = helmetK(clip, f);
+  return sk;
+}
+// 序列里第 gi 帧的骨架：原版帧，或 flow.js 里自己摆的姿势（make）。没有角色的帧返回 {none:true}
+function frameSk(gi) {
+  const e = SEQ[gi], sk = e.make ? e.make(gi) : skeleton(e.clip, e.f);
+  if (e.scene && !sk.scene) sk.scene = e.scene;
+  return sk;
+}
+function skeletonRaw(raw, lif) {
   const els = raw.map((e, i) => ({ sym: SK.symbols[e[0]], frame: e[1], a: e[2], b: e[3], c: e[4], d: e[5], tx: e[6], ty: e[7], idx: i }));
   const by = s => els.filter(e => e.sym === s);
-  const sk = { clip, f, els };
+  const sk = { els, hk: 0 };
   const h = by('snapto_headshape')[0];
   sk.head = { m: h, frame: h.frame, flip: h.a * h.d - h.b * h.c < 0, P: { x: h.tx, y: h.ty }, tilt: Math.atan2(-h.c, h.d), sx: Math.hypot(h.a, h.b), sy: Math.hypot(h.c, h.d), idx: h.idx };
   sk.back = h.frame === 1;
@@ -79,7 +90,8 @@ function skeleton(clip, f) {
     if (hl.y > HEAD_MIN) { const dy = HEAD_MIN - hl.y; sk.headShift = { x: T.c * dy, y: T.d * dy }; sk.head.P.x += sk.headShift.x; sk.head.P.y += sk.headShift.y; }
   }
   // 肩根落回她自己的肩上
-  const fb = sk.arms.slice().sort((p, q) => p.uIdx - q.uIdx), lr = leftIsFront(clip, f) ? fb : [fb[1], fb[0]];
+  const fb = sk.arms.slice().sort((p, q) => p.uIdx - q.uIdx), lr = lif ? fb : [fb[1], fb[0]];
+  sk.lr = lr;
   lr.forEach((arm, k) => {
     const loc = ap(ti, arm.S.x, arm.S.y); let dx = SHOULDER[k].x - loc.x, dy = SHOULDER[k].y - loc.y; const L = Math.hypot(dx, dy);
     if (L > SH_TOL) {
@@ -150,14 +162,16 @@ function stepSim(st, sk, first) {
   const yt = sk.back ? 0.85 : (sk.head.flip ? -0.85 : 0.85);
   if (first || st.view !== view) st.yaw = yt; else st.yaw += (yt - st.yaw) * 0.62;
   if (Math.abs(yt - st.yaw) < 0.01) st.yaw = yt;
-  st.tuck = sk.helmet && !sk.back ? helmetK(sk.clip, sk.f) : 0;
+  st.tuck = sk.helmet && !sk.back ? sk.hk : 0;
   const lean = sk.back ? (sk.hips.x - sk.head.P.x) * 0.8 - 6 : (sk.hips.x - sk.head.P.x) * 0.35;
   const defs = sk.back ? { long: BACK_LOCKS } : { long: FRONT_LOCKS, side: SIDE_LOCKS };
   const reset = first || st.view !== view;
+  // 脸从一边转到另一边的那一帧，发根整体镜像到了另一侧：头发直接落到新位置，不让弹簧把它们甩过去
+  const fm = Math.sign(headTurn(st.yaw).m), turned = !reset && st.fm != null && fm !== st.fm; st.fm = fm;
   const SUB = 3, dt = 1 / 30 / SUB;
   for (const g in defs) {
     const tg = defs[g].map(d => lockTargets(d, sk, st, g === 'side' ? 0 : lean * (g === 'long' ? 1 : 0)));
-    if (reset || !st.groups[g] || st.groups[g].length !== tg.length) {
+    if (reset || (turned && !sk.back) || !st.groups[g] || st.groups[g].length !== tg.length) {
       st.groups[g] = tg.map(t => t.map(p => ({ x: p.x, y: p.y, vx: 0, vy: 0 })));
     } else {
       const prevT = st.groups[g].prevT || tg;
@@ -261,7 +275,7 @@ function locksOf(st, g, defs) { return st.groups[g].map((ch, i) => ({ chain: ch,
 function withXf(ctx, m, fn) { ctx.save(); ctx.transform(m.a, m.b, m.c, m.d, m.tx, m.ty); fn(); ctx.restore(); }
 
 function drawCharacter(ctx, sk, st, gi) {
-  const hx = headXf(sk, st.yaw), back = sk.back, hk = helmetK(sk.clip, sk.f);
+  const hx = headXf(sk, st.yaw), back = sk.back, hk = sk.hk;
   // 正面的头按朝右画，朝左时镜像；转身那一两帧略收窄
   const tn = headTurn(st.yaw);
   const hxm = back ? hx : { a: hx.a * tn.m, b: hx.b * tn.m, c: hx.c, d: hx.d, tx: hx.tx, ty: hx.ty };
@@ -331,9 +345,10 @@ function drawCharacter(ctx, sk, st, gi) {
       case 'head':
         if (back) { withXf(ctx, hx, () => drawCheekBack(ctx)); break; }
         {
-          const ex = expression(sk, gi);
+          const ex = sk.expr ? Object.assign({ eyes: 'open', mouth: 'smile', blink: 0 }, sk.expr) : expression(sk, gi);
           const sw = sideSway(st, sk, tn.sgn);
-          underHelmet(() => withXf(ctx, hxm, () => drawHeadFront(ctx, { eyes: ex.eyes, mouth: ex.mouth, blink: ex.blink, ahoge: st.ahoge * tn.sgn, ahogeK: 1, worn, bare: !!sk.helmet, swN: sw.n, swF: sw.f })));
+          underHelmet(() => withXf(ctx, hxm, () => drawHeadFront(ctx, { eyes: ex.eyes, mouth: ex.mouth, blink: ex.blink, ahoge: st.ahoge * tn.sgn, ahogeK: 1, worn, bare: !!sk.helmet, swN: sw.n, swF: sw.f, blush: ex.blush })));
+          if (sk.props) for (const p of sk.props) if (p.layer === 'mid') p.draw(ctx);
         }
         break;
       case 'helmet': {
@@ -347,6 +362,7 @@ function drawCharacter(ctx, sk, st, gi) {
     }
   }
   if (back && !hairDone) backHead();
+  if (sk.props) for (const p of sk.props) if (p.layer !== 'mid') p.draw(ctx);
 }
 // 两侧鬓发的摆动量：用两条看不见的弹簧链算出发梢落后了多少（头的局部坐标，已按朝向换算）
 function sideSway(st, sk, sgn) {
@@ -362,9 +378,16 @@ function withXfPath(ctx, m, fn) {
 }
 
 // view: {K, W, H, ox, oy, bg}；画布像素 = (ox + x/2*K, oy + y/2*K)
+// 这一帧建筑的样子：bg = working（屏幕和灯亮着）/ off；rail = 她站在台子上（栏杆画在她前面）
+function sceneOf(sk, e) {
+  if (sk.scene) return sk.scene;
+  const { clip, f } = e;
+  return { bg: (clip === 'working_pre' && f < 8) || (clip === 'working_pst' && f > 64) ? 'off' : 'working',
+    rail: (clip === 'working_pre' && f >= 35) || (clip === 'working_pst' && f < 36) || clip.includes('loop') };
+}
+function applyXf(ctx, xf) { if (xf) { ctx.translate(xf.x, xf.y); ctx.scale(xf.sx, xf.sy); ctx.translate(-xf.x, -xf.y); } }
 function drawFrame(canvas, gi, st, view) {
-  const { clip, f } = SEQ[gi];
-  const sk = skeleton(clip, f);
+  const sk = frameSk(gi), sc = sceneOf(sk, SEQ[gi]);
   const ctx = canvas.getContext('2d');
   const K = view.K;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -372,25 +395,34 @@ function drawFrame(canvas, gi, st, view) {
   if (view.bgColor) { ctx.fillStyle = view.bgColor; ctx.fillRect(0, 0, canvas.width, canvas.height); }
   const bx = view.ox - 164 * K, by = view.oy - 293 * K;
   const img = n => { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(IMG[n], bx, by, 294 * K, 307 * K); };
+  const charXf = () => ctx.setTransform(K / 2, 0, 0, K / 2, view.ox, view.oy);
   if (view.bg) {
-    const working = !((clip === 'working_pre' && f < 8) || (clip === 'working_pst' && f > 64));
-    img(working ? 'back_working' : 'back');
-    if (!sk.helmet) img('bld_helmet');
+    img(sc.bg === 'working' ? 'back_working' : 'back');
+    if (sc.mon) { ctx.setTransform(K, 0, 0, K, bx, by); drawMonitor(ctx, sc.mon); ctx.setTransform(1, 0, 0, 1, 0, 0); }
+    if (sk.none || !sk.helmet) img('bld_helmet');
   }
-  ctx.setTransform(K / 2, 0, 0, K / 2, view.ox, view.oy);
-  const rail = view.bg && ((clip === 'working_pre' && f >= 35) || (clip === 'working_pst' && f < 36) || clip.includes('loop'));
-  drawCharacter(ctx, sk, st, gi);
+  if (!sk.none) {
+    if (sk.fx) drawCharFx(ctx, canvas, view, sk, st, gi);
+    else { charXf(); applyXf(ctx, sk.xf); drawCharacter(ctx, sk, st, gi); }
+  }
+  if (sc.over) { charXf(); sc.over(ctx); }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  if (rail) img('front');
+  if (view.bg && sc.rail) img('front');
+  if (sc.top) { charXf(); sc.top(ctx); ctx.setTransform(1, 0, 0, 1, 0, 0); }
   return sk;
 }
 
 // 从头按顺序推进到第 gi 帧（保证摆动状态连续）
 let ST = null, STI = -1;
 function advance(gi) {
-  if (!ST || gi <= STI) { ST = newState(); STI = -1; }
-  const from = Math.max(STI + 1, gi - 45);
-  for (let i = from; i <= gi; i++) { const { clip, f } = SEQ[i]; stepSim(ST, skeleton(clip, f), i === from && STI < 0 || i !== STI + 1 && i === from); STI = i; }
+  if (!ST || gi <= STI) { ST = newState(); STI = -1; ST.fresh = true; }
+  let from = STI + 1;
+  if (gi - from > 45) { from = gi - 45; ST.fresh = true; }
+  for (let i = from; i <= gi; i++) {
+    const sk = frameSk(i);
+    if (sk.none) ST.fresh = true; else { stepSim(ST, sk, ST.fresh); ST.fresh = false; }
+    STI = i;
+  }
   return ST;
 }
 function renderFrame(gi, view) {

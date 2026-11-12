@@ -1,0 +1,322 @@
+'use strict';
+// 常驻流程：啾啾住在控制器上。没磁盘时在屏幕里睡觉，磁盘送到就从屏幕里出来；
+// 没活时摘了头盔待机，有活戴头盔干活，每半个周期吃一个菠菜叶包的三角米团，磁盘用完回屏幕。
+// 摘戴头盔和干活用原版的帧；待机、吃米团、挥手是在原版站姿上自己摆的姿势（手臂用两段骨骼去够目标点）。
+
+const rawOf = (clip, f) => SK.anims[clip][f].map(e => e.slice());
+const symOf = e => SK.symbols[e[0]];
+function shiftRaw(raw, dx, dy, pred) { for (const e of raw) if (!pred || pred(symOf(e))) { e[6] += dx; e[7] += dy; } return raw; }
+function lerpRaw(A, B, t) { return A.map((a, i) => { const o = a.slice(), b = B[i]; for (let k = 2; k < 8; k++) o[k] = lerp(a[k], b[k], t); o[1] = t < 0.5 ? a[1] : b[1]; return o; }); }
+// 右臂（画面右边那条）整条挪到身体前面：捧东西的时候两只手都要在身前
+function armsFront(raw) { const o = [0, 1, 11, 12, 2, 3, 4, 5, 6, 13, 7, 8, 9, 10]; return o.map(i => raw[i]); }
+const ramp = (i, a, b) => smooth(clamp((i - a) / (b - a), 0, 1));
+const rnd = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+
+let PLAT = null, RELAX = null;      // 台子上的两个站姿：原版戴头盔前那一下（手臂张开）、放松站着
+const HIP = { x: 71.14, y: -163.7 };   // 站在台子上时胯的位置
+const CHEST = { x: HIP.x + 14, y: HIP.y - 70 }, FEET = { x: HIP.x, y: HIP.y + 64 };
+const SCREEN = { x: -223, y: -288.6 };  // 左边那块屏幕的中心（角色坐标）
+
+// 手臂去够一个点。o = {x, y（手腕目标，相对胯，画面坐标）, ang（手指朝向，度：0 朝下、90 朝左、180 朝上、-90 朝右）, frame（手型）, l1, l2}，w = 0..1 混合
+function armPose(sk, k, o, w) {
+  if (!o || w <= 0) return;
+  const arm = sk.lr[k], S = arm.S, L1 = o.l1 || 40, L2 = o.l2 || 30;
+  const Wt = { x: sk.hips.x + o.x, y: sk.hips.y + o.y };
+  const dx = Wt.x - S.x, dy = Wt.y - S.y, d = Math.hypot(dx, dy) || 1, dd = clamp(d, Math.abs(L1 - L2) + 1, L1 + L2 - 0.5);
+  const a = (L1 * L1 - L2 * L2 + dd * dd) / (2 * dd), h = Math.sqrt(Math.max(0, L1 * L1 - a * a)), ux = dx / d, uy = dy / d;
+  // 两个解里选手肘朝外、朝下的那个
+  const side = k ? 1 : -1, cand = [1, -1].map(b => ({ x: S.x + ux * a - uy * h * b, y: S.y + uy * a + ux * h * b }));
+  const sc = e => (e.x - S.x) * side + (e.y - S.y) * 0.8;
+  const E2 = sc(cand[0]) >= sc(cand[1]) ? cand[0] : cand[1], W2 = { x: S.x + ux * dd, y: S.y + uy * dd };
+  const m = k ? -1 : 1, th0 = Math.atan2(-arm.hm.c, arm.hm.d); let th1 = (o.ang || 0) * Math.PI / 180;
+  while (th1 - th0 > Math.PI) th1 -= 2 * Math.PI; while (th1 - th0 < -Math.PI) th1 += 2 * Math.PI;
+  const th = lerp(th0, th1, w), fr = w > 0.5 && o.frame != null ? o.frame : arm.handFrame;
+  arm.E = { x: lerp(arm.E.x, E2.x, w), y: lerp(arm.E.y, E2.y, w) };
+  const W = { x: lerp(arm.W.x, W2.x, w), y: lerp(arm.W.y, W2.y, w) };
+  const hm = { a: m * Math.cos(th), b: m * Math.sin(th), c: -Math.sin(th), d: Math.cos(th), tx: 0, ty: 0 };
+  const wr = WRIST[fr] || [0, 0], q = ap(hm, wr[0], wr[1]); hm.tx = W.x - q.x; hm.ty = W.y - q.y;
+  arm.hm = hm; arm.handFrame = fr; arm.W = W;
+}
+
+// 在台子上摆一个姿势。o: base（0 放松 .. 1 手臂张开）、bob（上身起伏）、hop（整个人上下）、tilt（歪头，度）、flip（脸朝左）、
+// arms [左, 右]、aw（手臂混合 0..1）、front（右臂在身前）、expr、props、xf、fx、scene
+function pose(o) {
+  let raw = o.base ? lerpRaw(RELAX, PLAT, o.base) : RELAX.map(e => e.slice());
+  if (o.bob) shiftRaw(raw, 0, o.bob, s => s !== 'leg');
+  if (o.hop) shiftRaw(raw, 0, o.hop);
+  if (o.front) raw = armsFront(raw);
+  const sk = skeletonRaw(raw, true);
+  sk.clip = 'flow'; sk.f = 0; sk.hk = 0;
+  if (o.tilt) sk.head.tilt += o.tilt * Math.PI / 180;
+  if (o.flip) sk.head.flip = true;
+  if (o.arms) { const aw = o.aw == null ? 1 : o.aw; armPose(sk, 0, o.arms[0], aw); armPose(sk, 1, o.arms[1], aw); }
+  sk.expr = o.expr || {}; sk.props = o.props; sk.xf = o.xf; sk.fx = o.fx;
+  sk.scene = Object.assign({ bg: 'off', rail: true }, o.scene);
+  return sk;
+}
+const breathe = i => 1.3 * Math.sin(i * 2 * Math.PI / 75);
+const blinkAt = (i, list) => { for (const b of list) { if (i === b || i === b + 2) return 0.55; if (i === b + 1) return 1; } return 0; };
+
+// ---------------- 道具 ----------------
+function star4(ctx, x, y, r, col) {
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, rr = i % 2 ? r * 0.28 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+  ctx.closePath(); ctx.fillStyle = col; ctx.fill();
+}
+// 数据磁盘（示意画法）
+function drawDisk(ctx, s, glow) {
+  ctx.save(); ctx.scale(s, s);
+  if (glow) { ctx.shadowColor = 'rgba(120,220,255,0.9)'; ctx.shadowBlur = 14 * glow; }
+  ctx.beginPath(); ctx.moveTo(-13, -13); ctx.lineTo(9, -13); ctx.lineTo(13, -9); ctx.lineTo(13, 13); ctx.lineTo(-13, 13); ctx.closePath();
+  ctx.fillStyle = '#3bb4ea'; ctx.fill(); ctx.shadowBlur = 0;
+  ctx.lineWidth = LW; ctx.lineJoin = 'round'; ctx.strokeStyle = C.ink; ctx.stroke();
+  ctx.fillStyle = '#1c2a6b'; ctx.fillRect(-7, -12, 12, 8); ctx.fillStyle = '#bfe9ff'; ctx.fillRect(0.5, -11, 3, 6);
+  ctx.fillStyle = '#f4fbff'; ctx.fillRect(-8.5, 0, 17, 11);
+  ctx.strokeStyle = '#8fb9da'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-6, 4); ctx.lineTo(6, 4); ctx.moveTo(-6, 7.5); ctx.lineTo(3, 7.5); ctx.stroke();
+  ctx.restore();
+}
+// 菠菜叶包着的三角米团。bites = 已经咬了几口（0..2）
+const BITES = [[[-1, -27, 12.5], [9, -19, 7]], [[13, -10, 14], [-4, -13, 9.5]]];
+function drawRiceBall(ctx, bites = 0, s = 1) {
+  ctx.save(); ctx.scale(s, s); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const tri = () => { ctx.beginPath(); ctx.moveTo(-9, -19); ctx.arcTo(0, -31, 9, -19, 9.5); ctx.arcTo(31, 20, 12, 20, 9.5); ctx.arcTo(-31, 20, -22, 5, 9.5); ctx.closePath(); };
+  const cuts = BITES.slice(0, bites).flat();
+  ctx.save();
+  for (const [x, y, r] of cuts) { ctx.beginPath(); ctx.rect(-80, -80, 160, 160); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.clip('evenodd'); }
+  tri(); ctx.fillStyle = '#fffdf7'; ctx.fill();
+  ctx.save(); tri(); ctx.clip();
+  // 米粒
+  ctx.strokeStyle = '#d3d9ea'; ctx.lineWidth = 1.3;
+  for (const [x, y, a] of [[-4, -17, 0.4], [4, -13, -0.5], [-9, -8, -0.3], [1, -6, 0.7], [9, -4, 0.2], [-14, 1, 0.5], [15, 5, -0.6]]) { ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * 2, y - Math.sin(a) * 2); ctx.lineTo(x + Math.cos(a) * 2, y + Math.sin(a) * 2); ctx.stroke(); }
+  // 菠菜叶：从底下往上包住大半个米团
+  ctx.beginPath(); ctx.moveTo(-34, 26); ctx.lineTo(-26, 11); ctx.bezierCurveTo(-18, 12, -12, -1, 0, -3); ctx.bezierCurveTo(12, -1, 18, 12, 26, 11); ctx.lineTo(34, 26); ctx.closePath();
+  const g = ctx.createLinearGradient(0, -3, 0, 22); g.addColorStop(0, '#4cb154'); g.addColorStop(1, '#2f8a43');
+  ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = LW * 0.8; ctx.strokeStyle = C.ink; ctx.stroke();
+  ctx.strokeStyle = '#9fe07d'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(0, 20); ctx.lineTo(0, 1);
+  for (const [y, dx, dy] of [[15, 13, -6], [9, 9, -6]]) { ctx.moveTo(0, y); ctx.lineTo(dx, y + dy); ctx.moveTo(0, y); ctx.lineTo(-dx, y + dy); }
+  ctx.stroke();
+  ctx.restore();
+  tri(); ctx.lineWidth = LW; ctx.strokeStyle = C.ink; ctx.stroke();
+  // 咬过的缺口也描边
+  ctx.save(); tri(); ctx.clip();
+  for (const [x, y, r] of cuts) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.lineWidth = LW * 2; ctx.strokeStyle = C.ink; ctx.stroke(); }
+  ctx.restore();
+  ctx.restore();
+  ctx.restore();
+}
+function drawNote(ctx, x, y, s, a) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.globalAlpha = a; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const p = () => { ctx.beginPath(); ctx.ellipse(-3, 8, 5, 3.8, -0.4, 0, Math.PI * 2); ctx.moveTo(1.2, 7); ctx.lineTo(1.2, -9); ctx.quadraticCurveTo(7, -7, 8, -1); };
+  p(); ctx.lineWidth = 5.4; ctx.strokeStyle = C.ink; ctx.stroke(); ctx.fillStyle = C.ink; ctx.fill();
+  p(); ctx.lineWidth = 2.2; ctx.strokeStyle = '#bfe6ff'; ctx.stroke(); ctx.beginPath(); ctx.ellipse(-3, 8, 4, 2.8, -0.4, 0, Math.PI * 2); ctx.fillStyle = '#bfe6ff'; ctx.fill();
+  ctx.restore();
+}
+function drawOrb(ctx, x, y, r, a = 1) {
+  if (r <= 0 || a <= 0) return;
+  ctx.save(); ctx.globalAlpha = a; ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r * 2.6);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.22, 'rgba(170,235,255,0.95)'); g.addColorStop(0.5, 'rgba(60,160,255,0.45)'); g.addColorStop(1, 'rgba(40,120,255,0)');
+  ctx.beginPath(); ctx.arc(x, y, r * 2.6, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
+  ctx.restore();
+  ctx.save(); ctx.globalAlpha = a; star4(ctx, x, y, r * 1.5, 'rgba(255,255,255,0.9)'); ctx.restore();
+}
+// 蓝光在屏幕和台子之间飞的路线，u：0 = 屏幕，1 = 她胸口
+function orbAt(u) { const c = { x: -70, y: -470 }, v = 1 - u; return { x: v * v * SCREEN.x + 2 * v * u * c.x + u * u * CHEST.x, y: v * v * SCREEN.y + 2 * v * u * c.y + u * u * CHEST.y }; }
+function orbFlight(u, gi, dir = 1) {
+  return ctx => {
+    for (let k = 9; k >= 1; k--) { const p = orbAt(clamp(u - dir * k * 0.035, 0, 1)); drawOrb(ctx, p.x + (rnd(gi * 7 + k) - 0.5) * 6, p.y + (rnd(gi * 13 + k) - 0.5) * 6, 9 * (1 - k / 10), 0.5 * (1 - k / 10)); }
+    const p = orbAt(u); drawOrb(ctx, p.x, p.y, 13, 1);
+  };
+}
+
+// 屏幕上的小鲸鱼（在建筑图的像素坐标里画）。m = {lit 屏幕亮度 0..1, whale: 'sleep' | 'wake' | null, t, flash}
+const MON = { o: [24.3, 119], u: [39, -7], v: [17.4, 66.4] };
+function drawMonitor(ctx, m) {
+  const ul = Math.hypot(MON.u[0], MON.u[1]), vl = Math.hypot(MON.v[0], MON.v[1]);
+  ctx.save();
+  ctx.transform(MON.u[0] / ul, MON.u[1] / ul, MON.v[0] / vl, MON.v[1] / vl, MON.o[0], MON.o[1]);
+  ctx.beginPath(); ctx.rect(0.8, 0.8, ul - 1.6, vl - 1.6); ctx.clip();
+  const lit = m.lit || 0;
+  if (lit > 0) {
+    const g = ctx.createLinearGradient(0, 0, 0, vl);
+    g.addColorStop(0, `rgba(60,150,235,${0.75 * lit})`); g.addColorStop(1, `rgba(24,60,150,${0.75 * lit})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, ul, vl);
+  }
+  if (m.whale) {
+    const sleep = m.whale === 'sleep', t = m.t || 0, a = (sleep ? 0.62 + 0.14 * Math.sin(t / 14) : 1) * (m.wa == null ? 1 : m.wa);
+    ctx.save(); ctx.translate(ul * 0.47, vl * 0.56 + (sleep ? Math.sin(t / 14) * 0.6 : -1.2 * Math.abs(Math.sin(t / 2.2))));
+    ctx.rotate(0.12); ctx.scale(1.02, 1.02);
+    ctx.globalAlpha = a; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.shadowColor = 'rgba(120,220,255,0.9)'; ctx.shadowBlur = 5;
+    ctx.beginPath(); whalePath(ctx); ctx.fillStyle = 'rgba(70,160,235,0.28)'; ctx.fill();
+    ctx.lineWidth = 1.25; ctx.strokeStyle = '#a8e6ff'; ctx.stroke();
+    ctx.beginPath();
+    if (sleep) { ctx.moveTo(-8.2, 0.2); ctx.quadraticCurveTo(-6.5, 2, -4.8, 0.2); ctx.lineWidth = 1.1; ctx.stroke(); }
+    else { ctx.arc(-6.5, 0.3, 1.25, 0, Math.PI * 2); ctx.fillStyle = '#e6faff'; ctx.fill(); }
+    if (sleep) {
+      // z z
+      for (let k = 0; k < 2; k++) {
+        const ph = ((t / 46) + k * 0.5) % 1, zx = 2 + ph * 9 + k * 1.5, zy = -11 - ph * 13, zs = 2.2 + ph * 1.8;
+        ctx.globalAlpha = a * Math.sin(ph * Math.PI);
+        ctx.beginPath(); ctx.moveTo(zx - zs, zy - zs); ctx.lineTo(zx + zs, zy - zs); ctx.lineTo(zx - zs, zy + zs); ctx.lineTo(zx + zs, zy + zs); ctx.lineWidth = 1.1; ctx.stroke();
+      }
+    } else {
+      // 喷水
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(-3, -9.5); ctx.quadraticCurveTo(-3, -13, -6.5, -13.5); ctx.moveTo(-2.4, -9.5); ctx.quadraticCurveTo(-2, -13, 1.2, -13.8); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  if (m.flash) { ctx.fillStyle = `rgba(200,240,255,${m.flash})`; ctx.fillRect(0, 0, ul, vl); }
+  ctx.restore();
+}
+
+// 角色画到离屏画布上，做成全息的样子再贴回去。fx = {holo 0..1, sx, sy, white, glitch}
+let FXCV = null;
+function drawCharFx(ctx, canvas, view, sk, st, gi) {
+  const fx = sk.fx, K = view.K, W = canvas.width, H = canvas.height;
+  if (!FXCV) FXCV = document.createElement('canvas');
+  if (FXCV.width !== W || FXCV.height !== H) { FXCV.width = W; FXCV.height = H; }
+  const o = FXCV.getContext('2d');
+  o.setTransform(1, 0, 0, 1, 0, 0); o.globalCompositeOperation = 'source-over'; o.clearRect(0, 0, W, H);
+  o.setTransform(K / 2, 0, 0, K / 2, view.ox, view.oy); applyXf(o, sk.xf); drawCharacter(o, sk, st, gi);
+  o.setTransform(1, 0, 0, 1, 0, 0);
+  const h = fx.holo || 0;
+  if (h > 0) {
+    o.globalCompositeOperation = 'source-atop';
+    o.fillStyle = `rgba(105,210,255,${0.78 * h})`; o.fillRect(0, 0, W, H);
+    if (fx.white) { o.fillStyle = `rgba(235,250,255,${fx.white})`; o.fillRect(0, 0, W, H); }
+    o.globalCompositeOperation = 'destination-out'; o.fillStyle = `rgba(0,0,0,${0.5 * h})`;
+    const gap = 3.4 * K; for (let y = -((gi * 0.9 * K) % gap); y < H; y += gap) o.fillRect(0, y, W, gap * 0.38);
+    o.globalCompositeOperation = 'source-over';
+  }
+  const ax = view.ox + CHEST.x / 2 * K, ay = view.oy + CHEST.y / 2 * K;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.translate(ax, ay); ctx.scale(fx.sx == null ? 1 : fx.sx, fx.sy == null ? 1 : fx.sy); ctx.translate(-ax, -ay);
+  if (h > 0) { ctx.save(); ctx.filter = `blur(${(2.2 * K * h).toFixed(1)}px)`; ctx.globalAlpha = 0.75 * h; ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(FXCV, 0, 0); ctx.restore(); }
+  const nb = 16, bh = H / nb, gl = (fx.glitch || 0) * K;
+  for (let b = 0; b < nb; b++) {
+    const r = rnd(gi * 17 + b * 3), off = gl && r > 0.72 ? (rnd(gi * 5 + b) - 0.5) * 2 * gl : 0;
+    ctx.drawImage(FXCV, 0, Math.floor(b * bh), W, Math.ceil(bh), off, Math.floor(b * bh), W, Math.ceil(bh));
+  }
+  ctx.restore();
+}
+// 化成蓝光的进度 d：0 = 实体，1 = 完全收成一个光点
+function holoFx(d) {
+  const a = ramp(d, 0, 0.42), b = ramp(d, 0.42, 0.74), c = ramp(d, 0.74, 1);
+  return { holo: a, glitch: 5 * a * (1 - c), sx: lerp(lerp(1, 0.07, b), 0.02, c), sy: lerp(lerp(1, 1.1, b), 0.03, c), white: 0.75 * b };
+}
+
+// ---------------- 流程 ----------------
+function buildFlow(SEQ) {
+  PLAT = rawOf('working_pre', 46);
+  RELAX = shiftRaw(rawOf('working_pre', 0), HIP.x - (-2.91), HIP.y - (-62.7));
+  let cap = '';
+  const seg = (n, fn) => { for (let i = 0; i < n; i++) { const gi = SEQ.length; SEQ.push({ clip: 'flow', f: gi, cap, make: () => fn(i, n, gi) }); } };
+  const van = (clip, f0, f1, sceneFn) => { for (let f = f0; f <= f1; f++) SEQ.push({ clip, f, cap, scene: Object.assign({ bg: 'working', rail: true }, sceneFn ? sceneFn(f) : null) }); };
+  const none = scene => ({ none: true, scene: Object.assign({ bg: 'off', rail: false }, scene) });
+
+  // 1. 没磁盘：屏幕里的小鲸鱼在睡觉；磁盘送到，它醒了
+  cap = '没有磁盘：她在屏幕里睡觉';
+  seg(40, (i, n, gi) => none({ mon: { lit: 0.22, whale: 'sleep', t: gi } }));
+  cap = '磁盘送到：登场';
+  seg(16, (i, n, gi) => none({ mon: { lit: lerp(0.22, 1, ramp(i, 0, 8)), whale: 'wake', t: gi, flash: i > 11 ? (i - 11) / 5 * 0.8 : 0 } }));
+  // 2. 登场：蓝光从屏幕飞到台子上，展开成她
+  seg(14, (i, n, gi) => none({ mon: { lit: lerp(1, 0, ramp(i, 0, 12)), flash: Math.max(0, 0.8 - i * 0.2) }, top: orbFlight(ramp(i, 0, 13), gi) }));
+  seg(20, (i, n, gi) => { const d = 1 - (i + 1) / 20; return pose({ fx: holoFx(d), expr: { blink: 1 }, scene: { top: ctx => drawOrb(ctx, CHEST.x, CHEST.y, 13 * ramp(d, 0.55, 1), 1) } }); });
+  seg(14, (i, n) => { const s = Math.sin(clamp(i / 9, 0, 1) * Math.PI); return pose({ xf: { x: FEET.x, y: FEET.y, sx: 1 + 0.045 * s, sy: 1 - 0.06 * s }, expr: { blink: i < 4 ? 1 : i < 6 ? 0.55 : 0, mouth: i > 5 ? 'open' : 'smile' } }); });
+
+  // 3. 待机
+  cap = '待机：没活的时候摘了头盔待着';
+  const idle = (n, o = {}) => seg(n, (i, nn, gi) => {
+    const look = o.look && i >= o.look[0] && i < o.look[1];
+    const hum = o.hum ? ramp(i, o.hum[0], o.hum[0] + 8) * (1 - ramp(i, o.hum[1] - 8, o.hum[1])) : 0, ht = o.hum ? i - o.hum[0] : 0;
+    const notes = ctx => {
+      if (!hum) return;
+      for (let k = 0; k < 3; k++) { const ph = ((ht / 46) + k / 3) % 1; drawNote(ctx, HIP.x + 122 + ph * 30 + Math.sin(ph * 7 + k) * 8, HIP.y - 150 - ph * 70, 1.7 - ph * 0.3, Math.sin(ph * Math.PI) * hum); }
+    };
+    return pose({ bob: breathe(gi) + (hum ? -1.2 * hum * Math.abs(Math.sin(ht * Math.PI / 15)) : 0), tilt: 5.5 * hum * Math.sin(ht * Math.PI / 15), flip: look,
+      expr: { blink: blinkAt(i, o.blinks || []), eyes: hum > 0.5 ? 'happy' : 'open', mouth: hum > 0.5 ? 'open' : 'smile' }, scene: { over: notes } });
+  });
+  idle(150, { blinks: [18, 128], look: [36, 70], hum: [78, 132] });
+
+  // 4. 有活了：戴头盔干活
+  cap = '有活了：戴上头盔开工';
+  const helmetOn = () => { seg(8, (i, n, gi) => pose({ base: ramp(i + 1, 0, 8), bob: breathe(gi) * (1 - (i + 1) / 8), scene: { bg: 'working' } })); van('working_pre', 47, 72); };
+  const helmetOff = () => { van('working_pst', 0, 26, f => ({ bg: f < 22 ? 'working' : 'off' })); seg(8, (i, n, gi) => pose({ base: 1 - ramp(i + 1, 0, 8) })); };
+  helmetOn();
+  van('working_loop_1', 0, 63); van('working_loop_3', 0, 74);
+  cap = '到点吃米团：做完手上这件，摘头盔';
+  helmetOff();
+
+  // 5. 吃米团
+  cap = '吃米团：数据磁盘变成菠菜叶包的三角米团';
+  const HOLD = { x: 30, y: -70 }, MOUTHP = { x: 41, y: -89 }, CHEW = { x: 37, y: -78 }, BS = 1.1;
+  const B0 = 44, BL = 27, EATN = B0 + BL * 3 + 16;
+  seg(EATN, (i, n, gi) => {
+    const up = ramp(i, 1, 9), down = ramp(i, n - 13, n - 3), aw = up * (1 - down);
+    let c = { x: HOLD.x, y: HOLD.y }, bites = 0, mouth = 'smile', eyes = 'open', blush = 0, tilt = 0, hopv = 0, gone = false;
+    const b = Math.floor((i - B0) / BL), bi = (i - B0) % BL;
+    if (i >= 30 && i < 40) hopv = -7 * Math.sin((i - 30) / 10 * Math.PI);
+    if (i >= 26 && i < B0) { mouth = 'open'; eyes = i < 40 ? 'wide' : 'open'; }
+    if (i >= B0 && b < 3) {
+      const r = ramp(bi, 0, 6), l = ramp(bi, 8, 13);
+      const from = b === 0 ? HOLD : CHEW;
+      c = { x: lerp(lerp(from.x, MOUTHP.x, r), CHEW.x, l), y: lerp(lerp(from.y, MOUTHP.y, r), CHEW.y, l) };
+      bites = b + (bi >= 7 ? 1 : 0);
+      if (bi >= 2 && bi < 7) mouth = 'open';
+      if (bi >= 7) { mouth = Math.floor((bi - 7) / 3) % 2 ? 'chew1' : 'chew2'; eyes = 'happy'; blush = 0.7; tilt = 2.2 * Math.sin((bi - 7) * Math.PI / 3); }
+      if (bi >= 5 && bi < 9) tilt += 4;
+    }
+    if (i >= B0 + BL * 3) { bites = 3; eyes = 'happy'; mouth = i < n - 6 ? 'open' : 'smile'; blush = 0.5; hopv = -6 * Math.sin(clamp((i - (B0 + BL * 3)) / 10, 0, 1) * Math.PI); }
+    gone = bites >= 3;
+    const isDisk = i < 23, pop = i < 23 ? ramp(i, 5, 10) : 1, sq = i >= 16 && i < 23 ? 1 - 0.12 * Math.sin((i - 16) / 7 * Math.PI * 2) : 1;
+    const hx = isDisk ? 17 : 25, hy = isDisk ? 8 : 13;
+    const props = [];
+    if (i >= 5 && !gone) props.push({ layer: 'top', draw: ctx => {
+      ctx.save(); ctx.translate(HIP.x + c.x, HIP.y + c.y + hopv + breathe(gi));
+      if (isDisk) drawDisk(ctx, 1.2 * pop * sq, 1); else { ctx.rotate(0.06); drawRiceBall(ctx, bites, BS * (i < 27 ? lerp(1.25, 1, (i - 23) / 4) : 1)); }
+      ctx.restore();
+    } });
+    if (i >= 21 && i < 29) props.push({ layer: 'top', draw: ctx => {
+      const t = (i - 21) / 8, x = HIP.x + c.x, y = HIP.y + c.y + hopv;
+      ctx.save(); ctx.globalAlpha = 1 - t * t;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, 20 + 34 * t); g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(0.5, 'rgba(190,240,255,0.6)'); g.addColorStop(1, 'rgba(120,200,255,0)');
+      ctx.beginPath(); ctx.arc(x, y, 20 + 34 * t, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
+      for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + 0.3, rr = 20 + 40 * t; star4(ctx, x + Math.cos(a) * rr, y + Math.sin(a) * rr, 8 * (1 - t) + 2, k % 2 ? '#fff6a8' : '#ffffff'); }
+      ctx.restore();
+    } });
+    if (i >= B0 + BL * 3 && i < n - 2) props.push({ layer: 'top', draw: ctx => {
+      const t = (i - (B0 + BL * 3)) / (n - 2 - (B0 + BL * 3));
+      ctx.save(); ctx.globalAlpha = Math.sin(t * Math.PI);
+      for (const [dx, dy, r] of [[-70, -215, 9], [118, -205, 11], [104, -150, 7]]) star4(ctx, HIP.x + dx, HIP.y + dy - t * 10, r, '#fff6a8');
+      ctx.restore();
+    } });
+    return pose({ bob: breathe(gi), hop: hopv, tilt, front: i >= 2 && i < n - 4, aw, expr: { eyes, mouth, blush, blink: blinkAt(i, [12]) },
+      arms: [{ x: c.x - hx, y: c.y + hy, ang: -125, frame: 10 }, { x: c.x + hx, y: c.y + hy, ang: 125, frame: 10 }], props });
+  });
+
+  // 6. 吃完再开工
+  cap = '吃完再戴头盔开工';
+  helmetOn();
+  van('working_loop_5', 0, 60);
+  cap = '磁盘用完：做完手上这件，摘头盔';
+  helmetOff();
+
+  // 7. 退场：挥挥手，化成蓝光回屏幕
+  cap = '退场：挥挥手，化成蓝光回到屏幕里';
+  seg(40, (i, n, gi) => {
+    const aw = ramp(i, 0, 8), wv = Math.sin((i - 8) * Math.PI / 5.5);
+    return pose({ bob: breathe(gi), aw, tilt: 3 * aw, expr: { eyes: i > 6 ? 'happy' : 'open', mouth: 'open' },
+      arms: [null, { x: 118 + 5 * wv, y: -138, ang: 180 + 20 * wv, frame: 0, l1: 54, l2: 42 }] });
+  });
+  seg(20, (i, n, gi) => {
+    const d = (i + 1) / 20, wv = Math.sin((i + 32) * Math.PI / 5.5);
+    return pose({ bob: breathe(gi), tilt: 3, fx: holoFx(d), expr: { eyes: 'happy', mouth: 'open' }, arms: [null, { x: 118 + 5 * wv, y: -138, ang: 180 + 20 * wv, frame: 0, l1: 54, l2: 42 }],
+      scene: { top: ctx => drawOrb(ctx, CHEST.x, CHEST.y, 13 * ramp(d, 0.55, 1), 1) } });
+  });
+  seg(14, (i, n, gi) => none({ mon: { lit: lerp(0, 1, ramp(i, 4, 13)), flash: i === 13 ? 0.9 : 0 }, top: orbFlight(1 - ramp(i, 0, 13), gi, -1) }));
+  cap = '没有磁盘：屏幕上留一只睡着的小鲸鱼';
+  seg(50, (i, n, gi) => none({ mon: { lit: lerp(1, 0.22, ramp(i, 0, 16)), whale: i < 12 ? 'wake' : 'sleep', t: gi, wa: i < 12 ? 1 : ramp(i, 12, 18) * 0.9 + 0.1, flash: Math.max(0, 0.9 - i * 0.2) } }));
+}

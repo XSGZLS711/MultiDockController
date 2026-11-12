@@ -44,3 +44,12 @@ Lucian 对 v3 的意见：「手势也要完美复刻原版复制人的手势，
 - 第 20、22 号手型只在 `working_loop_2` 里出现，预览片没有这一段。
 - 预览：`docs/art-preview/vec/whale-vector-v4.mp4`、`whale-vector-v4-stills.png`、`whale-vector-v4-run-compare.png`（同一帧 v3 和 v4）、`whale-vector-v4-hands.png`；共享盘 `/mnt/project-files/multidock-controller/vec/v4/`。等 Lucian 看。
 - 还没做：导出成游戏里的 kanim、吃数据磁盘那一段。
+
+## 常驻流程 v1（2026-11-13，同一讨论串，已改名「让啾啾常驻远程控制器」）
+Lucian 认可了 v4（「好的非常好」），接着要啾啾常驻在控制器上：没磁盘丝滑退场；有磁盘没活就摘了头盔待着，有活再戴上；大约每半个周期吃一个三角形的菠菜包米团，吃完再开工。让我构思。
+- 我提的构思（已发给他，等他定）：她是控制器用数据磁盘投影出来的。登场是蓝光从左边屏幕飞到台子上展开；待机不扣磁盘；一件活做完先戴着头盔等 6 秒左右再摘；米团按游戏时钟每周期开头和正中各一次（不往存档里存东西，多台错开几秒），不打断手上的活，吃的 4 秒里新活等着，只是画面不额外扣磁盘；退场是挥手后化成蓝光回屏幕，屏幕上留一只睡着的小鲸鱼。另给了一个备选退场（变成小鲸鱼扎进台面）。
+- 预览：`docs/art-preview/vec/whale-resident-flow-v1.mp4`（857 帧，带每段的说明文字）和 `whale-resident-flow-v1-stills.png`；共享盘 `/mnt/project-files/multidock-controller/vec/flow-v1/`。
+- 代码：`flow.js`（`buildFlow` 排整段流程；`pose` 摆姿势；`armPose` 手臂够点；`drawRiceBall`、`drawDisk`、`drawMonitor`、`drawCharFx` 全息效果）。`rig.js` 拆出 `skeletonRaw`，序列里的帧可以是原版帧也可以是自己摆的（`frameSk`）；脸转向另一边的那一帧头发直接落到新位置（原来会被弹簧甩过去）。
+- 台子上的站姿：原版 `working_pre` 45 到 47 帧和 `working_pst` 24 到 26 帧是同一个姿势（手臂张开），所以原地摘戴头盔直接用 pre 47 到 72、pst 0 到 26；放松站姿是 `working_pre` 第 0 帧平移到台子上。
+- 数据磁盘是示意画法，进游戏可以换成游戏里的磁盘图。待机时停在上面的头盔和她的头顶有重叠（原版位置如此），没动。
+- 游戏里要做的（都还没做）：导出各段 kanim；`HologramOperator` 加待机、吃米团、登场退场几个状态和时钟；屏幕上的小鲸鱼图标要叠在建筑动画上。
