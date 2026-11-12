@@ -303,7 +303,7 @@ function drawDressBack(ctx, o) {
 // 四肢（世界坐标）
 // ====================================================================
 const ARM_W = 19, LEG_W = 21.5;
-const SLEEVE_K = 1.22, HAND_K = 1.24, SHOE_K = 1.12;   // 袖子、手、鞋跟着四肢一起放大
+const SLEEVE_K = 1.22, SHOE_K = 1.12;   // 袖子、鞋跟着四肢一起放大
 
 function upperArmCurve(arm) {
   // 长的上臂稍微带一点弧度，短的就是直的
@@ -345,29 +345,21 @@ function drawForearm(ctx, arm) {
   ctx.lineWidth = LW; ctx.lineCap = 'round'; ctx.strokeStyle = C.ink; ctx.stroke();
   ctx.restore();
 }
-function drawHand(ctx, arm) {
-  const { W, hd } = arm; const ang = Math.atan2(hd.y, hd.x), ts = arm.thumb || 1;
-  ctx.save(); ctx.translate(W.x, W.y); ctx.rotate(ang); ctx.scale(HAND_K * 0.9, ts * HAND_K);
-  const hl = LW / HAND_K;
-  if (arm.grip) {
-    // 握拳
-    const pts = [[-3, -7.4, 1], [6, -10.5], [15, -9.5], [20.5, -3], [20, 5], [14, 10], [5, 10], [-3, 7.4, 1]];
-    ctx.beginPath(); spline(ctx, pts, true); ctx.fillStyle = C.skin; ctx.fill();
-    ctx.beginPath(); spline(ctx, pts, false); ctx.lineWidth = hl; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = C.ink; ctx.stroke();
-    line(ctx, [[19.5, -2], [14.5, -1.5]], 1.2 / HAND_K); line(ctx, [[19.6, 3], [14.8, 3.2]], 1.2 / HAND_K);
-    // 大拇指压在外面
-    shape(ctx, [[4, 3], [10, 1.5], [15, 4.5], [13, 8.5], [6, 8]], C.skin, hl * 0.8);
-  } else {
-    // 大拇指
-    limb(ctx, [{ x: 4, y: 5 }, { x: 11, y: 12.5 }], 7.6, C.skin, { lw: hl });
-    // 手掌 + 并拢的手指（连指手套一样的圆手）
-    const pts = [[-3, -7.4, 1], [5, -10], [15, -10.2], [23, -6.5], [25.5, 0], [23, 6.5], [15, 9.4], [5, 9], [-3, 7.4, 1]];
-    ctx.beginPath(); spline(ctx, pts, true); ctx.fillStyle = C.skin; ctx.fill();
-    ctx.beginPath(); spline(ctx, pts, false); ctx.lineWidth = hl; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = C.ink; ctx.stroke();
-    line(ctx, [[25, -2.6], [19.5, -2.8]], 1.2 / HAND_K); line(ctx, [[25, 2.6], [19.5, 2.4]], 1.2 / HAND_K);
+// 手：手型和原版一一对应（hands_g7.js，键 = 原版 hand_paint 的帧号），直接套原版这一帧的变换 arm.hm。
+// skinOnly = 只填肤色那几块：先画整只手，再画小臂，最后只填一遍肤色，小臂的描边就不会横在手上，手腕处是连着的。
+function drawHand(ctx, arm, skinOnly) {
+  const m = arm.hm, layers = G7_HANDS[arm.handFrame] || G7_HANDS[0];
+  ctx.save(); ctx.transform(m.a, m.b, m.c, m.d, m.tx, m.ty);
+  for (const it of layers) {
+    if (skinOnly && it.c === 'ink') continue;
+    ctx.beginPath();
+    for (const poly of it.p) { poly.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); }
+    ctx.fillStyle = it.c === 'ink' ? C.ink : C.skin; ctx.fill('evenodd');
   }
   ctx.restore();
 }
+// 每种手型上，小臂该接到哪儿（手的局部坐标；手腕那一截的正中，往手里探进去一点）
+const WRIST = { 0: [5.5, 1], 1: [2.3, -1], 2: [5, 0], 10: [2, 0], 11: [1, -1], 12: [-3, 0], 20: [13, -1], 22: [13, 5], 52: [3, 8], 61: [1.8, -2] };
 
 // 腿：leg = {H, K, A, fwd:{x,y}（脚尖方向）, down:{x,y}}
 function drawLeg(ctx, leg) {

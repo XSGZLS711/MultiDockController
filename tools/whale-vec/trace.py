@@ -3,7 +3,7 @@
 # 做法：放大 4 倍 → 按颜色把每个像素归到 墨线/头发/皮肤/白/蓝/其他 → 取连通块 → 轮廓平滑后化简成多边形。
 # 墨线也是一层填色，所以线的粗细和设计稿一致。眼睛的虹膜、瞳孔、高光用拟合出来的椭圆，保证干净。
 # 下面按编号取的连通块（comp(HAIR,5) 之类）是对这张图数出来的，换图要重新对一遍。
-import cv2, numpy as np, json, os
+import cv2, numpy as np, json, os, math
 from scipy import ndimage as ndi
 HERE=os.path.dirname(os.path.abspath(__file__))
 im=cv2.imread(os.path.join(HERE,'../../docs/art-preview/rig3/G13-body34.png'))
@@ -186,3 +186,38 @@ def bb(name):
 for k in P: print(k,len(P[k]),sum(len(pl) for it in P[k] for pl in it['p']),bb(k))
 for nm,(x,y) in {'ahogeRoot':(955,497),'mouthL':(1068,1480),'mouthR':(1210,1480),'mouthBot':(1135,1503),'mole':(1220,1332)}.items(): print(nm,[round(v,1) for v in U(x,y)])
 open(os.path.join(HERE,'head_g13.js'),'w').write("'use strict';\n// 由 trace.py 从设计稿 G13 的头逐块描出来的矢量形状（头的局部坐标：原点 = 脖子根，y 向上为负）。不要手改，改 trace.py 重新生成。\nconst G13 = "+json.dumps({'C':C,'P':P},separators=(',',':'))+";\n")
+
+# ====================================================================
+# 手：设计稿 G7-hands.png 里的 10 只手，对应原版 hand_paint 的 10 个帧号（手型和原版一一对应）。
+# 每只手按原版那一帧的尺寸和枢轴摆进手的局部坐标（原点 = 手腕关节），所以直接套原版每帧的变换就行。
+# VF = 原版 hand_paint 各帧的 (中心 x, 中心 y, 宽, 高)，单位是 kanim 单位，取自 motion.json 的符号表。
+# ====================================================================
+HAND_KS = 0.72
+VF = {0: (2.0, 16.45, 66, 50), 1: (3.38, 14.6, 47, 51), 2: (6.6, 16.35, 49, 53), 10: (2.6, 11.77, 52, 42), 11: (3.3, 10.99, 53, 44), 12: (-3.67, 12.75, 51, 45),
+      20: (-1.55, 8.92, 62, 46), 22: (2.95, 15.2, 58, 40), 52: (7.28, 15.79, 65, 57), 61: (5.02, 18.48, 61, 62)}
+HB = [(105,137,305,295),(508,143,641,302),(852,136,1006,304),(1213,158,1363,282),(1579,154,1740,286),(130,565,287,703),(473,573,673,710),(838,582,1029,692),(1200,525,1392,723),(1575,538,1746,730)]
+g7=cv2.imread(os.path.join(HERE,'../../docs/art-preview/rig3/G7-hands.png'))
+HS=4; PAD=3; HANDS={}
+for n,(x0,y0,x1,y1) in zip([0,1,2,10,11,12,20,22,52,61],HB):
+    c=g7[y0-PAD:y1+PAD,x0-PAD:x1+PAD]; imw,imh=c.shape[1],c.shape[0]
+    c=cv2.resize(c,None,fx=HS,fy=HS,interpolation=cv2.INTER_CUBIC); c=cv2.bilateralFilter(c,9,40,5)
+    b,g,r=[c[...,i].astype(int) for i in range(3)]
+    green=(g>150)&(r<120)&(b<120); dark=(np.maximum(np.maximum(r,g),b)<110)&~green
+    l,k=ndi.label(~green); sil=l==(np.argmax(ndi.sum(~green,l,range(1,k+1)))+1); sil=ndi.binary_fill_holes(sil)
+    skin=sil&~dark
+    cx,cy,vw,vh=VF[n]; sc=math.sqrt(vw*vh/(imw*imh))      # 先按原版那一帧的面积对齐，再以手腕关节为中心整体缩到 HAND_KS
+    def UH(x,y,cx=cx,cy=cy,sc=sc,imw=imw,imh=imh): return ((cx+(x/HS-imw/2)*sc)*HAND_KS, (cy+(y/HS-imh/2)*sc)*HAND_KS)
+    def hp(m,sig=3.0):
+        out=[]
+        cs,_=cv2.findContours(m.astype(np.uint8),cv2.RETR_CCOMP,cv2.CHAIN_APPROX_NONE)
+        for q in cs:
+            if cv2.contourArea(q)<80: continue
+            p=smooth(q[:,0,:],sig); p=cv2.approxPolyDP(p.astype(np.float32).reshape(-1,1,2),0.45,True)[:,0,:]
+            out.append([[round(float(v),2) for v in UH(x+0.5,y+0.5)] for x,y in p])
+        return out
+    HANDS[n]=[{'c':'ink','p':hp(sil)},{'c':'skin','p':hp(skin)}]
+    # 手腕那一头（原点附近、垂直于手臂方向）的宽度，接手臂时要对上
+    ys,xs=np.nonzero(sil); ux,uy=UH(xs,ys)
+    top=uy<uy.min()+3
+    print('hand',n,'bbox x %.1f..%.1f y %.1f..%.1f'%(ux.min(),ux.max(),uy.min(),uy.max()),'wrist end: x %.1f..%.1f (width %.1f)'%(ux[top].min(),ux[top].max(),ux[top].max()-ux[top].min()))
+open(os.path.join(HERE,'hands_g7.js'),'w').write("'use strict';\n// 由 trace.py 从设计稿 G7-hands 描出来的 10 种手型，键 = 原版 hand_paint 的帧号（手的局部坐标：原点 = 手腕关节）。不要手改。\nconst G7_HANDS = "+json.dumps(HANDS,separators=(',',':'))+";\n")

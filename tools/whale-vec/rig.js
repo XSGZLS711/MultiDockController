@@ -21,7 +21,27 @@ const norm = (x, y) => { const l = Math.hypot(x, y) || 1; return { x: x / l, y: 
 
 // 腿在各帧里的膝盖/脚踝位置（腿的局部坐标，原点在胯）
 const LEGF = { 0: { K: [3, 28], A: [0, 55] }, 3: { K: [-1, 29], A: [-4, 58] }, 1: { K: [20, 20], A: [0, 40] }, 2: { K: [26, 15], A: [2, 30] } };
-const GRIP = new Set([1, 10, 11, 12]);
+// 她自己的肩膀在上身局部坐标里的位置（左、右）。原版跑步、探身时会把肩关节挪到它窄身子的中间甚至胸口，
+// 她的裙子肩膀是固定的，所以每帧把整条手臂平移，让肩根落回自己的肩上（允许偏 SH_TOL）。
+const HEAD_MIN = -100;
+const SHOULDER = [{ x: -24, y: -83 }, { x: 26, y: -85 }], SH_TOL = 4;
+function upperLocs(clip, f) {
+  const raw = SK.anims[clip][f], ti = SK.symbols.indexOf('torso'), ui = SK.symbols.indexOf('arm_upper');
+  const t = raw.find(e => e[0] === ti), T = inv({ a: t[2], b: t[3], c: t[4], d: t[5], tx: t[6], ty: t[7] });
+  return raw.filter(e => e[0] === ui).map(e => ap(T, e[6], e[7]));     // 按叠放顺序：前面的在先
+}
+// 画在前面的那条上臂是不是左肩。两个肩关节挤在一起分不出左右的帧，沿用最近一帧分得出的结果
+const _lf = {};
+function leftIsFront(clip, f) {
+  const key = clip + ':' + f; if (key in _lf) return _lf[key];
+  const n = SK.anims[clip].length; let res = true;
+  search: for (let d = 0; d < n; d++) for (const g of d ? [f - d, f + d] : [f]) {
+    if (g < 0 || g >= n) continue;
+    const u = upperLocs(clip, g);
+    if (u.length === 2 && Math.abs(u[0].x - u[1].x) >= 10) { res = u[0].x < u[1].x; break search; }
+  }
+  return (_lf[key] = res);
+}
 
 function skeleton(clip, f) {
   const raw = SK.anims[clip][f];
@@ -42,7 +62,7 @@ function skeleton(clip, f) {
   sk.arms = [0, 1].map(i => {
     const l = L[i], hnd = H[i], u = U[swap ? 1 - i : i];
     const hd = norm(hnd.c, hnd.d);
-    return { S: { x: u.tx, y: u.ty }, E: { x: l.tx, y: l.ty }, W: { x: hnd.tx, y: hnd.ty }, hd, grip: GRIP.has(hnd.frame), handFrame: hnd.frame, uIdx: u.idx, lIdx: l.idx, hIdx: hnd.idx, near: i === 0 };
+    return { S: { x: u.tx, y: u.ty }, E: { x: l.tx, y: l.ty }, W: { x: hnd.tx, y: hnd.ty }, hd, hm: { a: hnd.a, b: hnd.b, c: hnd.c, d: hnd.d, tx: hnd.tx, ty: hnd.ty }, handFrame: hnd.frame, uIdx: u.idx, lIdx: l.idx, hIdx: hnd.idx, near: i === 0 };
   });
   sk.legs = by('leg').map(l => {
     const t = LEGF[l.frame] || LEGF[0];
@@ -51,9 +71,26 @@ function skeleton(clip, f) {
     return { H: Hh, K: ctrl, A, fwd: norm(l.a, l.b), down: norm(l.c, l.d), idx: l.idx };
   });
   // 肩和脖子在上身局部坐标里的位置
-  const ti = inv(sk.torso);
-  const sh = sk.arms.map(a => ap(ti, a.S.x, a.S.y)).sort((p, q) => p.x - q.x);
-  sk.sL = sh[0]; sk.sR = sh[1];
+  const ti = inv(sk.torso), T = sk.torso;
+  // 跑步那几帧原版把头压到肩膀以下，她的下巴会埋进领结里：身子直立的帧里头最低只到 HEAD_MIN，留出一点脖子
+  sk.headShift = { x: 0, y: 0 };
+  if (!sk.back && sk.torso.frame === 0) {
+    const hl = ap(ti, sk.head.P.x, sk.head.P.y);
+    if (hl.y > HEAD_MIN) { const dy = HEAD_MIN - hl.y; sk.headShift = { x: T.c * dy, y: T.d * dy }; sk.head.P.x += sk.headShift.x; sk.head.P.y += sk.headShift.y; }
+  }
+  // 肩根落回她自己的肩上
+  const fb = sk.arms.slice().sort((p, q) => p.uIdx - q.uIdx), lr = leftIsFront(clip, f) ? fb : [fb[1], fb[0]];
+  lr.forEach((arm, k) => {
+    const loc = ap(ti, arm.S.x, arm.S.y); let dx = SHOULDER[k].x - loc.x, dy = SHOULDER[k].y - loc.y; const L = Math.hypot(dx, dy);
+    if (L > SH_TOL) {
+      dx *= (L - SH_TOL) / L; dy *= (L - SH_TOL) / L;
+      const wx = T.a * dx + T.c * dy, wy = T.b * dx + T.d * dy;
+      for (const p of [arm.S, arm.E, arm.W, arm.hm]) { if (p === arm.hm) { p.tx += wx; p.ty += wy; } else { p.x += wx; p.y += wy; } }
+    }
+    // 小臂接到这种手型的手腕正中
+    const w = WRIST[arm.handFrame] || [0, 0]; arm.W = ap(arm.hm, w[0], w[1]);
+  });
+  sk.sL = ap(ti, lr[0].S.x, lr[0].S.y); sk.sR = ap(ti, lr[1].S.x, lr[1].S.y);
   sk.neckL = ap(ti, sk.neck.tx, sk.neck.ty);
   sk.hips = { x: sk.torso.tx, y: sk.torso.ty };
   return sk;
@@ -231,7 +268,7 @@ function drawCharacter(ctx, sk, st, gi) {
   const worn = !!sk.helmet && hk >= 1;
   // 头盔罩下来以后，头在面罩中线以上的部分一律不画（都在头盔里面，也免得头饰从头盔边上露出来）
   let hm = null;
-  if (sk.helmet) { hm = Object.assign({}, sk.helmet); hm.ty += HELMET_DROP * hk; }
+  if (sk.helmet) { hm = Object.assign({}, sk.helmet); hm.tx += sk.headShift.x; hm.ty += HELMET_DROP * hk + sk.headShift.y; }
   const underHelmet = fn => {
     if (!hm) return fn();
     ctx.save(); ctx.beginPath();
@@ -241,14 +278,11 @@ function drawCharacter(ctx, sk, st, gi) {
   };
   const dressO = { sL: sk.sL, sR: sk.sR, neck: sk.neckL, yaw: back ? 0 : 0.36 + st.yaw * 0.5, sway: st.sway, lift: st.lift };
   const arms = sk.arms;
-  // 手臂弯曲方向、拇指方向
+  // 手臂弯曲方向
   for (const a of arms) {
     const mid = { x: (a.S.x + a.E.x) / 2, y: (a.S.y + a.E.y) / 2 };
     const cr = (a.E.x - a.S.x) * (sk.head.P.y - 70 - mid.y) - (a.E.y - a.S.y) * (sk.head.P.x - mid.x);
     a.bowSide = cr > 0 ? -1 : 1;
-    const cx = sk.hips.x, cy = sk.hips.y - 50;
-    const c2 = a.hd.x * (cy - a.W.y) - a.hd.y * (cx - a.W.x);
-    a.thumb = c2 > 0 ? 1 : -1;
   }
   const roles = [];
   for (const e of sk.els) {
@@ -275,12 +309,14 @@ function drawCharacter(ctx, sk, st, gi) {
     withXf(ctx, hxm, () => { ctx.translate(TUCK_CX, 0); ctx.scale(1 - TUCK * (st.tuck || 0), 1); ctx.translate(-TUCK_CX, 0); drawHairBack(ctx); });
     drawLocksFill(ctx, locks);
   });
-  let hairDone = false;
+  let hairDone = false; const seen = new Set();
   for (const it of roles) {
     switch (it.r) {
       case 'upper': drawUpperArm(ctx, it.arm, back); break;
-      case 'fore': drawForearm(ctx, it.arm); break;
-      case 'hand': drawHand(ctx, it.arm); break;
+      // 小臂和手一起画，放在两者里靠前的那一层：整只手 → 小臂 → 手上的肤色
+      case 'fore': case 'hand':
+        if (!seen.has(it.arm)) { seen.add(it.arm); break; }
+        drawHand(ctx, it.arm); drawForearm(ctx, it.arm); drawHand(ctx, it.arm, true); break;
       case 'leg': drawLeg(ctx, it.leg); break;
       case 'dress': withXf(ctx, sk.torso, () => back ? drawDressBack(ctx, dressO) : drawDressFront(ctx, dressO)); break;
       case 'neck':
@@ -304,7 +340,7 @@ function drawCharacter(ctx, sk, st, gi) {
         drawSprite(ctx, IMG.helmet, hm, HELMET_META); break;
       }
       case 'spring': {
-        const m = Object.assign({}, it.e); const ext = HELMET_DROP * hk;
+        const m = Object.assign({}, it.e); const ext = HELMET_DROP * hk + sk.headShift.y;
         m.d = m.d * (1 + ext / (119 * m.d)); m.ty += ext / 2;
         drawSprite(ctx, IMG.spring, m, SPRING_META); break;
       }
