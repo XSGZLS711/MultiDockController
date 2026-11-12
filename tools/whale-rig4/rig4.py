@@ -120,6 +120,15 @@ def addhead3(key, im):
     n = len(HEADS); HEADS[key] = n
     cx, cy = (HB3[0] + HB3[2]) / 2, (HB3[1] + HB3[3]) / 2
     add('w_head', n, im, im.width * h3, im.height * h3, h0['x'] + (cx - CHIN3[0]) * h3 + par('head_dx', 0), h0['y'] + h0['h'] / 2 + (cy - CHIN3[1]) * h3 + par('head_dy', 0))
+# neck: a short skin column in the vanilla neck slot (between head and dress collar)
+def neck_img():
+    K = 8; w, h = par('neck_w', 30), par('neck_h', 46); W_, H_ = int(w * K), int(h * K)
+    im = Image.new('RGBA', (W_, H_), (0, 0, 0, 0)); d = ImageDraw.Draw(im); ln = int(3.0 * K)
+    d.rounded_rectangle([0, -H_, W_ - 1, H_ - 1], radius=W_ // 2, fill=INK + (255,)); d.rounded_rectangle([ln, -H_, W_ - 1 - ln, H_ - 1 - ln], radius=(W_ - 2 * ln) // 2, fill=SKIN + (255,))
+    return im.resize((W_ // 2, H_ // 2), Image.LANCZOS), w, h
+for n in (0, 1):
+    im, w, h = neck_img(); f = vf('neck', n)
+    add('neck', n, im, w, h, f['x'] + par('neck_dx', 0), f['y'] + par('neck_dy', -6))
 # three-quarter head (G11): left = with eyes, right = eyeless (under the helmet)
 H34 = [(144, 55, 833, 828), (942, 55, 1631, 828)]
 k34 = h0['h'] * par('head34', 0.9) / 550.0
@@ -149,7 +158,7 @@ for sym, frs in ib.items():
     skin[sym] = [dict(f, img=iatlas.crop((round(f['uv'][0] * W), round(f['uv'][1] * H), round(f['uv'][2] * W), round(f['uv'][3] * H)))) for f in frs]
 
 HIDE = {'snapto_goggles', 'snapto_hat', 'snapto_hat_hair', 'snapto_headfx', 'snapto_chest', 'snapto_pivot', 'snapto_prop', 'snapto_rgthand', 'snapto_neck', 'snapto_cheek',
-        'necklace', 'skirt', 'belt', 'pelvis', 'neck', 'arm_sleeve', 'arm_lower_sleeve', 'cuff', 'leg_skin', 'snapto_hair', 'snapto_hair_always'}
+        'necklace', 'skirt', 'belt', 'pelvis', 'arm_sleeve', 'arm_lower_sleeve', 'cuff', 'leg_skin', 'snapto_hair', 'snapto_hair_always'}
 def helmet_k(name, f):
     if name == 'working_pre': return min(1.0, max(0.0, (f - 55) / 7.0))
     if name == 'working_pst': return min(1.0, max(0.0, (17 - f) / 7.0))
