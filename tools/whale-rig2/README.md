@@ -15,3 +15,10 @@
 - `prep.py`：一键搭工作目录（见文件开头的说明）。
 
 还没做的：把这些部件和逐帧变换导出成游戏用的 kanim（scml → kanimal-SE），以及游戏里头盔/弹簧用原版符号、隐藏控制器自己的头盔。
+
+## rig3：换上 ChatGPT 出的正式图（2026-11-12）
+
+- `build3.py`：从 `docs/art-preview/rig3/G3、G4`（先用 `key.py` 抠绿存到 `k3/`）切部件，部件名和 `build2.py` 一样，所以渲染脚本通用。
+- `play3.py`：在 `play2.py` 基础上改了：身体整体放大 `BODY_K`（头身比更接近她自己的设定）、手臂加粗且肘部不留接缝、背面时头发盖在手臂上面、戴头盔时头盔下沿落在眼睛和嘴之间（`HELMET_DROP`）、头盔一开始往下拉就去掉呆毛。
+- 这版预览用的参数：`HEAD_K=1.4 HAND_K=1.45 ARM_W=21 HELMET_DROP=34 HEAD_UP=8`（build3 和 play3 都读环境变量）。
+- 成品：`docs/art-preview/rig3/preview/whale-vanilla-motion-v2.mp4` 和同名 `-stills.png`。
