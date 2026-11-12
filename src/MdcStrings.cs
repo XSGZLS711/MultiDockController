@@ -87,6 +87,8 @@ namespace MultiDockController
             public static LocString TERMINAL_USES_DATABANKS_TOOLTIP = "On (vanilla): the controller needs Data Banks delivered to run.\nOff: it runs without Data Banks.\nRequires a game restart.";
             public static LocString INHERIT_ATTRIBUTES = "Worker inherits the operator's attributes";
             public static LocString INHERIT_ATTRIBUTES_TOOLTIP = "On: the remote worker moves at the operating Duplicant's movement speed (work speed and skills already come from the operator in vanilla).\nOff: vanilla.\nRequires a game restart.";
+            public static LocString WORKER_CLIMBS = "Worker moves like a Duplicant";
+            public static LocString WORKER_CLIMBS_TOOLTIP = "On: the remote worker can step and climb up to 2 tiles, jump 1-tile gaps, use ladders and slide down fire poles (it cannot climb poles, use transit tubes or open doors). Its range becomes a 25x25 square centered on its dock. Climbing and jumping drain extra battery.\nOff: vanilla (flat ground only, 12 tiles left and right of the dock).\nRequires a game restart.";
         }
 
         public static class DOCK_STATUS
@@ -158,6 +160,8 @@ namespace MultiDockController
             ["OPTIONS.TERMINAL_USES_DATABANKS_TOOLTIP"] = "开（原版）：控制器要有人送数据磁盘才能运行。\n关：不需要数据磁盘也能运行。\n需要重启游戏。",
             ["OPTIONS.INHERIT_ATTRIBUTES"] = "作业机继承操作者属性",
             ["OPTIONS.INHERIT_ATTRIBUTES_TOOLTIP"] = "开：机器人按正在操作的复制人的运动属性移动（工作速度和技能原版就取自操作者）。\n关：原版。\n需要重启游戏。",
+            ["OPTIONS.WORKER_CLIMBS"] = "作业机像复制人一样走",
+            ["OPTIONS.WORKER_CLIMBS_TOOLTIP"] = "开：机器人能上下一格、爬两格高的障碍、跨一格宽的空隙、爬梯子、顺消防滑竿往下滑（不能顺滑竿往上爬，不进运输管道，不会开门）。活动范围改成以作业坞为中心 25×25 的方框。爬和跳会额外耗电。\n关：原版（只能在平地上走，范围是作业坞左右各 12 格）。\n需要重启游戏。",
             ["DOCK_STATUS.NAME"] = "远程控制器：{Controller}",
             ["DOCK_STATUS.TOOLTIP_ACTIVE"] = "{Controller} 正在操作这个作业坞。",
             ["DOCK_STATUS.TOOLTIP_STANDBY"] = "{Controller} 已选中这个作业坞，准备做下一项任务。",
