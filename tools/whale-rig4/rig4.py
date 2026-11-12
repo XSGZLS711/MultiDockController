@@ -10,7 +10,7 @@ db = build(V + 'body_comp_default_build.txt')
 ib = build(V + 'anim_interacts_remote_terminal_build.prefab'); iatlas = Image.open(V + 'anim_interacts_remote_terminal_0.png').convert('RGBA')
 ia = anim(V + 'anim_interacts_remote_terminal_anim.prefab')
 K4 = SP + 'work/rig2/k4/'
-SH = {n: Image.open(K4 + n + '.png').convert('RGBA') for n in ('G7-hands', 'G8-body-arms', 'G9-legs-feet', 'G10-head', 'G11-head34', 'G12-legs-ankle', 'G13-body34', 'G14-shoes')}
+SH = {n: Image.open(K4 + n + '.png').convert('RGBA') for n in ('G7-hands', 'G8-body-arms', 'G9-legs-feet', 'G10-head', 'G11-head34', 'G12-legs-ankle', 'G13-body34', 'G14-shoes', 'G15-legs-whole')}
 def cut(sheet, box, pad=3):
     x0, y0, x1, y1 = box; im = SH[sheet].crop((x0 - pad, y0 - pad, x1 + pad, y1 + pad))
     # keep only what is inside (other pieces never reach into the padded box)
@@ -97,17 +97,14 @@ for n in [0, 1]:
     JOINT_R.update(r=par('fore_r', 9) if n == 0 else 0)
     im, w, h, f = limb('arm_lower', n, par('fore_grow', 0.0), par('arm_line', 2.2))
     add('arm_lower', n, im, w, h, f['x'], f['y'])
-LB = [(193,133,427,613),(696,162,972,619),(1194,179,1514,619),(1759,137,1975,613)]
-for n, b in zip([0, 1, 2, 3], LB):
-    f = vf('leg', n); im = cut('G12-legs-ankle', b); k = f['h'] * par('leg', 1.08) / im.height
-    trim = int(im.height * par('leg_trim', 0.10)); a_ = np.asarray(im).copy(); a_[im.height - trim:] = 0      # the sock ends inside the shoe
-    add('leg', n, Image.fromarray(a_), im.width * k, im.height * k, f['x'], f['y'])
-FB = [(182,582,340,781),(565,584,760,767),(969,599,1182,772),(1413,579,1548,786)]
-SB = [(160,277,467,522),(657,307,1008,495),(1187,287,1521,517),(1742,269,1981,531)]
-for n, b in zip([0, 1, 2, 3], SB):
-    sh = cut('G14-shoes', b); f = vf('foot', n)
-    k = f['w'] * par('foot', 1.1) / sh.width; w, h = sh.width * k, sh.height * k
-    add('foot', n, sh, w, h, f['x'] + par('foot_dx', 0), f['y'] + f['h'] / 2 - h / 2 + par('foot_dy', 0))        # sole on the vanilla foot's bottom edge
+# whole legs (thigh + frilly sock + shoe drawn as ONE piece, G15); the game always moves leg and foot together, so the foot slot stays empty
+LW = [(171,122,420,636),(671,143,952,628),(1170,170,1518,576),(1799,122,1963,634)]
+for n, b in zip([0, 1, 2, 3], LW):
+    l = vf('leg', n); f = vf('foot', n); im = cut('G15-legs-whole', b)
+    x0 = min(l['x'] - l['w'] / 2, f['x'] - f['w'] / 2); x1 = max(l['x'] + l['w'] / 2, f['x'] + f['w'] / 2)
+    y0 = min(l['y'] - l['h'] / 2, f['y'] - f['h'] / 2); y1 = max(l['y'] + l['h'] / 2, f['y'] + f['h'] / 2)
+    k = (y1 - y0) * par('leg', 1.0) / im.height; w, h = im.width * k, im.height * k
+    add('leg', n, im, w, h, (x0 + x1) / 2 + par('leg_dx', 0), y0 + h / 2 + par('leg_dy', 0))        # hip end stays where the vanilla hip is
 # head: her own drawn head (G3 parts sheet: face, bangs, side locks, headband, ahoge, fins) as ONE piece
 import headcomp as HC
 h0 = vf('snapto_headshape', 0); HT = h0['y'] - h0['h'] / 2
@@ -173,7 +170,7 @@ def elements(name, f):
     def near(v, opts): return min(opts, key=lambda o: abs(o - v))
     m = near(mo[0], (0, 2, 8, 37)) if mo else 0; e_ = near(ey[0], (0, 3, 7, 22)) if ey else 0
     key = 'b' if back else ('w' if helmet else 'f')
-    legs = [e for e in src if e['sym'] in ('leg', 'foot')]
+    legs = [e for e in src if e['sym'] == 'leg']
     out = []; pend = []
     for e in src:
         if e['sym'] in ('snapto_eyes', 'snapto_mouth', 'leg', 'foot'): continue
