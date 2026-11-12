@@ -106,7 +106,7 @@ function stepSim(st, sk, first) {
   const view = sk.back ? 'back' : 'front';
   // 头的朝向：原版只会左右翻面，这里让脸平滑转过去
   const yt = sk.back ? 0.85 : (sk.head.flip ? -0.85 : 0.85);
-  if (first || st.view !== view) st.yaw = yt; else st.yaw += (yt - st.yaw) * 0.42;
+  if (first || st.view !== view) st.yaw = yt; else st.yaw += (yt - st.yaw) * 0.62;
   if (Math.abs(yt - st.yaw) < 0.01) st.yaw = yt;
   const lean = sk.back ? (sk.hips.x - sk.head.P.x) * 0.8 - 6 : (sk.hips.x - sk.head.P.x) * 0.35;
   const defs = sk.back ? { long: BACK_LOCKS } : { long: FRONT_LOCKS, side: SIDE_LOCKS };
@@ -219,12 +219,15 @@ function withXf(ctx, m, fn) { ctx.save(); ctx.transform(m.a, m.b, m.c, m.d, m.tx
 
 function drawCharacter(ctx, sk, st, gi) {
   const hx = headXf(sk, st.yaw), back = sk.back, hk = helmetK(sk.clip, sk.f);
+  // 正面的头按朝右画，朝左时镜像；转身那一两帧略收窄
+  const tn = headTurn(st.yaw);
+  const hxm = back ? hx : { a: hx.a * tn.m, b: hx.b * tn.m, c: hx.c, d: hx.d, tx: hx.tx, ty: hx.ty };
   const worn = !!sk.helmet && hk >= 1;
-  // 戴上头盔以后，头顶在面罩中线以上的部分一律不画（都在头盔里面）
+  // 头盔罩下来以后，头在面罩中线以上的部分一律不画（都在头盔里面，也免得头饰从头盔边上露出来）
   let hm = null;
   if (sk.helmet) { hm = Object.assign({}, sk.helmet); hm.ty += HELMET_DROP * hk; }
   const underHelmet = fn => {
-    if (!worn) return fn();
+    if (!hm) return fn();
     ctx.save(); ctx.beginPath();
     const q = [[-600, 2], [600, 2], [600, 900], [-600, 900]].map(p => ap(hm, p[0], p[1]));
     ctx.moveTo(q[0].x, q[0].y); for (let i = 1; i < 4; i++) ctx.lineTo(q[i].x, q[i].y); ctx.closePath(); ctx.clip();
@@ -254,7 +257,7 @@ function drawCharacter(ctx, sk, st, gi) {
     else if (e.sym === 'spring2') roles.push({ r: 'spring', e });
   }
   roles.reverse();
-  const capFront = () => withXfPath(ctx, hx, () => spline(ctx, capPts(st.yaw), true));
+  const capFront = () => withXfPath(ctx, hxm, () => spline(ctx, capPts(), true));
   const backHead = () => {
     hairGroup(ctx, () => withXfPath(ctx, hx, () => spline(ctx, backCapPts(), true)), locksOf(st, 'long', BACK_LOCKS));
     withXf(ctx, hx, () => drawHeadBack(ctx, { ahoge: st.ahoge }));
@@ -281,8 +284,8 @@ function drawCharacter(ctx, sk, st, gi) {
         if (back) { withXf(ctx, hx, () => drawCheekBack(ctx)); break; }
         {
           const ex = expression(sk, gi);
-          hairGroup(ctx, null, locksOf(st, 'side', SIDE_LOCKS));
-          underHelmet(() => withXf(ctx, hx, () => drawHeadFront(ctx, { yaw: st.yaw, eyes: ex.eyes, mouth: ex.mouth, blink: ex.blink, ahoge: st.ahoge, ahogeK: sk.helmet ? 0.55 : 1, worn })));
+          const sw = sideSway(st, sk, tn.sgn);
+          underHelmet(() => withXf(ctx, hxm, () => drawHeadFront(ctx, { eyes: ex.eyes, mouth: ex.mouth, blink: ex.blink, ahoge: st.ahoge * tn.sgn, ahogeK: 1, worn, bare: !!sk.helmet, swN: sw.n, swF: sw.f })));
         }
         break;
       case 'helmet': {
@@ -296,6 +299,14 @@ function drawCharacter(ctx, sk, st, gi) {
     }
   }
   if (back && !hairDone) backHead();
+}
+// 两侧鬓发的摆动量：用两条看不见的弹簧链算出发梢落后了多少（头的局部坐标，已按朝向换算）
+function sideSway(st, sk, sgn) {
+  const g = st.groups.side;
+  if (!g || !g.prevT) return { n: 0, f: 0 };
+  const c = Math.cos(sk.head.tilt), s = Math.sin(sk.head.tilt);
+  const dev = i => { const p = g[i][N - 1], t = g.prevT[i][N - 1]; return clamp(((p.x - t.x) * c + (p.y - t.y) * s) / sk.head.sx * sgn, -13, 13); };
+  return sgn > 0 ? { n: dev(0), f: dev(1) } : { n: dev(1), f: dev(0) };
 }
 function withXfPath(ctx, m, fn) {
   // 在变换下往当前路径里加子路径（不 beginPath）

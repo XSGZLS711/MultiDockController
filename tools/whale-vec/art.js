@@ -3,9 +3,9 @@
 // 约定：每个 draw* 函数假定 ctx 已经变换到它自己的局部坐标。
 
 const C = {
-  ink: '#1b1f48',
+  ink: '#15183c',
   skin: '#fde4d0', skinShade: '#f6cdb6', blush: '#ff9a9a',
-  hair: '#22418f', hairDark: '#17306f', hairLight: '#3a66c8', tip: '#3f97ff', tip2: '#8fd0ff', purple: '#8266ea',
+  hair: '#28488c', hairDark: '#1b316f', hairLight: '#4a74cc', tip: '#3f97ff', tip2: '#8fd0ff', purple: '#8266ea',
   dress: '#263c86', dressDark: '#1b2c69', white: '#ffffff', whiteShade: '#d5dff3',
   bow: '#2f70dd', bowLight: '#62a0f6', bowDark: '#2052b4',
   shoe: '#1d2452', shoeLight: '#44559c',
@@ -118,176 +118,9 @@ function limb(ctx, pts, w, fill, opts = {}) {
 }
 
 // ====================================================================
-// 头（正面/四分之三面）。原点 = 脖子根，y 向上为负。yaw ∈ [-1,1]，+1 = 朝画面右。
+// 头发通用的画法（头本身在 head.js）
 // ====================================================================
-const HEAD = { cx: 0, cy: -84, rx: 88, ry: 84 };  // 头发外轮廓（后脑勺）
 
-// 戴头盔时头顶的头发被压扁一点，免得从头盔上面冒出来
-function squashTop(pts, k) {
-  if (!k) return pts;
-  return pts.map(p => p[1] < -80 ? [p[0] * (1 - 0.14 * k * clamp((-80 - p[1]) / 89, 0, 1)), -80 + (p[1] + 80) * (1 - 0.56 * k), p[2]] : p);
-}
-function capPts(yaw = 0, worn = 0) {
-  // 头发帽的外轮廓（正面看到的后发根部），底部开口在脸后面
-  const s = -yaw * 3;
-  return squashTop([
-    [-70 + s, -22], [-86 + s, -58], [-88 + s, -96], [-74 + s, -138], [-40 + s, -163], [0 + s, -169],
-    [40 + s, -163], [74 + s, -138], [88 + s, -96], [86 + s, -58], [70 + s, -22], [30, -6], [-30, -6],
-  ], worn);
-}
-
-function facePts(yaw, worn = 0) {
-  const w = yaw, sh = y => w * lerp(7, 3, clamp(-y / 150, 0, 1));
-  const far = x => (x * w > 0 ? 1 - 0.07 * Math.abs(w) : 1 + 0.01 * Math.abs(w));
-  const P = (x, y) => [x * far(x) + sh(y), y];
-  return squashTop([P(0, -4), P(-30, -8.5), P(-54, -24), P(-66, -50), P(-65, -88), P(-48, -128), P(0, -146),
-    P(48, -128), P(65, -88), P(66, -50), P(54, -24), P(30, -8.5)], worn * 1.25);
-}
-
-function drawEye(ctx, x, y, rx, ry, o) {
-  // o: {closed 0..1, mode:'open'|'happy'|'wide', gaze:{x,y}, side:-1|1}
-  ctx.save(); ctx.translate(x, y);
-  const side = o.side;
-  if (o.mode === 'happy' || o.closed > 0.8) {
-    // 闭眼弧线
-    ctx.beginPath();
-    const up = o.mode === 'happy' ? -1 : 1;
-    ctx.moveTo(-rx * 0.95, up * -3); ctx.quadraticCurveTo(0, up * (ry * 0.75) - 2, rx * 0.95, up * -3);
-    ctx.lineWidth = 3.6; ctx.lineCap = 'round'; ctx.strokeStyle = C.ink; ctx.stroke();
-    ctx.restore(); return;
-  }
-  const k = 1 - o.closed * 0.9; ry *= k * (o.mode === 'wide' ? 1.06 : 1);
-  // 眼白
-  ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-  ctx.fillStyle = '#fff'; ctx.fill();
-  ctx.save(); ctx.clip();
-  // 虹膜
-  const gx = (o.gaze ? o.gaze.x : 0), gy = (o.gaze ? o.gaze.y : 0);
-  const irx = rx * 0.86, iry = ry * 0.95;
-  const g = ctx.createLinearGradient(0, -iry, 0, iry);
-  g.addColorStop(0, C.eyeTop); g.addColorStop(0.5, C.eyeMid); g.addColorStop(1, C.eyeLow);
-  ctx.beginPath(); ctx.ellipse(gx, gy + 1, irx, iry, 0, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
-  // 瞳孔
-  ctx.beginPath(); ctx.ellipse(gx, gy + 1, irx * 0.42, iry * 0.5, 0, 0, Math.PI * 2); ctx.fillStyle = C.pupil; ctx.fill();
-  // 上眼睑投下的暗部
-  ctx.beginPath(); ctx.ellipse(0, -ry * 1.05, rx * 1.3, ry * 0.62, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(16,26,90,0.55)'; ctx.fill();
-  // 下缘亮弧
-  ctx.beginPath(); ctx.ellipse(gx, gy + iry * 0.62, irx * 0.55, iry * 0.2, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(190,240,255,0.75)'; ctx.fill();
-  // 高光
-  ctx.fillStyle = '#fff';
-  ctx.beginPath(); ctx.ellipse(gx - irx * 0.36, gy - iry * 0.36, rx * 0.27, ry * 0.2, -0.4, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(gx + irx * 0.4, gy + iry * 0.3, rx * 0.12, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-  // 眼眶细线
-  ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0.15 * Math.PI, 0.85 * Math.PI);
-  ctx.lineWidth = 1.3; ctx.strokeStyle = C.ink; ctx.lineCap = 'round'; ctx.stroke();
-  // 上睫毛：一条两头收尖的粗弧 + 外眼角小翘
-  ctx.beginPath();
-  ctx.moveTo(-rx * 1.08, -ry * 0.18);
-  ctx.bezierCurveTo(-rx * 0.9, -ry * 1.12, rx * 0.9, -ry * 1.12, rx * 1.08, -ry * 0.18);
-  ctx.bezierCurveTo(rx * 0.84, -ry * 0.74, -rx * 0.84, -ry * 0.74, -rx * 1.08, -ry * 0.18);
-  ctx.closePath(); ctx.fillStyle = C.ink; ctx.fill();
-  ctx.lineWidth = 1.6; ctx.lineJoin = 'round'; ctx.strokeStyle = C.ink; ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(side * rx * 1.02, -ry * 0.3); ctx.lineTo(side * rx * 1.32, -ry * 0.62);
-  ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.stroke();
-  ctx.restore();
-}
-
-function drawMouth(ctx, x, y, mode, yaw) {
-  ctx.save(); ctx.translate(x, y);
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  if (mode === 'open') {
-    // 开心张嘴
-    const mp = () => { ctx.beginPath(); ctx.moveTo(-8, -2.5); ctx.quadraticCurveTo(0, -0.5, 8, -2.5); ctx.quadraticCurveTo(7, 9, 0, 9.5); ctx.quadraticCurveTo(-7, 9, -8, -2.5); ctx.closePath(); };
-    mp(); ctx.fillStyle = '#b8455e'; ctx.fill();
-    ctx.save(); ctx.clip(); ctx.beginPath(); ctx.ellipse(0, 10, 5.5, 4, 0, 0, Math.PI * 2); ctx.fillStyle = '#ff8f9c'; ctx.fill(); ctx.restore();
-    mp(); ctx.lineWidth = 1.8; ctx.strokeStyle = C.ink; ctx.stroke();
-  } else if (mode === 'o') {
-    ctx.beginPath(); ctx.ellipse(0, 2, 3.6, 4.4, 0, 0, Math.PI * 2); ctx.fillStyle = '#b8455e'; ctx.fill(); ctx.lineWidth = 1.8; ctx.strokeStyle = C.ink; ctx.stroke();
-  } else if (mode === 'cat') {
-    ctx.beginPath(); ctx.moveTo(-8, 0); ctx.quadraticCurveTo(-4, 5, 0, 0.5); ctx.quadraticCurveTo(4, 5, 8, 0);
-    ctx.lineWidth = 2; ctx.strokeStyle = C.ink; ctx.stroke();
-  } else {
-    // 微笑
-    ctx.beginPath(); ctx.moveTo(-7.5, 0); ctx.quadraticCurveTo(0, 6.5, 7.5, 0);
-    ctx.lineWidth = 2.1; ctx.strokeStyle = C.ink; ctx.stroke();
-  }
-  ctx.restore();
-}
-
-// 刘海：一串发梢（尖）和发谷（尖），中间用鼓出的点连起来
-function bangsPts(yaw, worn = 0) {
-  const b = yaw * 9;                      // 刘海整体跟着脸转
-  const e = yaw * 3;                      // 两鬓少动一点
-  // [x, y, sharp]
-  const T = (x, y) => [x, y, 1];
-  const fr = [
-    [86 - yaw * 3, -70],                  // 右外侧（接头发帽）
-    [84 + e, -44], T(75 + e, -22),        // 右鬓发梢
-    [70 + e, -40], T(63 + e, -60),        // 谷
-    [60 + b, -46], T(52 + b, -36),        // 右侧刘海梢
-    [47 + b, -54], T(40 + b, -78),        // 谷
-    [32 + b, -72], T(27 + b, -68),        // 梢（短，停在眼睛上方）
-    [22 + b, -70], T(19 + b, -88),        // 谷
-    [14 + b, -66], T(3 + b, -48),         // 中间大发梢（落在两眼之间）
-    [-6 + b, -62], T(-11 + b, -84),       // 谷
-    [-20 + b, -74], T(-27 + b, -69),      // 梢（短）
-    [-33 + b, -70], T(-39 + b, -82),      // 谷
-    [-48 + b, -56], T(-53 + b, -36),      // 左侧刘海梢
-    [-58 + b, -48], T(-63 + e, -62),      // 谷
-    [-71 + e, -40], T(-75 + e, -22),      // 左鬓发梢
-    [-84 + e, -44],
-    [-86 - yaw * 3, -70],                 // 左外侧
-  ];
-  const s = -yaw * 3;
-  const top = [[-88 + s, -98], [-74 + s, -139], [-40 + s, -164], [0 + s, -170], [40 + s, -164], [74 + s, -139], [88 + s, -98]];
-  return squashTop(fr.concat(top), worn);
-}
-
-function drawFin(ctx, side, yaw) {
-  // 鲸鳍头饰。局部：原点在鳍根，x 向外
-  const fs = 1 - 0.28 * clamp(side * yaw, 0, 1) + 0.04 * clamp(-side * yaw, 0, 1);
-  ctx.save(); ctx.scale(side * fs * 0.76, 0.76);
-  const pts = [[-6, -14], [10, -17], [30, -13], [46, -14, 0], [57, -25, 1], [58, -8], [50, 6], [34, 15], [14, 16], [-4, 10], [-10, -2]];
-  const g = ctx.createLinearGradient(-8, 0, 58, 0);
-  g.addColorStop(0, C.finDark); g.addColorStop(0.5, C.fin); g.addColorStop(1, '#3f7fe6');
-  shape(ctx, pts, g);
-  ctx.save(); ctx.beginPath(); spline(ctx, pts, true); ctx.clip();
-  // 波浪纹
-  line(ctx, [[0, 4], [9, 0], [18, 5], [27, 1], [36, 6], [45, 2], [54, 6]], 3.2, C.finLight);
-  line(ctx, [[2, 11], [11, 7.5], [20, 12], [29, 8.5], [38, 13], [47, 9.5]], 2.4, C.finPurple);
-  ctx.restore();
-  ctx.restore();
-}
-
-function drawHeadband(ctx, yaw) {
-  // 女仆发箍：沿头顶的一条白色荷叶边
-  const s = yaw * 4;
-  const arc = [];
-  for (let i = 0; i <= 40; i++) {
-    const a = lerp(-Math.PI * 0.91, -Math.PI * 0.09, i / 40);
-    arc.push({ x: s + 84 * Math.cos(a), y: -82 + 84 * Math.sin(a) });
-  }
-  const outer = arc.map(p => { const dx = p.x - s, dy = p.y + 82, l = Math.hypot(dx, dy); return { x: p.x + dx / l * 13, y: p.y + dy / l * 13 }; });
-  const ev = resampleEven(outer, 11);
-  ctx.beginPath();
-  ctx.moveTo(arc[0].x, arc[0].y);
-  ctx.lineTo(ev[0].x, ev[0].y);
-  scallopsOn(ctx, ev, 3.6, 1);
-  for (let i = arc.length - 1; i >= 0; i--) ctx.lineTo(arc[i].x, arc[i].y);
-  ctx.closePath();
-  ctx.fillStyle = C.white; ctx.fill(); ctx.lineWidth = LW; ctx.lineJoin = 'round'; ctx.strokeStyle = C.ink; ctx.stroke();
-  // 褶子线
-  ctx.lineWidth = 1.2; ctx.strokeStyle = '#9fb0d8'; ctx.lineCap = 'round';
-  for (let i = 1; i < ev.length - 1; i++) {
-    const p = ev[i], dx = p.x - s, dy = p.y + 82, l = Math.hypot(dx, dy);
-    ctx.beginPath(); ctx.moveTo(p.x - dx / l * 1, p.y - dy / l * 1); ctx.lineTo(p.x - dx / l * 8, p.y - dy / l * 8); ctx.stroke();
-  }
-  // 发箍底下的深蓝丝带
-  ctx.beginPath(); for (let i = 0; i < arc.length; i++) { const p = arc[i]; const dx = p.x - s, dy = p.y + 82, l = Math.hypot(dx, dy); const q = { x: p.x + dx / l * 1.2, y: p.y + dy / l * 1.2 }; if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); }
-  ctx.lineWidth = 3.4; ctx.strokeStyle = C.ink; ctx.stroke();
-  ctx.lineWidth = 1.4; ctx.strokeStyle = C.bow; ctx.stroke();
-}
 function scallopsOn(ctx, ev, r, side) {
   // 一串圆鼓鼓的小弧（朝法线 -side 一侧鼓出）
   for (let i = 0; i < ev.length - 1; i++) {
@@ -298,21 +131,10 @@ function scallopsOn(ctx, ev, r, side) {
   }
 }
 
-function drawAhoge(ctx, ang, k = 1) {
-  // 呆毛：原点在发根，ang 是摆动角
-  if (k <= 0.02) return;
-  ctx.save(); ctx.rotate(ang); ctx.scale(k, k);
-  const cl = [{ x: 0, y: 4 }, { x: -6, y: -14 }, { x: -9, y: -34 }, { x: 2, y: -50 }, { x: 20, y: -54 }, { x: 35, y: -44 }, { x: 40, y: -33 }];
-  ctx.beginPath(); ribbonPath(ctx, cl, s => lerp(6.2, 0.4, Math.pow(s, 1.6)) * (0.55 + 0.45 * Math.sin(Math.min(1, s * 1.6 + 0.25) * Math.PI / 2)), 30);
-  ctx.fillStyle = C.hair; ctx.fill(); ctx.lineWidth = LW; ctx.lineJoin = 'round'; ctx.strokeStyle = C.ink; ctx.stroke();
-  line(ctx, [[-3, -12], [-5, -32], [4, -45], [18, -49]], 1.2, C.hairLight);
-  ctx.restore();
-}
-
 // 头发的渐变色（沿一条发束从根到梢）
 function hairGrad(ctx, x0, y0, x1, y1, purple, dark) {
   const g = ctx.createLinearGradient(x0, y0, x1, y1);
-  const base = dark ? '#1d3a84' : C.hair;
+  const base = dark ? '#223f7e' : C.hair;
   g.addColorStop(0, C.hair); g.addColorStop(0.2, base); g.addColorStop(0.42, base);
   if (purple) { g.addColorStop(0.62, '#4a52c8'); g.addColorStop(0.82, C.purple); g.addColorStop(1, '#a58cf5'); }
   else { g.addColorStop(0.66, '#2b62cf'); g.addColorStop(0.86, C.tip); g.addColorStop(1, C.tip2); }
@@ -329,117 +151,6 @@ function lockProfile(s) {
 }
 function lockPath(ctx, chain, w0, curl = 1) {
   ribbonPath(ctx, chain, s => w0 * lockProfile(s) * (0.7 + 0.3 * smooth(clamp(s / 0.16, 0, 1))) + 0.3, 44);
-}
-
-// 画一组发束：先统一墨线、再统一填色，于是只有外轮廓有描边
-function drawLocks(ctx, locks) {
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  for (const k of locks) lockPath(ctx, k.chain, k.w, k.curl);
-  ctx.lineWidth = LW * 2; ctx.strokeStyle = C.ink; ctx.stroke();
-  for (const k of locks) {
-    const c = k.chain, n = c.length;
-    ctx.beginPath(); lockPath(ctx, c, k.w, k.curl);
-    ctx.fillStyle = hairGrad(ctx, c[0].x, c[0].y, c[n - 1].x, c[n - 1].y, k.purple); ctx.fill();
-  }
-  // 发束之间的分缝细线
-  for (const k of locks) {
-    if (!k.seam) continue;
-    const { L, R } = ribbonPts(k.chain, s => k.w * lerp(1, 0.8, s), 20);
-    const side = k.seam > 0 ? R : L;
-    ctx.beginPath();
-    for (let i = 5; i <= 17; i++) { if (i === 5) ctx.moveTo(side[i][0], side[i][1]); else ctx.lineTo(side[i][0], side[i][1]); }
-    ctx.lineWidth = 1.3; ctx.strokeStyle = 'rgba(20,34,96,0.75)'; ctx.lineCap = 'round'; ctx.stroke();
-  }
-}
-
-// 头的正面。o: {yaw, eyes:'open'|'happy'|'wide', mouth, blink, ahoge, ahogeK, helmetK}
-function drawHeadFront(ctx, o) {
-  const yaw = o.yaw;
-  const f = yaw * 10;
-  // 脸
-  const fp = facePts(yaw);
-  shape(ctx, fp, C.skin);
-  ctx.save(); ctx.beginPath(); spline(ctx, fp, true); ctx.clip();
-  // 腮红
-  ctx.fillStyle = 'rgba(255,140,140,0.42)';
-  for (const sd of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sd * 45 + f, -33, 10.5 * (sd * yaw > 0 ? 0.8 : 1), 5.6, 0, 0, Math.PI * 2); ctx.fill(); }
-  // 刘海在脸上的投影
-  ctx.beginPath(); spline(ctx, bangsPts(yaw).map(p => [p[0], p[1] + 5, p[2]]), true); ctx.fillStyle = 'rgba(214,140,130,0.32)'; ctx.fill();
-  ctx.restore();
-  // 眼睛
-  const ey = -55;
-  if (!o.worn) for (const sd of [-1, 1]) {
-    const farSide = sd * yaw > 0;
-    const rx = 14.6 * (farSide ? 1 - 0.2 * Math.abs(yaw) : 1 + 0.02 * Math.abs(yaw));
-    drawEye(ctx, sd * 32.5 + f + (farSide ? -sd * 1.5 * Math.abs(yaw) : 0), ey, rx, 18.5, { closed: o.blink || 0, mode: o.eyes || 'open', side: sd, gaze: { x: yaw * 1.6 + (o.gazeX || 0), y: o.gazeY || 0 } });
-  }
-  drawMouth(ctx, f * 1.1, -22, o.mouth || 'smile', yaw);
-  // 刘海 + 头顶
-  const bp = bangsPts(yaw);
-  shape(ctx, bp, C.hair);
-  ctx.save(); ctx.beginPath(); spline(ctx, bp, true); ctx.clip();
-  // 头顶高光带
-  ctx.beginPath();
-  const hs = yaw * 6;
-  spline(ctx, [[-70 + hs, -112], [-40 + hs, -124], [-10 + hs, -127], [22 + hs, -124], [52 + hs, -116], [70 + hs, -106], [52 + hs, -108, 1], [44 + hs, -113], [30 + hs, -110, 1], [18 + hs, -118], [2 + hs, -113, 1], [-12 + hs, -120], [-28 + hs, -112, 1], [-44 + hs, -117], [-58 + hs, -106, 1]], true);
-  ctx.fillStyle = 'rgba(96,150,240,0.38)'; ctx.fill();
-  // 发丝线
-  const b = yaw * 9, pr = -8 + yaw * 5;   // 发旋
-  const st = 'rgba(20,34,96,0.7)';
-  line(ctx, [[pr, -166], [pr + 8, -130], [14 + b, -92], [8 + b, -62]], 1.3, st);
-  line(ctx, [[pr - 4, -164], [-22, -128], [-26 + b, -92], [-24 + b, -68]], 1.3, st);
-  line(ctx, [[pr + 14, -162], [36, -128], [38 + b, -98]], 1.3, st);
-  line(ctx, [[-44, -140], [-54 + b * 0.5, -100], [-50 + b, -62]], 1.3, st);
-  line(ctx, [[52, -140], [60 + b * 0.5, -100], [56 + b, -60]], 1.3, st);
-  ctx.restore();
-  // 发箍、鳍、呆毛（戴着头盔时收起来）
-  if (o.worn) return;
-  drawHeadband(ctx, yaw);
-  for (const sd of [-1, 1]) {
-    ctx.save(); ctx.translate(sd * 79 + yaw * 4, -113); ctx.rotate(sd * -0.16);
-    drawFin(ctx, sd, yaw); ctx.restore();
-  }
-  ctx.save(); ctx.translate(-6 + yaw * 5, -166); drawAhoge(ctx, o.ahoge || 0, o.ahogeK == null ? 1 : o.ahogeK); ctx.restore();
-}
-
-function backCapPts() {
-  return [[-78, -30], [-88, -62], [-88, -98], [-74, -138], [-40, -163], [0, -169], [40, -163], [72, -140], [84, -104], [80, -70], [66, -40], [40, -16], [0, -6], [-44, -12]];
-}
-// 背面露出来的一点脸颊和耳朵（画在头发下面）
-function drawCheekBack(ctx) {
-  shape(ctx, [[52, -16], [72, -22], [85, -40], [86, -60], [78, -76], [58, -80], [46, -48]], C.skin);
-}
-// 头的背面（斜背面，脸朝画面右后方）：后脑勺本身和长发一起描边填色，这里只画上面的细节
-function drawHeadBack(ctx, o) {
-  const cp = backCapPts();
-  ctx.save(); ctx.beginPath(); spline(ctx, cp, true); ctx.clip();
-  ctx.beginPath(); spline(ctx, [[-72, -110], [-40, -124], [-6, -128], [28, -124], [60, -112], [44, -112, 1], [30, -118], [14, -112, 1], [-2, -120], [-20, -113, 1], [-38, -118], [-54, -108, 1]], true);
-  ctx.fillStyle = 'rgba(96,150,240,0.32)'; ctx.fill();
-  const st = 'rgba(20,34,96,0.7)';
-  line(ctx, [[-6, -166], [-10, -120], [-14, -60], [-16, -10]], 1.3, st);
-  line(ctx, [[-10, -164], [-40, -122], [-50, -62], [-50, -16]], 1.3, st);
-  line(ctx, [[0, -164], [30, -124], [36, -66], [30, -18]], 1.3, st);
-  line(ctx, [[20, -158], [58, -118], [62, -70]], 1.3, st);
-  ctx.restore();
-  // 发箍（从后面看只露出顶上一段荷叶边）
-  ctx.save(); ctx.translate(10, 0); drawHeadbandBack(ctx); ctx.restore();
-  for (const sd of [-1, 1]) {
-    ctx.save(); ctx.translate(sd * 78 + 6, -112); ctx.rotate(sd * -0.16);
-    drawFin(ctx, sd, sd > 0 ? 0.5 : -0.2); ctx.restore();
-  }
-  ctx.save(); ctx.translate(2, -166); ctx.scale(1, 1); drawAhoge(ctx, o.ahoge || 0, 1); ctx.restore();
-}
-function drawHeadbandBack(ctx) {
-  const arc = [];
-  for (let i = 0; i <= 30; i++) { const a = lerp(-Math.PI * 0.80, -Math.PI * 0.12, i / 30); arc.push({ x: 84 * Math.cos(a), y: -82 + 85 * Math.sin(a) }); }
-  const outer = arc.map(p => { const dx = p.x, dy = p.y + 82, l = Math.hypot(dx, dy); return { x: p.x + dx / l * 11, y: p.y + dy / l * 11 }; });
-  const ev = resampleEven(outer, 9);
-  ctx.beginPath(); ctx.moveTo(arc[0].x, arc[0].y); ctx.lineTo(ev[0].x, ev[0].y); scallopsOn(ctx, ev, 3.4, 1);
-  for (let i = arc.length - 1; i >= 0; i--) ctx.lineTo(arc[i].x, arc[i].y);
-  ctx.closePath(); ctx.fillStyle = C.white; ctx.fill(); ctx.lineWidth = LW; ctx.lineJoin = 'round'; ctx.strokeStyle = C.ink; ctx.stroke();
-  ctx.lineWidth = 1.2; ctx.strokeStyle = '#9fb0d8';
-  for (let i = 1; i < ev.length - 1; i++) { const p = ev[i], dx = p.x, dy = p.y + 82, l = Math.hypot(dx, dy); ctx.beginPath(); ctx.moveTo(p.x - dx / l, p.y - dy / l); ctx.lineTo(p.x - dx / l * 7, p.y - dy / l * 7); ctx.stroke(); }
 }
 
 // ====================================================================

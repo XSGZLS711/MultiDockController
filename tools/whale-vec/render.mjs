@@ -26,6 +26,7 @@ page.on('console', m => console.log('[page]', m.text()));
 page.on('pageerror', e => { console.error('[pageerror]', e.message); process.exitCode = 1; });
 await page.setContent('<canvas id="cv"></canvas>');
 await page.addScriptTag({ path: path.join(here, 'art.js') });
+await page.addScriptTag({ path: path.join(here, 'head.js') });
 await page.addScriptTag({ path: path.join(here, 'rig.js') });
 const total = await page.evaluate(([s, im]) => setup(s, im), [sk, images]);
 const seq = await page.evaluate(() => SEQ);
@@ -47,7 +48,8 @@ if (mode === 'frames') {
     let view = fullView;
     if (flag('zoom')) {
       // 以头的位置为中心放大看角色
-      const P = await page.evaluate(g => { const s = skeleton(SEQ[g].clip, SEQ[g].f); return { x: (s.head.P.x + s.hips.x) / 2, y: (s.head.P.y - 60 + s.hips.y + 60) / 2 }; }, gi);
+      // --head：只看头（调脸的时候用）
+      const P = await page.evaluate(([g, hd]) => { const s = skeleton(SEQ[g].clip, SEQ[g].f); if (hd) return ap(headXf(s, 0), 0, -88); return { x: (s.head.P.x + s.hips.x) / 2, y: (s.head.P.y - 60 + s.hips.y + 60) / 2 }; }, [gi, flag('head')]);
       const W = Math.round(parseFloat(opt('zw', '230')) * K), H = Math.round(parseFloat(opt('zh', '250')) * K);
       view = { K, W, H, ox: W / 2 - P.x / 2 * K, oy: H / 2 - P.y / 2 * K, bg: !flag('nobg'), bgColor: flag('nobg') ? '#8a8f9c' : '#3a3d4a' };
     }
