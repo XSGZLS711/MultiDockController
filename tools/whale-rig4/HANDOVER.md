@@ -1,8 +1,9 @@
-# 交接：啾啾操作远程控制器的动画（#18 / PR #19），2026-11-12 晚（v17 更新）
+# 交接：啾啾操作远程控制器的动画（#18 / PR #19），2026-11-12 晚（v18 更新）
 
 ## 现状
 - 方案 A（Lucian 选的）：按原版复制人的拼法做，啾啾的部件一张对一张换进原版骨架，每帧用原版的元素列表和变换。动作他已认可。
-- 最新预览是 **v17**：`whale-on-vanilla-rig-v17.mp4`、`whale-v17-neck-nobow-closeup.png`（V16 / N1~N4 并排）。Lucian 说上身图本来就有蝴蝶结，不要另加的 → v17 用 N4：领口件只留皮肤脖子（`neck_only 1`，`drop_bow()` 抠掉蓝色蝴蝶结；`neck_only_rows` 以下的白领也切掉），画在上身前面（`neck_front 1`），转 9°；露出的是上身图自己的领口和蝴蝶结。N3（脖子放上身后面）会被上身领口整个盖住，看不到脖子。
+- 最新预览是 **v18**：`whale-on-vanilla-rig-v18.mp4`、`whale-v18-neck-collar-closeup.png`（v17 / v18 并排）。Lucian 说 v17 脖子长度可以，但脖子盖住了上身领口 → v18 把上身图（torso 帧 0/1/2）里**前侧领口**切出来单独成一层 `w_tcollar`（`front_collar()`：找到领口内侧灰色区，取它前沿以下 `fc_band` 像素、领口那几列，用和上身完全一样的变换），叠放顺序：上身 → 脖子 → 前侧领口 → 头（`front_collar 1`）。脖子因此要露出来就得把头抬高：`head_dy -30`（原 -18）、`helmet_drop -9`（原 3，保证面罩还在眼睛上）、`neck_ext 80`、`neck_only_rows 30`。斜背面 torso 帧 20/22 不受影响。
+- 上一版 v17：`whale-on-vanilla-rig-v17.mp4`、`whale-v17-neck-nobow-closeup.png`（V16 / N1~N4 并排）。Lucian 说上身图本来就有蝴蝶结，不要另加的 → v17 用 N4：领口件只留皮肤脖子（`neck_only 1`，`drop_bow()` 抠掉蓝色蝴蝶结；`neck_only_rows` 以下的白领也切掉），画在上身前面（`neck_front 1`），转 9°；露出的是上身图自己的领口和蝴蝶结。N3（脖子放上身后面）会被上身领口整个盖住，看不到脖子。
 - 上一版 v16：`whale-on-vanilla-rig-v16.mp4`、`whale-v16-neck-rotate-options.png`（领口转 0/3/6/9/12°，推荐 9°）、`whale-v16-neck-rotate-closeup.png`。v15 的反馈：脖子「已经不错」，领带和脖子再逆时针转几度更好 → v16 `collar_rot0 9`（只转正面领口件；原版这一帧本来顺时针歪约 18°，转 9° 后蝴蝶结更平、脖子更直）。
 - **下一步（背面头发，Lucian 还没开工的要求）**：长发图层要画在头和肩膀后面；头发形状要改。v16 背面和 v15 一样没动。
 - 上一版 v15：`whale-on-vanilla-rig-v15.mp4`、`-stills.png`、`whale-v15-neck-options.png`（脖子方案 A~E 并排 + G13）、`whale-v15-back-compare.png`（原版 / v14 / v15）。

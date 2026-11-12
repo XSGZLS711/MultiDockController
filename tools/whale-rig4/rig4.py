@@ -53,6 +53,24 @@ for n, b in zip([0, 1, 2, 10, 11, 12, 20, 22, 52, 61], HB):
 TB = [(42,59,304,335),(368,54,627,333),(656,55,912,330),(986,57,1261,333),(1297,67,1548,324)]
 TB34 = [(511,416,775,701),(812,419,1057,704),(1095,424,1337,717)]
 for n, b in zip([0, 1, 2], TB34): fit('torso', n, cut('G13-body34', b), par('torso', 1.5), 'h', dx=par('torso_dx', 0), dy=par('torso_dy', -6), valign='t')
+from scipy import ndimage as ndi
+def front_collar(im):
+    """the front half of the dress collar (and the bow below it) as its own overlay: everything under the collar
+    opening's front rim, in the opening's columns, down to `fc_band` px. Drawn over the neck so the neck comes out from behind it."""
+    a = np.asarray(im); H_, W_ = a.shape[:2]; r, g, b = [a[..., i].astype(int) for i in range(3)]
+    top = int(H_ * 0.3)
+    inner = (a[..., 3] > 200) & (r > 185) & (r < 238) & (b - r > 7); inner[top:] = False
+    lab, nl = ndi.label(inner); sizes = ndi.sum(inner, lab, range(1, nl + 1)); inner = lab == (1 + int(np.argmax(sizes)))
+    cols = np.nonzero(inner.any(0))[0]; rim = np.full(W_, -1.0)
+    for x in cols: rim[x] = np.nonzero(inner[:, x])[0].max() + 1
+    rim[cols] = ndi.median_filter(rim[cols], size=5)
+    yy = np.arange(H_)[:, None]; band = par('fc_band', 70)
+    m = (rim[None, :] >= 0) & (yy >= rim[None, :]) & (yy < rim[None, :] + band)
+    m = ndi.gaussian_filter(m.astype(float), 0.7)              # soft 1px edge so the cut never shows a hard step
+    out = a.copy(); out[..., 3] = (a[..., 3] * np.clip(m * 1.0, 0, 1)).astype(np.uint8)
+    return Image.fromarray(out)
+for fr in list(skin['torso']):
+    if fr['fn'] in (0, 1, 2): skin.setdefault('w_tcollar', []).append(dict(fr, img=front_collar(fr['img'])))
 for n, b in zip([20, 22], TB[3:]): fit('torso', n, cut('G8-body-arms', b), par('torso', 1.5), 'h', dy=par('torso_dy', -6), valign='t')
 from scipy import ndimage as ndi
 datlas = Image.open(V + 'body_comp_default_0.png').convert('RGBA')
@@ -219,7 +237,11 @@ def elements(name, f):
     for e in src:
         if e['sym'] in ('snapto_eyes', 'snapto_mouth', 'leg', 'foot'): continue
         if e['sym'] == 'snapto_headshape': out.append(dict(head, sym='w_head', fr=HEADS[key]))
-        elif e['sym'] == 'neck' and not back and par('neck_only', 0) and not par('neck_front', 0): pend_neck = e                    # bare neck goes behind the dress collar
+        elif e['sym'] == 'neck' and not back and par('neck_only', 0) and not par('neck_front', 0): pend_neck = e
+        elif e['sym'] == 'neck' and not back and par('front_collar', 0):
+            tor = [t for t in src if t['sym'] == 'torso'][0]
+            if tor['fr'] in (0, 1, 2): out.append(dict(tor, sym='w_tcollar'))      # front collar over the neck (same transform as the dress)
+            out.append(e)                    # bare neck goes behind the dress collar
         elif e['sym'] == 'torso':
             out.append(e); out.extend(legs)          # her skirt is part of the dress: both legs go behind it
             if not back and par('neck_only', 0) and pend_neck is not None: out.append(pend_neck)
