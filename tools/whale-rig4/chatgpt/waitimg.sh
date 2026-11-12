@@ -3,11 +3,12 @@
 d="$(cd "$(dirname "$0")" && pwd)"; max=${1:-240}; t=0; prev=""
 while [ $t -lt $max ]; do
   sleep 10; t=$((t+10))
-  screencapture -x "$d/.w-now.png"
+  screencapture -x "$d/w-now.png"
   h=$(python3 -c "
 from PIL import Image
-im=Image.open('$d/.w-now.png').convert('L'); W,H=im.size
-im=im.crop((int(W*0.3),int(H*0.08),W,int(H*0.88))).resize((64,48)); print(''.join('%x'%(p//16) for p in im.getdata()))")
+im=Image.open('$d/w-now.png').convert('L'); W,H=im.size
+im=im.crop((int(W*0.3),int(H*0.08),W,int(H*0.88))).resize((64,48)); print(''.join('%x'%(p//16) for p in im.getdata()))" 2>/dev/null)
+  [ -z "$h" ] && { prev=""; continue; }      # 截屏失败（如锁屏）不算稳定
   if [ $t -ge 20 ] && [ "$h" = "$prev" ]; then echo "图已稳定（${t} 秒）"; exit 0; fi
   prev="$h"
 done
