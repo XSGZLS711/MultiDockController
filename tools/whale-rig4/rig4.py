@@ -116,7 +116,9 @@ hf = G3.crop(HB3); addhead3('f', hf)
 def addhead(key, im, hx, hy):
     n = len(HEADS); HEADS[key] = n
     add('w_head', n, im, im.width * hs, im.height * hs, h0['x'] + (HC.C['W'] / 2 - hx) * hs, h0['y'] + (HC.C['H'] / 2 - hy) * hs)
-addhead('w', HC.front(None, 0, True), HC.C['head'][0] + 117.5, HC.C['head'][1] + 112.5)
+_w = np.asarray(HC.front(None, 0, True)).copy(); _yy, _xx = np.mgrid[0:_w.shape[0], 0:_w.shape[1]]
+_w[(_yy < par('worn_top', 262) - 0.12 * np.abs(_xx - 214))] = 0          # nothing of the head above the helmet's brim line
+addhead('w', Image.fromarray(_w), HC.C['head'][0] + 117.5, HC.C['head'][1] + 112.5)
 G4 = Image.open(SP + 'work/rig2/k3/G4-parts-back.png').convert('RGBA')
 BB4 = (140, 17, 695, 831); kb = h0['h'] * par('headb', 0.86) / (398.0 / 1.23)
 imb = G4.crop(BB4); HEADS['b'] = len(HEADS)
