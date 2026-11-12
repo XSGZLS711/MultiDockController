@@ -10,7 +10,7 @@ db = build(V + 'body_comp_default_build.txt')
 ib = build(V + 'anim_interacts_remote_terminal_build.prefab'); iatlas = Image.open(V + 'anim_interacts_remote_terminal_0.png').convert('RGBA')
 ia = anim(V + 'anim_interacts_remote_terminal_anim.prefab')
 K4 = SP + 'work/rig2/k4/'
-SH = {n: Image.open(K4 + n + '.png').convert('RGBA') for n in ('G7-hands', 'G8-body-arms', 'G9-legs-feet', 'G10-head', 'G11-head34', 'G12-legs-ankle', 'G13-body34')}
+SH = {n: Image.open(K4 + n + '.png').convert('RGBA') for n in ('G7-hands', 'G8-body-arms', 'G9-legs-feet', 'G10-head', 'G11-head34', 'G12-legs-ankle', 'G13-body34', 'G14-shoes')}
 def cut(sheet, box, pad=3):
     x0, y0, x1, y1 = box; im = SH[sheet].crop((x0 - pad, y0 - pad, x1 + pad, y1 + pad))
     # keep only what is inside (other pieces never reach into the padded box)
@@ -98,9 +98,16 @@ for n in [0, 1]:
     im, w, h, f = limb('arm_lower', n, par('fore_grow', 0.0), par('arm_line', 2.2))
     add('arm_lower', n, im, w, h, f['x'], f['y'])
 LB = [(193,133,427,613),(696,162,972,619),(1194,179,1514,619),(1759,137,1975,613)]
-for n, b in zip([0, 1, 2, 3], LB): fit('leg', n, cut('G12-legs-ankle', b), par('leg', 1.08), 'h')
+for n, b in zip([0, 1, 2, 3], LB):
+    f = vf('leg', n); im = cut('G12-legs-ankle', b); k = f['h'] * par('leg', 1.08) / im.height
+    trim = int(im.height * par('leg_trim', 0.10)); a_ = np.asarray(im).copy(); a_[im.height - trim:] = 0      # the sock ends inside the shoe
+    add('leg', n, Image.fromarray(a_), im.width * k, im.height * k, f['x'], f['y'])
 FB = [(182,582,340,781),(565,584,760,767),(969,599,1182,772),(1413,579,1548,786)]
-for n, b in zip([0, 1, 2, 3], FB): fit('foot', n, cut('G9-legs-feet', b), par('foot', 1.25), 'a')
+SB = [(160,277,467,522),(657,307,1008,495),(1187,287,1521,517),(1742,269,1981,531)]
+for n, b in zip([0, 1, 2, 3], SB):
+    sh = cut('G14-shoes', b); f = vf('foot', n)
+    k = f['w'] * par('foot', 1.1) / sh.width; w, h = sh.width * k, sh.height * k
+    add('foot', n, sh, w, h, f['x'] + par('foot_dx', 0), f['y'] + f['h'] / 2 - h / 2 + par('foot_dy', 0))        # sole on the vanilla foot's bottom edge
 # head: her own drawn head (G3 parts sheet: face, bangs, side locks, headband, ahoge, fins) as ONE piece
 import headcomp as HC
 h0 = vf('snapto_headshape', 0); HT = h0['y'] - h0['h'] / 2
