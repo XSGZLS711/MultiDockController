@@ -140,7 +140,11 @@ for n in (0, 1):
     im = cut('G16-collar-backhead', CB[n]); ext = 0
     if n == 0: im, ext = open_neck(im, 31, 22, int(par('neck_ext', 40)))
     f = vf('neck', n); w = par('collar_w%d' % n, 62); h = w * im.height / im.width
-    add('neck', n, im, w, h, f['x'] + par('collar_dx%d' % n, 0), f['y'] + par('collar_dy%d' % n, 0) - (h * ext / im.height) / 2)
+    cy = f['y'] + par('collar_dy%d' % n, 0) - (h * ext / im.height) / 2
+    rot = par('collar_rot%d' % n, 0)
+    if rot:                                         # counter-clockwise tilt of collar + bow + neck (keeps the scale, grows the box)
+        k = w / im.width; im = im.rotate(rot, resample=Image.BICUBIC, expand=True); w, h = im.width * k, im.height * k
+    add('neck', n, im, w, h, f['x'] + par('collar_dx%d' % n, 0), cy)
 # three-quarter head (G11): left = with eyes, right = eyeless (under the helmet)
 H34 = [(144, 55, 833, 828), (942, 55, 1631, 828)]
 k34 = h0['h'] * par('head34', 0.9) / 550.0
