@@ -14,7 +14,7 @@
 ```
 node render.mjs frames <输出目录> --scale 3.2          # 整片 346 帧（pre、loop_1、loop_5、loop_3、pst）
 node render.mjs stills <输出目录> working_pre:0,working_loop_5:40 --zoom --scale 4 [--nobg] [--head]   # --head 只放大看头
-node render.mjs frames <输出目录> --flow --scale 3.2   # 常驻流程 857 帧，另存每帧的说明文字 caps.json
+node render.mjs frames <输出目录> --flow --scale 3.2   # 常驻流程 874 帧，另存每帧的说明文字 caps.json
 ffmpeg -framerate 30 -i <目录>/f%04d.png -vf crop=940:982:0:0 -c:v libx264 -pix_fmt yuv420p -crf 15 out.mp4
 ```
 

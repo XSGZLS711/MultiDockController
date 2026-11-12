@@ -15,7 +15,7 @@ const rnd = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x 
 let PLAT = null, RELAX = null;      // 台子上的两个站姿：原版戴头盔前那一下（手臂张开）、放松站着
 const HIP = { x: 71.14, y: -163.7 };   // 站在台子上时胯的位置
 const CHEST = { x: HIP.x + 14, y: HIP.y - 70 }, FEET = { x: HIP.x, y: HIP.y + 64 };
-const SCREEN = { x: -223, y: -288.6 };  // 左边那块屏幕的中心（角色坐标）
+const SCREEN = { x: -221.1, y: -285.6 };  // 左边那块屏幕的中心（角色坐标）
 
 // 手臂去够一个点。o = {x, y（手腕目标，相对胯，画面坐标）, ang（手指朝向，度：0 朝下、90 朝左、180 朝上、-90 朝右）, frame（手型）, l1, l2}，w = 0..1 混合
 function armPose(sk, k, o, w) {
@@ -131,22 +131,30 @@ function orbFlight(u, gi, dir = 1) {
 }
 
 // 屏幕上的小鲸鱼（在建筑图的像素坐标里画）。m = {lit 屏幕亮度 0..1, whale: 'sleep' | 'wake' | null, t, flash}
-const MON = { o: [24.3, 119], u: [39, -7], v: [17.4, 66.4] };
+// MONQ = 控制器没在工作时那块暗屏幕的四个角（左上、右上、右下、左下），从 bld_back.png 上量出来的。
+// 工作时显示器会抬起来换个位置，那时屏幕由原版自己的画面占着，这里不画。
+const MONQ = [[23, 121.4], [60.5, 107], [79.9, 178.5], [50.4, 193.9]];
 function drawMonitor(ctx, m) {
-  const ul = Math.hypot(MON.u[0], MON.u[1]), vl = Math.hypot(MON.v[0], MON.v[1]);
+  const Q = MONQ, cx = (Q[0][0] + Q[1][0] + Q[2][0] + Q[3][0]) / 4, cy = (Q[0][1] + Q[1][1] + Q[2][1] + Q[3][1]) / 4;
+  // 屏幕的横、竖方向（上下两条边、左右两条边各取平均）
+  const u = [(Q[1][0] - Q[0][0] + Q[2][0] - Q[3][0]) / 2, (Q[1][1] - Q[0][1] + Q[2][1] - Q[3][1]) / 2], v = [(Q[3][0] - Q[0][0] + Q[2][0] - Q[1][0]) / 2, (Q[3][1] - Q[0][1] + Q[2][1] - Q[1][1]) / 2];
+  const ul = Math.hypot(u[0], u[1]), vl = Math.hypot(v[0], v[1]);
   ctx.save();
-  ctx.transform(MON.u[0] / ul, MON.u[1] / ul, MON.v[0] / vl, MON.v[1] / vl, MON.o[0], MON.o[1]);
-  ctx.beginPath(); ctx.rect(0.8, 0.8, ul - 1.6, vl - 1.6); ctx.clip();
+  // 只画在屏幕玻璃里面：四个角各往里收一点
+  ctx.beginPath(); Q.forEach((q, k) => { const x = lerp(q[0], cx, 0.035), y = lerp(q[1], cy, 0.035); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath(); ctx.clip();
+  ctx.transform(u[0] / ul, u[1] / ul, v[0] / vl, v[1] / vl, cx, cy);     // 之后的坐标：屏幕中心为原点，x 沿屏幕横向，y 沿屏幕竖向
   const lit = m.lit || 0;
   if (lit > 0) {
-    const g = ctx.createLinearGradient(0, 0, 0, vl);
+    const g = ctx.createLinearGradient(0, -vl / 2, 0, vl / 2);
     g.addColorStop(0, `rgba(60,150,235,${0.75 * lit})`); g.addColorStop(1, `rgba(24,60,150,${0.75 * lit})`);
-    ctx.fillStyle = g; ctx.fillRect(0, 0, ul, vl);
+    ctx.fillStyle = g; ctx.fillRect(-ul, -vl, ul * 2, vl * 2);
+    // 顶上一条亮带，和原版工作画面的样式一致
+    ctx.fillStyle = `rgba(170,225,255,${0.5 * lit})`; ctx.fillRect(-ul, -vl / 2 + 1.5, ul * 2, 6.5);
   }
   if (m.whale) {
     const sleep = m.whale === 'sleep', t = m.t || 0, a = (sleep ? 0.62 + 0.14 * Math.sin(t / 14) : 1) * (m.wa == null ? 1 : m.wa);
-    ctx.save(); ctx.translate(ul * 0.47, vl * 0.56 + (sleep ? Math.sin(t / 14) * 0.6 : -1.2 * Math.abs(Math.sin(t / 2.2))));
-    ctx.rotate(0.12); ctx.scale(1.02, 1.02);
+    ctx.save(); ctx.translate(-1, 5 + (sleep ? Math.sin(t / 14) * 0.6 : -1.2 * Math.abs(Math.sin(t / 2.2))));
+    ctx.scale(1.0, 1.0);
     ctx.globalAlpha = a; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     ctx.shadowColor = 'rgba(120,220,255,0.9)'; ctx.shadowBlur = 5;
     ctx.beginPath(); whalePath(ctx); ctx.fillStyle = 'rgba(70,160,235,0.28)'; ctx.fill();
@@ -157,7 +165,7 @@ function drawMonitor(ctx, m) {
     if (sleep) {
       // z z
       for (let k = 0; k < 2; k++) {
-        const ph = ((t / 46) + k * 0.5) % 1, zx = 2 + ph * 9 + k * 1.5, zy = -11 - ph * 13, zs = 2.2 + ph * 1.8;
+        const ph = ((t / 46) + k * 0.5) % 1, zx = 1 + ph * 8 + k * 1.5, zy = -11 - ph * 13, zs = 2.2 + ph * 1.8;
         ctx.globalAlpha = a * Math.sin(ph * Math.PI);
         ctx.beginPath(); ctx.moveTo(zx - zs, zy - zs); ctx.lineTo(zx + zs, zy - zs); ctx.lineTo(zx - zs, zy + zs); ctx.lineTo(zx + zs, zy + zs); ctx.lineWidth = 1.1; ctx.stroke();
       }
@@ -168,7 +176,7 @@ function drawMonitor(ctx, m) {
     }
     ctx.restore();
   }
-  if (m.flash) { ctx.fillStyle = `rgba(200,240,255,${m.flash})`; ctx.fillRect(0, 0, ul, vl); }
+  if (m.flash) { ctx.fillStyle = `rgba(200,240,255,${m.flash})`; ctx.fillRect(-ul, -vl, ul * 2, vl * 2); }
   ctx.restore();
 }
 
@@ -250,52 +258,78 @@ function buildFlow(SEQ) {
   cap = '到点吃米团：做完手上这件，摘头盔';
   helmetOff();
 
-  // 5. 吃米团
+  // 5. 吃米团：脸转向左边（她的右前方）。两只手的路线先定几个关键位置，再用弹簧去追，动作有缓起缓停和一点回弹
   cap = '吃米团：数据磁盘变成菠菜叶包的三角米团';
-  const HOLD = { x: 30, y: -70 }, MOUTHP = { x: 41, y: -89 }, CHEW = { x: 37, y: -78 }, BS = 1.1;
-  const B0 = 44, BL = 27, EATN = B0 + BL * 3 + 16;
-  seg(EATN, (i, n, gi) => {
-    const up = ramp(i, 1, 9), down = ramp(i, n - 13, n - 3), aw = up * (1 - down);
-    let c = { x: HOLD.x, y: HOLD.y }, bites = 0, mouth = 'smile', eyes = 'open', blush = 0, tilt = 0, hopv = 0, gone = false;
-    const b = Math.floor((i - B0) / BL), bi = (i - B0) % BL;
-    if (i >= 30 && i < 40) hopv = -7 * Math.sin((i - 30) / 10 * Math.PI);
-    if (i >= 26 && i < B0) { mouth = 'open'; eyes = i < 40 ? 'wide' : 'open'; }
-    if (i >= B0 && b < 3) {
-      const r = ramp(bi, 0, 6), l = ramp(bi, 8, 13);
-      const from = b === 0 ? HOLD : CHEW;
-      c = { x: lerp(lerp(from.x, MOUTHP.x, r), CHEW.x, l), y: lerp(lerp(from.y, MOUTHP.y, r), CHEW.y, l) };
-      bites = b + (bi >= 7 ? 1 : 0);
-      if (bi >= 2 && bi < 7) mouth = 'open';
-      if (bi >= 7) { mouth = Math.floor((bi - 7) / 3) % 2 ? 'chew1' : 'chew2'; eyes = 'happy'; blush = 0.7; tilt = 2.2 * Math.sin((bi - 7) * Math.PI / 3); }
-      if (bi >= 5 && bi < 9) tilt += 4;
-    }
-    if (i >= B0 + BL * 3) { bites = 3; eyes = 'happy'; mouth = i < n - 6 ? 'open' : 'smile'; blush = 0.5; hopv = -6 * Math.sin(clamp((i - (B0 + BL * 3)) / 10, 0, 1) * Math.PI); }
-    gone = bites >= 3;
-    const isDisk = i < 23, pop = i < 23 ? ramp(i, 5, 10) : 1, sq = i >= 16 && i < 23 ? 1 - 0.12 * Math.sin((i - 16) / 7 * Math.PI * 2) : 1;
-    const hx = isDisk ? 17 : 25, hy = isDisk ? 8 : 13;
-    const props = [];
-    if (i >= 5 && !gone) props.push({ layer: 'top', draw: ctx => {
-      ctx.save(); ctx.translate(HIP.x + c.x, HIP.y + c.y + hopv + breathe(gi));
-      if (isDisk) drawDisk(ctx, 1.2 * pop * sq, 1); else { ctx.rotate(0.06); drawRiceBall(ctx, bites, BS * (i < 27 ? lerp(1.25, 1, (i - 23) / 4) : 1)); }
-      ctx.restore();
-    } });
-    if (i >= 21 && i < 29) props.push({ layer: 'top', draw: ctx => {
-      const t = (i - 21) / 8, x = HIP.x + c.x, y = HIP.y + c.y + hopv;
-      ctx.save(); ctx.globalAlpha = 1 - t * t;
-      const g = ctx.createRadialGradient(x, y, 0, x, y, 20 + 34 * t); g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(0.5, 'rgba(190,240,255,0.6)'); g.addColorStop(1, 'rgba(120,200,255,0)');
-      ctx.beginPath(); ctx.arc(x, y, 20 + 34 * t, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
-      for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + 0.3, rr = 20 + 40 * t; star4(ctx, x + Math.cos(a) * rr, y + Math.sin(a) * rr, 8 * (1 - t) + 2, k % 2 ? '#fff6a8' : '#ffffff'); }
-      ctx.restore();
-    } });
-    if (i >= B0 + BL * 3 && i < n - 2) props.push({ layer: 'top', draw: ctx => {
-      const t = (i - (B0 + BL * 3)) / (n - 2 - (B0 + BL * 3));
-      ctx.save(); ctx.globalAlpha = Math.sin(t * Math.PI);
-      for (const [dx, dy, r] of [[-70, -215, 9], [118, -205, 11], [104, -150, 7]]) star4(ctx, HIP.x + dx, HIP.y + dy - t * 10, r, '#fff6a8');
-      ctx.restore();
-    } });
-    return pose({ bob: breathe(gi), hop: hopv, tilt, front: i >= 2 && i < n - 4, aw, expr: { eyes, mouth, blush, blink: blinkAt(i, [12]) },
-      arms: [{ x: c.x - hx, y: c.y + hy, ang: -125, frame: 10 }, { x: c.x + hx, y: c.y + hy, ang: 125, frame: 10 }], props });
-  });
+  {
+    const BS = 1.15, HW = 31, HD = 16;                     // 米团大小；两只手腕离米团中心的横、竖距离
+    const HOLD = { x: 2, y: -76 }, SHOW = { x: 0, y: -84 }, MOUTHP = { x: -8, y: -89 }, CHEW = { x: -2, y: -78 };
+    const B0 = 50, BL = 26, B3 = B0 + BL * 3, EATN = B3 + 30;
+    const sk0 = pose({}), rest = [0, 1].map(k => { const a = sk0.lr[k]; return { x: a.W.x - sk0.hips.x, y: a.W.y - sk0.hips.y, ang: Math.atan2(-a.hm.c, a.hm.d) * 180 / Math.PI }; });
+    const both = (c, hw = HW) => [{ x: c.x - hw, y: c.y + HD, ang: -60 }, { x: c.x + hw, y: c.y + HD, ang: 60 }];
+    // [从第几帧起, [左手, 右手], [左手型, 右手型]]
+    const K = [[0, rest, [0, 2]], [3, [{ x: -54, y: -80, ang: 100 }, rest[1]], [1, 2]], [18, both(HOLD, 22), [2, 2]], [29, both(HOLD, 17), [2, 2]], [33, both(HOLD), [2, 2]], [38, both(SHOW), [2, 2]], [46, both(HOLD), [2, 2]]];
+    for (let b = 0; b < 3; b++) { const t = B0 + b * BL; K.push([t, both({ x: CHEW.x, y: CHEW.y + 4 }), [2, 2]], [t + 3, both(MOUTHP), [2, 2]], [t + 9, both({ x: CHEW.x + 1, y: CHEW.y + 6 }), [2, 2]], [t + 12, both(CHEW), [2, 2]]); }
+    // 吃完拍拍手
+    const clap = hw => [{ x: 4 - hw, y: -62, ang: -158 }, { x: 4 + hw, y: -62, ang: 158 }];
+    K.push([B3 + 1, clap(20), [1, 1]], [B3 + 5, clap(6), [1, 1]], [B3 + 8, clap(17), [1, 1]], [B3 + 11, clap(6), [1, 1]], [B3 + 14, clap(18), [1, 1]], [B3 + 18, rest, [0, 2]]);
+    const TR = [0, 1].map(k => {
+      const out = []; let cur = Object.assign({}, rest[k]), v = { x: 0, y: 0, ang: 0 }, ki = 0;
+      for (let i = 0; i < EATN; i++) {
+        while (ki + 1 < K.length && K[ki + 1][0] <= i) ki++;
+        const T = K[ki][1][k], kk = 300, cd = 2 * 0.74 * Math.sqrt(kk);
+        for (let sub = 0; sub < 4; sub++) for (const c of ['x', 'y', 'ang']) { v[c] += (kk * (T[c] - cur[c]) - cd * v[c]) / 120; cur[c] += v[c] / 120; }
+        out.push(Object.assign({ frame: K[ki][2][k] }, cur));
+      }
+      return out;
+    });
+    seg(EATN, (i, n, gi) => {
+      const aw = ramp(i, 1, 6) * (1 - ramp(i, n - 10, n - 2));
+      const L = TR[0][i], R = TR[1][i], mid = { x: (L.x + R.x) / 2, y: (L.y + R.y) / 2 };
+      let bites = 0, mouth = 'smile', eyes = 'open', blush = 0, tilt = 0, hopv = 0, bobc = 0;
+      const b = Math.floor((i - B0) / BL), bi = (i - B0) % BL;
+      if (i >= 8 && i < 18) eyes = 'wide';
+      if (i >= 34 && i < B0) { mouth = 'open'; eyes = i < 46 ? 'wide' : 'open'; hopv = i >= 38 && i < 47 ? -6 * Math.sin((i - 38) / 9 * Math.PI) : 0; }
+      if (i >= B0 && i < B3) {
+        bites = b + (bi >= 9 ? 1 : 0);
+        if (bi >= 3 && bi < 9) mouth = 'open';
+        if (bi >= 6 && bi < 11) tilt = -6 * Math.sin((bi - 6) / 5 * Math.PI);      // 凑上去咬一口
+        if (bi >= 9) { mouth = Math.floor((bi - 9) / 3) % 2 ? 'chew1' : 'chew2'; eyes = 'happy'; blush = 0.7; bobc = Math.sin((bi - 9) * Math.PI / 3); tilt += 1.8 * bobc; }
+      }
+      if (i >= B3) { bites = 3; eyes = i < n - 8 ? 'happy' : 'open'; mouth = i < B3 + 16 ? 'open' : 'smile'; blush = 0.5 * (1 - ramp(i, n - 12, n - 2)); }
+      const props = [];
+      // 磁盘：先在左手上方凭空亮出来，再被两只手捧到胸前
+      if (i >= 7 && i < 33) {
+        const pop = ramp(i, 7, 12), toMid = ramp(i, 17, 24), sq = i >= 28 ? 1 - 0.14 * ramp(i, 28, 32) : 1;
+        const px = lerp(L.x - 16, mid.x, toMid), py = lerp(L.y - 20 + Math.sin(i / 3) * 1.5, mid.y - 13, toMid);
+        props.push({ layer: 'top', draw: ctx => { ctx.save(); ctx.translate(HIP.x + px, HIP.y + py + breathe(gi)); ctx.rotate(lerp(-0.25, 0, toMid)); drawDisk(ctx, 1.2 * pop * sq, 1.4 - 0.4 * toMid); ctx.restore(); } });
+        if (i < 14) props.push({ layer: 'top', draw: ctx => { const t = (i - 7) / 7; ctx.save(); ctx.globalAlpha = 1 - t; for (let k = 0; k < 5; k++) { const a = k * 1.26 + 0.4, rr = 14 + 20 * t; star4(ctx, HIP.x + px + Math.cos(a) * rr, HIP.y + py + Math.sin(a) * rr, 5, '#bfeaff'); } ctx.restore(); } });
+      }
+      const ballC = { x: mid.x, y: mid.y - HD + bobc * 0.8 };
+      if (i >= 33 && bites < 3) props.push({ layer: 'top', draw: ctx => { ctx.save(); ctx.translate(HIP.x + ballC.x, HIP.y + ballC.y + hopv + breathe(gi)); ctx.rotate(-0.05); drawRiceBall(ctx, bites, BS * (i < 38 ? lerp(1.3, 1, ramp(i, 33, 38)) : 1)); ctx.restore(); } });
+      if (i >= 31 && i < 40) props.push({ layer: 'top', draw: ctx => {
+        const t = (i - 31) / 9, x = HIP.x + mid.x, y = HIP.y + mid.y - HD + hopv;
+        ctx.save(); ctx.globalAlpha = 1 - t * t;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, 20 + 36 * t); g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(0.5, 'rgba(190,240,255,0.6)'); g.addColorStop(1, 'rgba(120,200,255,0)');
+        ctx.beginPath(); ctx.arc(x, y, 20 + 36 * t, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
+        for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + 0.3, rr = 22 + 42 * t; star4(ctx, x + Math.cos(a) * rr, y + Math.sin(a) * rr, 8 * (1 - t) + 2, k % 2 ? '#fff6a8' : '#ffffff'); }
+        ctx.restore();
+      } });
+      // 拍手时手边的小短线
+      for (const tc of [B3 + 6, B3 + 12]) if (i >= tc && i < tc + 3) props.push({ layer: 'top', draw: ctx => {
+        ctx.save(); ctx.strokeStyle = '#fff6a8'; ctx.lineWidth = 2.6; ctx.lineCap = 'round'; const x = HIP.x + 4, y = HIP.y - 84, r0 = 10 + (i - tc) * 4;
+        for (const a of [-2.3, -1.57, -0.84]) { ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * r0, y + Math.sin(a) * r0); ctx.lineTo(x + Math.cos(a) * (r0 + 7), y + Math.sin(a) * (r0 + 7)); ctx.stroke(); }
+        ctx.restore();
+      } });
+      if (i >= B3 + 14 && i < n - 2) props.push({ layer: 'top', draw: ctx => {
+        const t = (i - (B3 + 14)) / (n - 2 - (B3 + 14));
+        ctx.save(); ctx.globalAlpha = Math.sin(t * Math.PI);
+        for (const [dx, dy, r] of [[-78, -215, 11], [112, -205, 9], [-66, -150, 7]]) star4(ctx, HIP.x + dx, HIP.y + dy - t * 10, r, '#fff6a8');
+        ctx.restore();
+      } });
+      return pose({ bob: breathe(gi), hop: hopv, tilt, flip: i >= 1 && i < n - 9, front: i >= 2 && i < n - 4, aw, expr: { eyes, mouth, blush },
+        arms: [{ x: L.x, y: L.y, ang: L.ang, frame: L.frame }, { x: R.x, y: R.y, ang: R.ang, frame: R.frame }], props });
+    });
+  }
 
   // 6. 吃完再开工
   cap = '吃完再戴头盔开工';
