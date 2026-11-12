@@ -10,7 +10,7 @@ db = build(V + 'body_comp_default_build.txt')
 ib = build(V + 'anim_interacts_remote_terminal_build.prefab'); iatlas = Image.open(V + 'anim_interacts_remote_terminal_0.png').convert('RGBA')
 ia = anim(V + 'anim_interacts_remote_terminal_anim.prefab')
 K4 = SP + 'work/rig2/k4/'
-SH = {n: Image.open(K4 + n + '.png').convert('RGBA') for n in ('G7-hands', 'G8-body-arms', 'G9-legs-feet', 'G10-head', 'G11-head34', 'G12-legs-ankle')}
+SH = {n: Image.open(K4 + n + '.png').convert('RGBA') for n in ('G7-hands', 'G8-body-arms', 'G9-legs-feet', 'G10-head', 'G11-head34', 'G12-legs-ankle', 'G13-body34')}
 def cut(sheet, box, pad=3):
     x0, y0, x1, y1 = box; im = SH[sheet].crop((x0 - pad, y0 - pad, x1 + pad, y1 + pad))
     # keep only what is inside (other pieces never reach into the padded box)
@@ -51,7 +51,9 @@ for n, b in zip([0, 1, 2, 10, 11, 12, 20, 22, 52, 61], HB):
     keep = _nd.binary_erosion(al, iterations=px); a = np.asarray(full).copy(); a[..., 3] = np.where(keep, a[..., 3], 0); fr['img'] = Image.fromarray(a)   # skin only: goes in front
 # torso (dress incl. skirt replaces torso + belt + pelvis)
 TB = [(42,59,304,335),(368,54,627,333),(656,55,912,330),(986,57,1261,333),(1297,67,1548,324)]
-for n, b in zip([0, 1, 2, 20, 22], TB): fit('torso', n, cut('G8-body-arms', b), par('torso', 1.5), 'h', dy=par('torso_dy', -6), valign='t')
+TB34 = [(511,416,775,701),(812,419,1057,704),(1095,424,1337,717)]
+for n, b in zip([0, 1, 2], TB34): fit('torso', n, cut('G13-body34', b), par('torso', 1.5), 'h', dx=par('torso_dx', 0), dy=par('torso_dy', -6), valign='t')
+for n, b in zip([20, 22], TB[3:]): fit('torso', n, cut('G8-body-arms', b), par('torso', 1.5), 'h', dy=par('torso_dy', -6), valign='t')
 from scipy import ndimage as ndi
 datlas = Image.open(V + 'body_comp_default_0.png').convert('RGBA')
 SKIN = (253, 228, 208); INK = (27, 31, 72)
@@ -130,10 +132,10 @@ imb = G4.crop(BB4); HEADS['b'] = len(HEADS)
 CH4 = (418, 105 + 413 / 1.23)
 add('w_head', HEADS['b'], imb, imb.width * kb, imb.height * kb * par('hairb_len', 0.9), h0['x'] + ((BB4[0] + BB4[2]) / 2 - CH4[0]) * kb, h0['y'] + h0['h'] / 2 + ((BB4[1] + BB4[3]) / 2 * par('hairb_len', 0.9) + BB4[1] * (1 - par('hairb_len', 0.9)) - CH4[1]) * kb)
 lk = hs * par('long', 1.0)
-def longhair(n, box, top_off):
-    im = cut('G10-head', box); w = im.width * lk * par('long_w', 1.15); h = par('long_len', 235)
-    add('w_long', n, im, w, h, h0['x'], HT + top_off + h / 2)
-longhair(0, (1215,255,1480,668), par('long_top', 40)); longhair(1, (1494,250,1748,669), par('longb_top', 50))
+def longhair(n, sheet, box, top_off, dx):
+    im = cut(sheet, box); h = par('long_len', 235); w = h * im.width / im.height * par('long_w', 1.0)
+    add('w_long', n, im, w, h, h0['x'] + dx, HT + top_off + h / 2)
+longhair(0, 'G13-body34', (1399,243,1737,752), par('long_top', 30), par('long_dx', -22))
 # helmet + spring from the interact build
 W, H = iatlas.size
 for sym, frs in ib.items():
