@@ -10,7 +10,7 @@ db = build(V + 'body_comp_default_build.txt')
 ib = build(V + 'anim_interacts_remote_terminal_build.prefab'); iatlas = Image.open(V + 'anim_interacts_remote_terminal_0.png').convert('RGBA')
 ia = anim(V + 'anim_interacts_remote_terminal_anim.prefab')
 K4 = SP + 'work/rig2/k4/'
-SH = {n: Image.open(K4 + n + '.png').convert('RGBA') for n in ('G7-hands', 'G8-body-arms', 'G9-legs-feet', 'G10-head')}
+SH = {n: Image.open(K4 + n + '.png').convert('RGBA') for n in ('G7-hands', 'G8-body-arms', 'G9-legs-feet', 'G10-head', 'G11-head34', 'G12-legs-ankle')}
 def cut(sheet, box, pad=3):
     x0, y0, x1, y1 = box; im = SH[sheet].crop((x0 - pad, y0 - pad, x1 + pad, y1 + pad))
     # keep only what is inside (other pieces never reach into the padded box)
@@ -95,8 +95,8 @@ for n in [0, 1]:
     JOINT_R.update(r=par('fore_r', 9) if n == 0 else 0)
     im, w, h, f = limb('arm_lower', n, par('fore_grow', 0.0), par('arm_line', 2.2))
     add('arm_lower', n, im, w, h, f['x'], f['y'])
-LB = [(193,49,351,429),(575,53,764,420),(975,90,1198,407),(1405,54,1550,437)]
-for n, b in zip([0, 1, 2, 3], LB): fit('leg', n, cut('G9-legs-feet', b), par('leg', 1.1), 'h')
+LB = [(193,133,427,613),(696,162,972,619),(1194,179,1514,619),(1759,137,1975,613)]
+for n, b in zip([0, 1, 2, 3], LB): fit('leg', n, cut('G12-legs-ankle', b), par('leg', 1.08), 'h')
 FB = [(182,582,340,781),(565,584,760,767),(969,599,1182,772),(1413,579,1548,786)]
 for n, b in zip([0, 1, 2, 3], FB): fit('foot', n, cut('G9-legs-feet', b), par('foot', 1.25), 'a')
 # head: her own drawn head (G3 parts sheet: face, bangs, side locks, headband, ahoge, fins) as ONE piece
@@ -111,14 +111,19 @@ def addhead3(key, im):
     n = len(HEADS); HEADS[key] = n
     cx, cy = (HB3[0] + HB3[2]) / 2, (HB3[1] + HB3[3]) / 2
     add('w_head', n, im, im.width * h3, im.height * h3, h0['x'] + (cx - CHIN3[0]) * h3 + par('head_dx', 0), h0['y'] + h0['h'] / 2 + (cy - CHIN3[1]) * h3 + par('head_dy', 0))
-hf = G3.crop(HB3); addhead3('f', hf)
-
+# three-quarter head (G11): left = with eyes, right = eyeless (under the helmet)
+H34 = [(144, 55, 833, 828), (942, 55, 1631, 828)]
+k34 = h0['h'] * par('head34', 0.9) / 550.0
+def addhead34(key, im, worn=False):
+    n = len(HEADS); HEADS[key] = n
+    if worn:
+        a = np.asarray(im).copy(); yy, xx = np.mgrid[0:a.shape[0], 0:a.shape[1]]; a[yy < par('worn34', 430) - 0.12 * np.abs(xx - 380)] = 0; im = Image.fromarray(a)
+    cx, cy = im.width / 2, im.height / 2
+    add('w_head', n, im, im.width * k34, im.height * k34, h0['x'] + (cx - par('chin34_x', 420)) * k34 + par('head_dx', 0), h0['y'] + h0['h'] / 2 + (cy - par('chin34_y', 728)) * k34 + par('head_dy', 0))
+addhead34('f', SH['G11-head34'].crop(H34[0])); addhead34('w', SH['G11-head34'].crop(H34[1]), True)
 def addhead(key, im, hx, hy):
     n = len(HEADS); HEADS[key] = n
     add('w_head', n, im, im.width * hs, im.height * hs, h0['x'] + (HC.C['W'] / 2 - hx) * hs, h0['y'] + (HC.C['H'] / 2 - hy) * hs)
-_w = np.asarray(HC.front(None, 0, True)).copy(); _yy, _xx = np.mgrid[0:_w.shape[0], 0:_w.shape[1]]
-_w[(_yy < par('worn_top', 262) - 0.12 * np.abs(_xx - 214))] = 0          # nothing of the head above the helmet's brim line
-addhead('w', Image.fromarray(_w), HC.C['head'][0] + 117.5, HC.C['head'][1] + 112.5)
 G4 = Image.open(SP + 'work/rig2/k3/G4-parts-back.png').convert('RGBA')
 BB4 = (140, 17, 695, 831); kb = h0['h'] * par('headb', 0.86) / (398.0 / 1.23)
 imb = G4.crop(BB4); HEADS['b'] = len(HEADS)
