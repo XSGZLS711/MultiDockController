@@ -39,38 +39,57 @@ for n, b in zip([0, 1, 2, 10, 11, 12, 20, 22, 52, 61], HB): fit('hand_paint', n,
 # torso (dress incl. skirt replaces torso + belt + pelvis)
 TB = [(42,59,304,335),(368,54,627,333),(656,55,912,330),(986,57,1261,333),(1297,67,1548,324)]
 for n, b in zip([0, 1, 2, 20, 22], TB): fit('torso', n, cut('G8-body-arms', b), par('torso', 1.5), 'h', dy=par('torso_dy', -6), valign='t')
-UB = [(109,427,225,653),(407,426,521,656),(699,428,838,656),(1004,392,1154,710),(1319,390,1489,721)]
-for n, b in zip([0, 1, 2, 3, 4], UB): fit('arm_upper', n, cut('G8-body-arms', b), par('arm_upper', 1.05), 'h')
-fit('arm_lower', 0, cut('G8-body-arms', (129,812,193,890), pad=0), par('arm_lower', 1.1), 'h')
-fit('arm_lower', 1, cut('G8-body-arms', (437,824,494,880)), par('arm_lower1', 1.0), 'h')
+from scipy import ndimage as ndi
+datlas = Image.open(V + 'body_comp_default_0.png').convert('RGBA')
+SKIN = (253, 228, 208); INK = (27, 31, 72)
+def limb(sym, n, grow, line):
+    """her bare arm segment: the vanilla segment's silhouette (so joints meet exactly as in the game), skin fill, navy outline"""
+    f = vf(sym, n); W_, H_ = datlas.size; u = f['uv']
+    src = datlas.crop((round(u[0] * W_), round(u[1] * H_), round(u[2] * W_), round(u[3] * H_)))
+    K = 8; pad = 6
+    big = src.resize((max(1, round(f['w'] * K)), max(1, round(f['h'] * K))), Image.LANCZOS)
+    a = np.zeros((big.height + 2 * pad * K, big.width + 2 * pad * K), bool); a[pad * K:pad * K + big.height, pad * K:pad * K + big.width] = np.asarray(big)[..., 3] > 110
+    a = ndi.binary_closing(a, iterations=K)
+    if grow > 0: a = ndi.binary_dilation(a, iterations=int(grow * K))
+    elif grow < 0: a = ndi.binary_erosion(a, iterations=int(-grow * K))
+    inner = ndi.binary_erosion(a, iterations=int(line * K))
+    out = np.zeros(a.shape + (4,), np.uint8); out[a] = INK + (255,); out[inner] = SKIN + (255,)
+    im = Image.fromarray(out).resize((a.shape[1] // 2, a.shape[0] // 2), Image.LANCZOS)
+    return im, f['w'] + 2 * pad, f['h'] + 2 * pad, f
+SLV = cut('G8-body-arms', (109,427,225,540))            # puff sleeve (top of her upper-arm drawing)
+for n in [0, 1, 2, 3, 4]:
+    im, w, h, f = limb('arm_upper', n, par('arm_grow', 1.5), par('arm_line', 2.2))
+    # puff sleeve over the shoulder end (the symbol origin is the shoulder joint)
+    k = im.width / w; ox, oy = (w / 2 - f['x']) * k, (h / 2 - f['y']) * k
+    sw = par('sleeve_w', 34) * k; sl = SLV.resize((round(sw), round(sw * SLV.height / SLV.width)), Image.LANCZOS)
+    big = Image.new('RGBA', (im.width + 2 * sl.width, im.height + 2 * sl.height), (0, 0, 0, 0)); big.alpha_composite(im, (sl.width, sl.height))
+    big.alpha_composite(sl, (round(sl.width + ox - sl.width / 2 + par('sleeve_dx', 0) * k), round(sl.height + oy - sl.height * par('sleeve_up', 0.45))))
+    add('arm_upper', n, big, w + 2 * sl.width / k, h + 2 * sl.height / k, f['x'], f['y'])
+for n in [0, 1]:
+    im, w, h, f = limb('arm_lower', n, par('fore_grow', 0.0), par('arm_line', 2.2))
+    add('arm_lower', n, im, w, h, f['x'], f['y'])
 LB = [(193,49,351,429),(575,53,764,420),(975,90,1198,407),(1405,54,1550,437)]
 for n, b in zip([0, 1, 2, 3], LB): fit('leg', n, cut('G9-legs-feet', b), par('leg', 1.1), 'h')
 FB = [(182,582,340,781),(565,584,760,767),(969,599,1182,772),(1413,579,1548,786)]
 for n, b in zip([0, 1, 2, 3], FB): fit('foot', n, cut('G9-legs-feet', b), par('foot', 1.25), 'a')
-# head
-hs = fit('snapto_headshape', 0, cut('G10-head', (52,168,281,387)), par('head', 1.0), 'h')
-fit('snapto_headshape', 1, cut('G10-head', (329,167,549,382)), par('head', 1.0), 'h')
-h0 = vf('snapto_headshape', 0)
-HT = h0['y'] - h0['h'] / 2                      # head top in head-local units
-hk = hs * par('hair', 1.12)
-def headpiece(sym, n, box, k, cx_off, top_off):
-    im = cut('G10-head', box); w, h = im.width * k, im.height * k
-    add(sym, n, im, w, h, h0['x'] + cx_off, HT + top_off + h / 2)
-headpiece('w_hair', 0, (591,54,907,401), hk, par('hair_dx', 0), par('hair_top', -62))
-headpiece('w_hair', 1, (933,76,1219,399), hk, par('hairb_dx', 0), par('hairb_top', -48))
-# worn variant: no ahoge / headband top (hidden inside the helmet)
-def worn(box, cuty):
-    im = cut('G10-head', box).copy(); a = np.asarray(im).copy(); a[:cuty] = 0; return Image.fromarray(a)
-im = worn((591,54,907,401), par('worn_cut', 95)); add('w_hair', 2, im, im.width * hk, im.height * hk, h0['x'] + par('hair_dx', 0), HT + par('hair_top', -62) + im.height * hk / 2)
+# head: one composed picture per expression (face never comes apart)
+import headcomp as HC
+h0 = vf('snapto_headshape', 0); HT = h0['y'] - h0['h'] / 2
+hs = h0['h'] * par('head', 0.97) / 225.0
+HEADS = {}
+def addhead(key, im, hx, hy):
+    n = len(HEADS); HEADS[key] = n
+    add('w_head', n, im, im.width * hs, im.height * hs, h0['x'] + (HC.C['W'] / 2 - hx) * hs + par('head_dx', 0), h0['y'] + (HC.C['H'] / 2 - hy) * hs + par('head_dy', 0))
+FX, FY = HC.C['head'][0] + 117.5, HC.C['head'][1] + 112.5
+for e in (0, 3, 7, 22):
+    for m in (0, 2, 8, 37): addhead(('f', e, m), HC.front(e, m), FX, FY)
+for m in (0, 2, 8, 37): addhead(('w', m), HC.front(None, m, True), FX, FY)
+addhead('b', HC.back(), HC.C['headb'][0] + 113, HC.C['headb'][1] + 110.5)
 lk = hs * par('long', 1.0)
 def longhair(n, box, top_off):
     im = cut('G10-head', box); w = im.width * lk * par('long_w', 1.15); h = par('long_len', 235)
     add('w_long', n, im, w, h, h0['x'], HT + top_off + h / 2)
 longhair(0, (1215,255,1480,668), par('long_top', 40)); longhair(1, (1494,250,1748,669), par('longb_top', 50))
-EB = [(48,509,266,583),(337,517,562,582),(632,513,854,581),(917,509,1132,586)]
-for n, b in zip([0, 3, 7, 22], EB): fit('snapto_eyes', n, cut('G10-head', b), par('eyes', 1.5), 'w', dx=par('eyes_dx', 0), dy=par('eyes_dy', 4))
-MB = [(128,722,192,748),(404,727,489,761),(708,730,767,771),(1005,733,1049,761)]
-for n, b in zip([0, 2, 8, 37], MB): fit('snapto_mouth', n, cut('G10-head', b), par('mouth', 0.55), 'w', dx=par('eyes_dx', 0), dy=par('mouth_dy', 6))
 # helmet + spring from the interact build
 W, H = iatlas.size
 for sym, frs in ib.items():
@@ -78,25 +97,33 @@ for sym, frs in ib.items():
 
 HIDE = {'snapto_goggles', 'snapto_hat', 'snapto_hat_hair', 'snapto_headfx', 'snapto_chest', 'snapto_pivot', 'snapto_prop', 'snapto_rgthand', 'snapto_neck', 'snapto_cheek',
         'necklace', 'skirt', 'belt', 'pelvis', 'neck', 'arm_sleeve', 'arm_lower_sleeve', 'cuff', 'leg_skin', 'snapto_hair', 'snapto_hair_always'}
+def helmet_k(name, f):
+    if name == 'working_pre': return min(1.0, max(0.0, (f - 55) / 7.0))
+    if name == 'working_pst': return min(1.0, max(0.0, (17 - f) / 7.0))
+    return 1.0
 def elements(name, f):
-    """vanilla element list (front -> back) with her extra layers inserted"""
+    """vanilla element list (front -> back) with her layers swapped in"""
     src = [e for e in ia[name][f] if e['a'] > 0 and e['sym'] not in HIDE]
     head = [e for e in src if e['sym'] == 'snapto_headshape'][0]
     back = head['fr'] == 1
-    helmet = any(e['sym'] == 'helmet_int' for e in src)
+    helmet = any(e['sym'] == 'helmet_int' for e in src) and helmet_k(name, f) > 0.55     # worn look only once the helmet is down over the eyes
+    ey = [e['fr'] for e in src if e['sym'] == 'snapto_eyes']; mo = [e['fr'] for e in src if e['sym'] == 'snapto_mouth']
+    def near(v, opts): return min(opts, key=lambda o: abs(o - v))
+    m = near(mo[0], (0, 2, 8, 37)) if mo else 0; e_ = near(ey[0], (0, 3, 7, 22)) if ey else 0
+    key = 'b' if back else (('w', m) if helmet else ('f', e_, m))
+    legs = [e for e in src if e['sym'] in ('leg', 'foot')]
     out = []
     for e in src:
-        if helmet and e['sym'] == 'snapto_eyes': continue          # eyes are inside the helmet
-        if e['sym'] == 'snapto_headshape':
-            out.append(dict(head, sym='w_hair', fr=1 if back else (2 if helmet else 0)))   # hair sits in front of the head
-            out.append(e)
+        if e['sym'] in ('snapto_eyes', 'snapto_mouth', 'leg', 'foot'): continue
+        if e['sym'] == 'snapto_headshape': out.append(dict(head, sym='w_head', fr=HEADS[key]))
+        elif e['sym'] == 'torso': out.append(e); out.extend(legs)          # her skirt is part of the dress: both legs go behind it
+        elif e['sym'] in ('helmet_int', 'spring2'):
+            k = helmet_k(name, f); m = list(e['m']); m[5] += par('helmet_drop', 40) * k * (1.0 if e['sym'] == 'helmet_int' else 0.5); out.append(dict(e, m=m))
         else: out.append(e)
     long = dict(head, sym='w_long', fr=1 if back else 0)
     if back:
-        # on her back: in front of the dress, behind the near arm
-        i = min(k for k, e in enumerate(out) if e['sym'] in ('torso', 'leg', 'foot'))
-        out.insert(i, long)
-    else: out.append(long)                                           # behind everything
+        i = min(k for k, e in enumerate(out) if e['sym'] == 'torso'); out.insert(i, long)     # on her back, over the dress, under the near arm
+    else: out.append(long)                                                                   # behind everything
     return out
 S = 4
 BLD = {}
