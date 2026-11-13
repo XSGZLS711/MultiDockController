@@ -141,6 +141,25 @@ namespace MultiDockController
         private static void Postfix(GameObject prefab) => WorkerClimbOption.AdjustVisualizer(prefab);
     }
 
+    /// <summary>
+    /// #37：原版作业坞只收「和坞在同一行、左右 12 格内」的设备的活（RemoteWorkerDock.canWork，
+    /// 设备登记时判一次）。#20 只放开了寻路，没放开这里，所以楼上楼下的设备根本进不了坞的活单。
+    /// 打开「像复制人一样走」时改成和寻路一样的 25×25 方框；走不走得到由活本身的寻路前置条件判断。
+    /// </summary>
+    [HarmonyPatch(typeof(RemoteWorkerDock), "canWork")]
+    internal static class RemoteWorkerDock_canWork_Patch
+    {
+        private static bool Prefix(RemoteWorkerDock __instance, IRemoteDockWorkTarget provider, ref bool __result)
+        {
+            if (!WorkerClimbOption.Enabled)
+            {
+                return true;
+            }
+            __result = WorkerClimbOption.InDockRange(__instance, provider);
+            return false;
+        }
+    }
+
     /// <summary>#20：原版只亮「坞那一行里站得住的格子」；方框范围下整块都亮。</summary>
     [HarmonyPatch(typeof(RemoteWorkerDockConfig), nameof(RemoteWorkerDockConfig.DockPathBlockingCB))]
     internal static class RemoteWorkerDockConfig_DockPathBlockingCB_Patch
