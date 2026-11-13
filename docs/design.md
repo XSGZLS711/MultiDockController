@@ -291,7 +291,7 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   - P14 `ChorePreconditions` 构造函数：`HasSkillPerk` 认全息的技能。
   - P15 `RemoteChore.CollectChores`：全息接管的控制器不给复制人任务。
   - 注册表都是写时复制，后台线程读也安全。
-- **状态栏**：「全息投影：操作中（磁盘 N 张）/ 待命（磁盘 N 张）/ 缺少数据磁盘」，都是中性信息。
+- **状态栏**：「大肥鱼：操作中 / 待命 / 缺少数据磁盘」，都是中性信息（2026-11-13 Lucian 让把「全息投影」改成「大肥鱼」、去掉括号里的磁盘数；磁盘数挪到悬停提示里）。
 - **存档**：没有新的存档字段（磁盘就在原版的格里）。读档时如果全息正在会话中，会话不会恢复（原版的坞锁本来就不存档），机器人回坞后重新开始。
 - **没做**：全息机器人没有继承移动速度（#8 只对复制人生效）。
 
@@ -309,5 +309,5 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 - **控制器自己的动画**由 `WhaleGirlView` 带着播：她在台子上不干活时停在 `working_pre` 第 46 帧（机器亮着、前栏杆在她身前、头盔挂着）；戴头盔 = `working_pre` 第 39 帧起；操作 = 同一个 `working_loop_N`；摘头盔 = `working_pst` 开头（第 18–35 帧和 `working_pre` 第 46 帧是同一个画面）；退场 = `working_pst` 第 36 帧起，再回 `off`。
 - **文件**：`anim/assets/rcplus_jiujiu_*`，7 个 kanim（idle / eat / flow / work_a / work_b / work_c / mon），每个一张图集（mod 的多张图集按文件系统顺序对号，不同系统不保证），合计约 2100 万像素。每帧是一整张画好的图，位置记在 symbol 帧的外框里，anim 里是单位矩阵。由 `tools/whale-vec/render.mjs game` + `pack_kanim.py` 生成（自己写 kanim 二进制，和 kanimal 的输出逐字节核对过），`check_kanim.py` 把 kanim 读回来和预览逐帧比较。
 - **头盔**：原版美术不进仓库。戴头盔的帧分两层（头盔下面 `jj`、头盔上面拉头盔的手 `jj_top`），中间夹 `helmet_int` / `spring2` 两个占位 symbol（透明、帧数和原版一样）；运行时用 `SymbolOverrideController` 换成 `anim_interacts_remote_terminal_kanim` 里的那两个 symbol，变换用的是原版的矩阵加上她头的位置修正。换不上只是没有头盔，日志里有一条警告。
-- **每个 kanim 一个特效 controller**（`FXHelpers.CreateEffect`，带头盔的用 `CreateEffectOverride`），层级 `BuildingUse`（和复制人操作时同一层：在控制器前面、前栏杆后面），`VisibilityType.Always`（镜头不在也照常播完，流程靠「播完了」往下走；另有超时兜底）。换 controller 时旧的晚一帧再关，免得空一帧。
+- **每个 kanim 一个特效 controller**（`FXHelpers.CreateEffect`，带头盔的用 `CreateEffectOverride`），层级 `BuildingUse`（和复制人操作时同一层：在控制器前面、前栏杆后面），`VisibilityType.OffscreenUpdate`（镜头不在也照常播完，流程靠「播完了」往下走；另有超时兜底。不能用 `Always`：它走不受暂停影响的时间，游戏暂停了她还在动）。换 controller 时旧的晚一帧再关，免得空一帧。
 - **还没在游戏里看过**：离线核对过文件和逐帧画面，层级、头盔替换、和控制器动画的同步要进游戏确认。

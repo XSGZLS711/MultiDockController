@@ -555,7 +555,8 @@ namespace MultiDockController
                 : FXHelpers.CreateEffect(kanim, pos, null, false, Grid.SceneLayer.BuildingUse, true);
             k.destroyOnAnimComplete = false;
             // 镜头不在这儿也照常播完：流程是靠「这一段播完了」往下走的。
-            k.visibilityType = KAnimControllerBase.VisibilityType.Always;
+            // 用 OffscreenUpdate 不用 Always：Always 走的是不受暂停影响的时间，游戏暂停了她还在动。
+            k.visibilityType = KAnimControllerBase.VisibilityType.OffscreenUpdate;
             if (file != MonitorFile)
             {
                 k.onAnimComplete += OnAnimComplete;
