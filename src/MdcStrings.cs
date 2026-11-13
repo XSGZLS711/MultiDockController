@@ -81,12 +81,17 @@ namespace MultiDockController
             public static LocString DOCK_USES_LUBRICANT_TOOLTIP = "On (vanilla): the dock has a liquid input and workers consume gear oil.\nOff: no lubricant needed, the input port and the oil-filling step are removed.\nRequires a game restart.";
             public static LocString DOCK_EMITS_GUNK = "Dock outputs gunk";
             public static LocString DOCK_EMITS_GUNK_TOOLTIP = "On (vanilla): workers produce gunk, which the dock outputs through a liquid pipe.\nOff: no gunk, the output port and the draining step are removed.\nRequires a game restart.";
-            public static LocString EARLY_TECH = "Unlock one research tier earlier";
-            public static LocString EARLY_TECH_TOOLTIP = "On: the Remote Controller and Remote Worker Dock are unlocked by a tier-3 research instead of the vanilla one.\nOff: vanilla.\nRequires a game restart.";
             public static LocString TERMINAL_USES_DATABANKS = "Controller consumes Data Banks";
             public static LocString TERMINAL_USES_DATABANKS_TOOLTIP = "On (vanilla): the controller needs Data Banks delivered to run.\nOff: it runs without Data Banks.\nRequires a game restart.";
             public static LocString INHERIT_ATTRIBUTES = "Worker inherits the operator's attributes";
             public static LocString INHERIT_ATTRIBUTES_TOOLTIP = "On: the remote worker moves at the operating Duplicant's movement speed (work speed and skills already come from the operator in vanilla).\nOff: vanilla.\nRequires a game restart.";
+        }
+
+        /// <summary>新科技「远程控制」（挂在 STRINGS.RESEARCH.TECHS 下的名字由 RemoteControlTech 登记）。</summary>
+        public static class TECH
+        {
+            public static LocString NAME = "Remote Control";
+            public static LocString DESC = "Operate Remote Worker Docks from a single controller.";
         }
 
         public static class DOCK_STATUS
@@ -152,12 +157,12 @@ namespace MultiDockController
             ["OPTIONS.DOCK_USES_LUBRICANT_TOOLTIP"] = "开（原版）：作业坞有液体进口，机器人消耗齿轮油。\n关：不需要润滑油，去掉进口和加油这一步。\n需要重启游戏。",
             ["OPTIONS.DOCK_EMITS_GUNK"] = "作业坞排放粘渣油",
             ["OPTIONS.DOCK_EMITS_GUNK_TOOLTIP"] = "开（原版）：机器人产生粘渣油，由作业坞的液体出口排出。\n关：不产生粘渣油，去掉出口和排渣这一步。\n需要重启游戏。",
-            ["OPTIONS.EARLY_TECH"] = "研究提前一级解锁",
-            ["OPTIONS.EARLY_TECH_TOOLTIP"] = "开：远程控制器和远程作业坞改由第 3 级的科技解锁。\n关：原版。\n需要重启游戏。",
             ["OPTIONS.TERMINAL_USES_DATABANKS"] = "控制器消耗数据磁盘",
             ["OPTIONS.TERMINAL_USES_DATABANKS_TOOLTIP"] = "开（原版）：控制器要有人送数据磁盘才能运行。\n关：不需要数据磁盘也能运行。\n需要重启游戏。",
             ["OPTIONS.INHERIT_ATTRIBUTES"] = "作业机继承操作者属性",
             ["OPTIONS.INHERIT_ATTRIBUTES_TOOLTIP"] = "开：机器人按正在操作的复制人的运动属性移动（工作速度和技能原版就取自操作者）。\n关：原版。\n需要重启游戏。",
+            ["TECH.NAME"] = "远程控制",
+            ["TECH.DESC"] = "在一台控制器前操作远处的远程作业坞。",
             ["DOCK_STATUS.NAME"] = "远程控制器：{Controller}",
             ["DOCK_STATUS.TOOLTIP_ACTIVE"] = "{Controller} 正在操作这个作业坞。",
             ["DOCK_STATUS.TOOLTIP_STANDBY"] = "{Controller} 已选中这个作业坞，准备做下一项任务。",
@@ -207,6 +212,7 @@ namespace MultiDockController
             Apply(typeof(CONTROLLER_STATUS), "CONTROLLER_STATUS.");
             Apply(typeof(OPTIONS), "OPTIONS.");
             Apply(typeof(DOCK_STATUS), "DOCK_STATUS.");
+            Apply(typeof(TECH), "TECH.");
         }
 
         private static void Apply(System.Type type, string prefix)

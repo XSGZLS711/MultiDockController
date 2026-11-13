@@ -229,11 +229,10 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   |---|---|---|
   | 作业坞需要润滑油 | #5 | 开 |
   | 作业坞排放粘渣油 | #5 | 开 |
-  | 研究提前一级 | #6 | 关 |
   | 控制器消耗数据磁盘 | #7 | 开 |
   | 作业机继承操作者属性 | #8 | 关 |
 
-- **临时诊断**（#6 用，实现后删掉）：`TechProbe` 在进游戏时，把解锁远程控制器的科技及所有前置科技的层级写进 Player.log，用来挑「第 3 级」节点。
+- #6「研究提前一级」开关已删掉，由 #26 的新科技「远程控制」取代（见 7.3）。
 
 ### 7.1 #5 润滑油 / 粘渣油
 
@@ -261,3 +260,12 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   - 收工（`WorkStopped`）后机器人仍按操作者的速度走回坞，组件每秒检查，机器人进坞且没人操作时才恢复为 1。坞的格子和速度记在控制器组件的存档字段里（`speedBoostedDockCell` / `speedBoost`），回坞路上存读档后第一次每秒检查时重新设回去。
   - 换人 = 先 Stopped 再 Started。不需要补丁。
 - 已知限制：走路动画的播放速度没有跟着变，机器人快的时候脚步会显得有点滑。
+
+### 7.3 #26 新科技「远程控制」
+
+- **要什么**：远程控制器和远程作业坞不再由原版「数据科学」（眼冒金星 DLC 第 7 级）解锁，改由新科技「远程控制」解锁；新科技摆在「信息处理」正下方，研究点数和信息处理一样。
+- **做法**（`RemoteControlTech`，参考 Sgt_Imalas 的 UtilLibs/TechUtils 和 Robo Rockets 加科技的写法）：
+  - `ResourceTreeLoader<ResourceTreeNode>` 构造函数后缀：在科技树图里加节点 `RCPlusRemoteControl`，x 和信息处理（`DupeTrafficControl`）一样，y 在它下面，和同一列别的节点重叠就继续往下挪。所有指向信息处理的节点（原版是高级自动化）也指向新节点，所以前置一样、层级一样；原版按层级算研究点数（`TECH_TIERS`），点数自然一样。
+  - `Techs.Init`：前缀登记科技名字（`STRINGS.RESEARCH.TECHS.RCPLUSREMOTECONTROL.NAME/DESC`，`Tech` 构造时就读名字）；后缀把两个建筑从所有科技的 `unlockedItemIDs` 里拿掉，建新 `Tech`。没开仿生增强包时原版没有这两个建筑，就不建科技（`Techs.Load` 会跳过没有科技的节点）。
+  - `Research.OnDeserialized` 后缀：原来解锁它们的科技（数据科学 / 本体的 DataScienceBaseGame）已经研究完的存档，新科技直接 `Purchased()`，已经能造的不会变成不能造。
+- 研究界面的连线是按 `requiredTech` 画的，新节点不需要 edges。

@@ -24,11 +24,6 @@ namespace MultiDockController
         [JsonProperty]
         public bool DockEmitsGunk { get; set; } = true;
 
-        /// <summary>#6：研究提前一级解锁。</summary>
-        [Option(Key + "EARLY_TECH", Key + "EARLY_TECH_TOOLTIP", Key + "CATEGORY_TERMINAL")]
-        [JsonProperty]
-        public bool EarlyTech { get; set; } = false;
-
         /// <summary>#7：控制器消耗数据磁盘。</summary>
         [Option(Key + "TERMINAL_USES_DATABANKS", Key + "TERMINAL_USES_DATABANKS_TOOLTIP", Key + "CATEGORY_TERMINAL")]
         [JsonProperty]
