@@ -141,17 +141,36 @@ namespace MultiDockController
         private static void Postfix(GameObject prefab) => WorkerClimbOption.AdjustVisualizer(prefab);
     }
 
-    /// <summary>#20：原版只亮「坞那一行里站得住的格子」；方框范围下整块都亮。</summary>
-    [HarmonyPatch(typeof(RemoteWorkerDockConfig), nameof(RemoteWorkerDockConfig.DockPathBlockingCB))]
-    internal static class RemoteWorkerDockConfig_DockPathBlockingCB_Patch
+    /// <summary>
+    /// #37：原版作业坞只收「和坞在同一行、左右 12 格内」的设备的活（RemoteWorkerDock.canWork，
+    /// 设备登记时判一次）。#20 只放开了寻路，没放开这里，所以楼上楼下的设备根本进不了坞的活单。
+    /// 打开「像复制人一样走」时改成和寻路一样的 25×25 方框；走不走得到由活本身的寻路前置条件判断。
+    /// </summary>
+    [HarmonyPatch(typeof(RemoteWorkerDock), "canWork")]
+    internal static class RemoteWorkerDock_canWork_Patch
     {
-        private static bool Prefix(ref bool __result)
+        private static bool Prefix(RemoteWorkerDock __instance, IRemoteDockWorkTarget provider, ref bool __result)
         {
             if (!WorkerClimbOption.Enabled)
             {
                 return true;
             }
-            __result = false;
+            __result = WorkerClimbOption.InDockRange(__instance, provider);
+            return false;
+        }
+    }
+
+    /// <summary>#20 / #31：原版只亮「坞那一行里站得住的格子」；这里改成只亮作业机从坞出发真能走到的格子。</summary>
+    [HarmonyPatch(typeof(RemoteWorkerDockConfig), nameof(RemoteWorkerDockConfig.DockPathBlockingCB))]
+    internal static class RemoteWorkerDockConfig_DockPathBlockingCB_Patch
+    {
+        private static bool Prefix(int cell, ref bool __result)
+        {
+            if (!WorkerClimbOption.Enabled)
+            {
+                return true;
+            }
+            __result = ReachableRangeView.IsBlocked(cell);
             return false;
         }
     }
@@ -186,7 +205,8 @@ namespace MultiDockController
     }
 
     /// <summary>
-    /// P14（#9）：「需要技能」前置条件也认全息的技能。
+    /// P14（#9 / #32）：「需要技能」前置条件也认全息的技能（大肥鱼会的 = 所有复制人会的合集）。
+    /// 正在被大肥鱼操作的机器人，以及归有磁盘的控制器用、没有复制人在操作的机器人（调度器挑活时）都算。
     /// 任务创建时会把前置条件（结构体，连同检查函数）复制进去，所以要在 ChorePreconditions 建好时就换掉检查函数；
     /// 每局游戏会重新建一次，所以挂在构造函数上。只对 HologramRegistry 里的机器人放宽，其它照原版。
     /// </summary>
@@ -202,7 +222,8 @@ namespace MultiDockController
                 {
                     return true;
                 }
-                if (!HologramRegistry.Contains(context.consumerState.consumer))
+                ChoreConsumer consumer = context.consumerState.consumer;
+                if (!HologramRegistry.Contains(consumer) && !HologramRegistry.IsHologramCandidate(consumer))
                 {
                     return false;
                 }

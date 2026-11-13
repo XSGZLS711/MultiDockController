@@ -17,10 +17,10 @@ namespace MultiDockController
     /// </summary>
     internal static class LubricantOption
     {
-        public static bool NeedsLubricant => PlusOptions.Instance.DockUsesLubricant;
+        public static bool NeedsLubricant => !PlusOptions.Instance.DockNoLubricant;
 
         /// <summary>会不会产生粘渣油：要耗油、而且没关排放。</summary>
-        public static bool MakesGunk => NeedsLubricant && PlusOptions.Instance.DockEmitsGunk;
+        public static bool MakesGunk => NeedsLubricant;
 
         public static bool IsVanilla => NeedsLubricant && MakesGunk;
 

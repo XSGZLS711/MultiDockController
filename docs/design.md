@@ -148,7 +148,15 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 | P20c | `RemoteWorkerConfig.OnPrefabInit` 后缀 | 寻路能力换成 `WorkerClimbAbilities`：以坞为中心 25×25 的方框、滑竿只能往下、不过关着的门 |
 | P20d | `RemoteWorkerConfig.OnSpawn` 后缀 | 加 `WorkerClimbLayer`：爬 / 跳额外扣电，梯子和滑竿上的速度按复制人的比例 |
 | P20e | `RemoteWorkerDockConfig.AddVisualizer` 后缀（私有方法，按名字找） | 范围显示改成 25×25 |
-| P20f | `RemoteWorkerDockConfig.DockPathBlockingCB` 前缀 | 范围显示整块都亮 |
+| P20f | `RemoteWorkerDockConfig.DockPathBlockingCB` 前缀 | 范围显示只亮作业机从坞出发真能走到的格子（#31，`ReachableRangeView`，和寻路共用 `WorkerClimbAbilities.CanStep`） |
+
+「门的访问权限里加上远程作业机」（#35，照原版飞寻机 / 侦察者 / 生物机器人的做法）另有 3 个，P20c 里的 `WorkerClimbAbilities.TraversePath` 也多查一步门禁：
+
+| # | 补丁 | 作用 |
+|---|---|---|
+| P35a | `GridRestrictionSerializer.OnPrefabInit` 后缀 | 门禁编号表（私有字段 `tagToId`）里给 `GameTags.Robots.Models.RemoteWorker` 登记编号 -711（存档里存的就是这个数，不能改）；原版已登记过就不动 |
+| P35b | `AccessControlSideScreen.PopulateRows` 后缀（私有方法） | DLC3 开着时，「机器人」分组在原版三行后面多列一行作业机，调原版私有的 `ConfigureRow(object)` 生成 |
+| P35c | `RemoteWorkerConfig.OnPrefabInit` 后缀（低优先级） | 没开「像复制人一样走」时，寻路能力从 `CreaturePathFinderAbilities` 换成原版机器人的 `RobotPathFinderAbilities`（会查门禁） |
 
 其余功能都不靠补丁（右下角模式按钮也不靠补丁，是组件自己订阅 `RefreshUserMenu` 加的）：
 - 调度用 `ISim1000ms`。
@@ -238,13 +246,13 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 
   | 开关 | issue | 默认 |
   |---|---|---|
-  | 作业坞需要润滑油 | #5 | 开 |
-  | 作业坞排放粘渣油 | #5 | 开 |
-  | 控制器消耗数据磁盘 | #7 | 开 |
-  | 作业机继承操作者属性 | #8 | 关 |
-  | 作业机能操作更多设备 | #22 | 关 |
-  | 作业机戴技能帽 | #24 | 关 |
+  | 作业坞不再需要润滑油，也不排放粘渣油 | #5、#29 | 关（原版） |
 
+- #29 精简设置：原来的「需要润滑油」「排放粘渣油」合成上面一条（老 config.json 里任一条关着，就迁移成勾上）；下面几样固定，不再是选项：
+  - 控制器本身不吃数据磁盘（#7 的「关」）——磁盘只给全息投影当饭。
+  - 全息投影代替复制人操作（#9）固定开。
+  - 作业机能操作更多设备（#22）、作业机戴技能帽（#24）、作业机继承操作者属性（#8）、作业机像复制人一样走（#20）固定开。
+  - 代码里对应的 `Enabled` / `Disabled` 写死成常量，下文说「开关关着时」的分支已经走不到，保留没删。
 - #6「研究提前一级」开关已删掉，由 #26 的新科技「远程控制」取代（见 7.6）。
 
 ### 7.1 #5 润滑油 / 粘渣油
@@ -253,7 +261,7 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   - 机器人被操作期间，每秒耗 1/30 kg 润滑油（`GameTags.LubricatingOil`），等量变成粘渣油（`LiquidGunk`）存在身上。
   - 回坞后的保养顺序：充电 → 排粘渣 → 加油。
   - 坞有一进一出两个液体接口：`ConduitConsumer` 进润滑油，`ConduitDispenser` 出粘渣油。
-- **两个开关的关系**：粘渣油只能由消耗的润滑油变来，所以关「需要润滑油」就等于也不产粘渣油。「排放粘渣油」只在需要润滑油时才有意义。
+- **开关**：#29 起只剩一条「不再需要润滑油，也不排放粘渣油」，勾上就两样都去掉（粘渣油本来就只能由消耗的润滑油变来）。「耗油但不产渣」这种组合不再提供。
 - **新增补丁**（P6–P10）：
   - P6 `RemoteWorkerDockConfig.CreateBuildingDef` 后缀：去掉接口。
   - P7 `DoPostConfigureComplete` 后缀：去掉 consumer / dispenser，挂 `LubricantCleanup`：旧存档里坞的存储（生成时）和坞里机器人身上的存储（每秒检查，每台机器人一次）中用不上的油 / 渣装瓶掉出来，钢不动。
@@ -322,18 +330,18 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   | 开 | 开 | 复制人操作时原版照常扣；全息操作期间用 `ElementConverter.SetAllConsumedActive(false)` 暂停原版转换器，由全息自己扣，收工恢复，不会重复扣 |
   | 关 | 开 | 去掉转换器和「有磁盘才运行」条件（复制人操作免费、不受磁盘限制），但保留磁盘格和送磁盘；只有全息操作才扣，旧存档的磁盘也不掉出来 |
 
-- **能力的接缝 `HologramAbility`**（方案 B：固定中等水平）：
-  - 所有带属性换算器的属性都是 5 级；
-  - 技能 = `Mining1, Building1, Hauling1, Technicals1, Basekeeping1` 的全部 perk。
+- **能力的接缝 `HologramAbility`**（#32，2026-11-13 Lucian 定的；之前是方案 B：固定 5 级 + 5 个一级技能）：
+  - 技能：当前所有活着的复制人会的 perk 合集（逐个用原版 `MinionResume.HasPerk` 问，学过的技能和仿生人装着的技能包都算），每秒随 `Refresh()` 更新。不是一开始就全会。
+  - 属性：所有带属性换算器的属性，每项取当前活着的复制人里这一项的最高值（逐项取最高）；没有复制人时是属性初始值。`Refresh()` 每秒由 `HologramOperator` 在主线程调一次，换掉机器人属性表上的修正。
   - 换方案只改这个类。
 - **补丁**：
   - P12 / P13 `RemoteWorker.GetAttributes` / `GetAttributeConverter`：全息时取全息的属性。
-  - P14 `ChorePreconditions` 构造函数：`HasSkillPerk` 认全息的技能。
+  - P14 `ChorePreconditions` 构造函数：`HasSkillPerk` 认全息的技能。对象有两种：正在被全息操作的机器人（`HologramRegistry.Contains`），以及有磁盘的控制器所在星球上、没有复制人在操作的机器人（`HologramRegistry.IsHologramCandidate`，#32）。后一种是给调度器用的：它在会话开始前就替每个坞挑活，之前机器人还没登记，要技能的活在这一步就被筛掉了。
   - P15 `RemoteChore.CollectChores`：全息接管的控制器不给复制人任务。
   - 注册表都是写时复制，后台线程读也安全。
 - **状态栏**：「大肥鱼：操作中 / 待命 / 缺少大白饭」，都是中性信息（2026-11-13 Lucian 让把「全息投影」改成「大肥鱼」、去掉括号里的磁盘数；磁盘数挪到悬停提示里）。
 - **存档**：没有新的存档字段（磁盘就在原版的格里）。读档时如果全息正在会话中，会话不会恢复（原版的坞锁本来就不存档），机器人回坞后重新开始。
-- **没做**：全息机器人没有继承移动速度（#8 只对复制人生效）。
+- **移动速度**（#32）：全息开工时和复制人一样走 `MultiDockControllerComponent.BeginSpeedBoost`，倍率按全息的运动属性（即复制人里最高的）算，回坞后恢复。
 
 ### 7.5 #18 控制器里的啾啾（常驻）
 

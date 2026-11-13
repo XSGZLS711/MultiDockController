@@ -11,7 +11,8 @@ namespace MultiDockController
     /// </summary>
     internal static class DataDiskOption
     {
-        public static bool Disabled => !PlusOptions.Instance.TerminalUsesDatabanks;
+        /// <summary>#29 起固定：控制器本身不吃磁盘（不再是选项）。</summary>
+        public static bool Disabled => true;
 
         /// <summary>在 RemoteWorkTerminalConfig.DoPostConfigureComplete 之后调用（建筑定义，只在启动时生效）。</summary>
         public static void StripFromPrefab(GameObject go)

@@ -17,7 +17,8 @@ namespace MultiDockController
     /// </summary>
     internal static class MoreDevicesOption
     {
-        public static bool Enabled => PlusOptions.Instance.WorkerOperatesMoreDevices;
+        /// <summary>#29 起固定开着（不再是选项）。</summary>
+        public static bool Enabled => true;
 
         /// <summary>设备 ID → 交给作业机的活的类型（只有这些类型的活会记下来；拆除、维修等不算）。</summary>
         private static readonly Dictionary<string, string[]> Devices = new Dictionary<string, string[]>
