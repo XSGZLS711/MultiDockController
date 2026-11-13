@@ -1,0 +1,180 @@
+using System.Collections.Generic;
+using HarmonyLib;
+using UnityEngine;
+
+namespace MultiDockController
+{
+    /// <summary>
+    /// #22「作业机能操作更多设备」。
+    ///
+    /// 原版作业坞只收集 <c>Components.RemoteDockWorkTargets</c> 里登记过的设备的活（制造台、堆肥、仓鼠轮等），
+    /// 每台设备用一个 <see cref="RemoteDockWorkTargetComponent"/> 把「现在这件活」交给作业坞。
+    /// 这里给更多设备挂上同样的组件 <see cref="RemoteOperableDevice"/>，设备每新建一件指定类型的活，就记到组件上。
+    /// 之后作业机怎么领活、走过去、干活、技能和属性怎么算，全走原版流程，不另外改。
+    ///
+    /// 望远镜（三种）没有加：原版望远镜开工时会去关操作者身上的 <c>CreatureSimTemperatureTransfer</c>，
+    /// 作业机身上没有这个组件，会报错。
+    /// </summary>
+    internal static class MoreDevicesOption
+    {
+        public static bool Enabled => PlusOptions.Instance.WorkerOperatesMoreDevices;
+
+        /// <summary>设备 ID → 交给作业机的活的类型（只有这些类型的活会记下来；拆除、维修等不算）。</summary>
+        private static readonly Dictionary<string, string[]> Devices = new Dictionary<string, string[]>
+        {
+            [ResearchCenterConfig.ID] = new[] { "Research" },              // 研究站
+            [AdvancedResearchCenterConfig.ID] = new[] { "Research" },      // 超级计算机
+            [CosmicResearchCenterConfig.ID] = new[] { "Research" },        // 虚拟天象仪（基础版）
+            [DLC1CosmicResearchCenterConfig.ID] = new[] { "Research" },           // 虚拟天象仪（眼冒金星）
+            [NuclearResearchCenterConfig.ID] = new[] { "Research" },              // 材料研究终端（眼冒金星）
+            [MissionControlConfig.ID] = new[] { "Research" },              // 任务控制站（基础版）
+            [MissionControlClusterConfig.ID] = new[] { "Research" },              // 任务控制站（眼冒金星）
+            [GeoTunerConfig.ID] = new[] { "Research" },                           // 地热调谐器（只算调谐，不算切换间歇泉）
+            [PowerControlStationConfig.ID] = new[] { "PowerFabricate" },   // 电力控制站：只做零件
+            [FarmStationConfig.ID] = new[] { "FarmingFabricate" },         // 农业站：只做零件
+            [SpiceGrinderConfig.ID] = new[] { "Cook" },                    // 香料研磨机
+            [EggIncubatorConfig.ID] = new[] { "EggSing" },                 // 孵化器：唱摇篮曲
+            [DoctorStationConfig.ID] = new[] { "Doctor" },                 // 医务站：只算给病人治疗，病人自己来坐不算
+            [AdvancedDoctorStationConfig.ID] = new[] { "Doctor" },         // 病诊站：同上
+            [MedicalCotConfig.ID] = new[] { "Doctor" },                    // 分诊床：只算照顾躺着的病人
+            [GroundTrapConfig.ID] = new[] { "ArmTrap" },                   // 小动物陷阱：布置
+            [AirTrapConfig.ID] = new[] { "ArmTrap" },                      // 飞行小动物陷阱：布置
+            [WaterTrapConfig.ID] = new[] { "ArmTrap" },                    // 捕鱼陷阱：布置
+        };
+
+        private static HashSet<ChoreType> choreTypes;
+
+        /// <summary>所有建筑都注册完之后调用：给名单里的设备挂组件。</summary>
+        public static void AddToPrefabs()
+        {
+            if (!Enabled)
+            {
+                return;
+            }
+            int added = 0;
+            foreach (BuildingDef def in Assets.BuildingDefs)
+            {
+                if (def == null || def.BuildingComplete == null || !Devices.TryGetValue(def.PrefabID, out string[] types))
+                {
+                    continue;
+                }
+                GameObject go = def.BuildingComplete;
+                if (go.GetComponent<IRemoteDockWorkTarget>() != null)
+                {
+                    // 原版已经能做了（或者别的 mod 加过），不重复挂。
+                    continue;
+                }
+                go.AddOrGet<RemoteOperableDevice>().choreTypeIds = types;
+                added++;
+            }
+            Debug.Log($"[RemoteControllerPlus] more devices: {added} building(s) can be operated by the remote worker.");
+        }
+
+        /// <summary>每件 chore 新建完调用（主线程）。只有名单里设备的指定类型的活才记下来。</summary>
+        public static void OnChoreCreated(Chore chore)
+        {
+            if (!Enabled || chore == null || chore.choreType == null)
+            {
+                return;
+            }
+            if (choreTypes == null)
+            {
+                choreTypes = new HashSet<ChoreType>();
+                Database.ChoreTypes db = Db.Get().ChoreTypes;
+                foreach (string[] ids in Devices.Values)
+                {
+                    foreach (string id in ids)
+                    {
+                        ChoreType type = db.TryGet(id);
+                        if (type != null)
+                        {
+                            choreTypes.Add(type);
+                        }
+                    }
+                }
+            }
+            if (!choreTypes.Contains(chore.choreType))
+            {
+                return;
+            }
+            GameObject go = chore.gameObject;
+            RemoteOperableDevice device = go != null ? go.GetComponent<RemoteOperableDevice>() : null;
+            if (device != null)
+            {
+                device.Track(chore);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 挂在设备上，把设备当前的活交给作业坞（原版 <see cref="ManuallySetRemoteWorkTargetComponent"/> 的做法，
+    /// 只是不需要设备自己调用 SetChore）。不存档：活在读档时会重新生成，重新记下来。
+    /// </summary>
+    [SkipSaveFileSerialization]
+    public sealed class RemoteOperableDevice : RemoteDockWorkTargetComponent
+    {
+        /// <summary>要交给作业机的活的类型 ID（prefab 上设好，复制到每个实例）。</summary>
+        public string[] choreTypeIds;
+
+        // 只在主线程（chore 新建时）改；作业坞收集任务时可能在别的线程读，所以读的时候只看不改。
+        private readonly List<Chore> chores = new List<Chore>();
+
+        public override Chore RemoteDockChore
+        {
+            get
+            {
+                Chore fallback = null;
+                for (int i = 0; i < chores.Count; i++)
+                {
+                    Chore chore = chores[i];
+                    if (!IsLive(chore))
+                    {
+                        continue;
+                    }
+                    if (chore.driver == null)
+                    {
+                        return chore;
+                    }
+                    if (fallback == null)
+                    {
+                        fallback = chore;
+                    }
+                }
+                return fallback;
+            }
+        }
+
+        public void Track(Chore chore)
+        {
+            chores.RemoveAll(c => !IsLive(c));
+            if (!chores.Contains(chore))
+            {
+                chores.Add(chore);
+            }
+        }
+
+        private static bool IsLive(Chore chore)
+        {
+            return chore != null && chore.provider != null && !chore.isComplete;
+        }
+    }
+
+    /// <summary>P22a（#22）：所有建筑注册完后，给名单里的设备挂 <see cref="RemoteOperableDevice"/>。</summary>
+    [HarmonyPatch(typeof(GeneratedBuildings), nameof(GeneratedBuildings.LoadGeneratedBuildings))]
+    internal static class GeneratedBuildings_LoadGeneratedBuildings_Patch
+    {
+        private static void Postfix() => MoreDevicesOption.AddToPrefabs();
+    }
+
+    /// <summary>P22b（#22）：每件 chore 建好后，看看是不是名单里设备要交给作业机的活。开关关着时直接返回。</summary>
+    [HarmonyPatch]
+    internal static class StandardChoreBase_Ctor_Patch
+    {
+        private static IEnumerable<System.Reflection.MethodBase> TargetMethods()
+        {
+            return AccessTools.GetDeclaredConstructors(typeof(StandardChoreBase));
+        }
+
+        private static void Postfix(StandardChoreBase __instance) => MoreDevicesOption.OnChoreCreated(__instance);
+    }
+}
