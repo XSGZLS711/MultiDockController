@@ -149,6 +149,7 @@ namespace MultiDockController
             {
                 return;
             }
+            vanished = false;
             float now = Now();
             wantPresent = present;
             wantWork = working;
@@ -189,6 +190,28 @@ namespace MultiDockController
             UpdateHold(now);
             UpdateMonitor();
         }
+
+        /// <summary>
+        /// 控制器被禁用（或断电）时调：她立刻消失，屏幕上的小鲸鱼也关掉，机器回到 off。
+        /// 不播退场动画；控制器重新能运行后，下一次 Tick 再从 wake 开始出来。
+        /// </summary>
+        public void Vanish()
+        {
+            if (!available || vanished)
+            {
+                return;
+            }
+            vanished = true;
+            Release();
+            SetActive(monitor, false);
+            if (terminal.worker == null)
+            {
+                building.Play(OffAnim, KAnim.PlayMode.Once);
+            }
+        }
+
+        /// <summary>已经因为控制器不能运行而消失了（Vanish 之后、下一次 Tick 之前）。</summary>
+        private bool vanished;
 
         public void Destroy()
         {

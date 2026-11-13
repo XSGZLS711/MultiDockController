@@ -80,6 +80,9 @@ namespace MultiDockController
 
         public bool Active => activeDock != null;
 
+        /// <summary>控制器能运行：没被禁用、有电。不能运行时大肥鱼立刻退场、作业机收工回坞。</summary>
+        private bool Usable => operational == null || operational.IsOperational;
+
         private bool HasDisks => diskStorage != null && diskStorage.GetMassAvailable(DatabankHelper.TAG) >= MinDisksToStart;
 
         /// <summary>#46：这一顿已经吃过了（管到下一顿，中间磁盘被吃光也照样干活）。</summary>
@@ -149,6 +152,20 @@ namespace MultiDockController
             {
                 return;
             }
+            if (!Usable)
+            {
+                // 控制器被禁用（或断电）：手上的活不做了，作业机立刻回坞，大肥鱼立刻消失，状态栏不再显示她。
+                // 重新启用后下一秒照常回来。
+                if (activeDock != null)
+                {
+                    EndSession(stopDock: true);
+                }
+                HologramRegistry.SetControlled(terminal, false);
+                HologramRegistry.SetEligible(terminal, null);
+                SetStatus(null);
+                girl?.Vanish();
+                return;
+            }
             // 有磁盘（或这一顿吃过了）就由全息接管：告诉 RemoteChore 补丁，复制人不用来了。
             HologramRegistry.SetControlled(terminal, CanOperate);
             // #32：大肥鱼的属性每秒按复制人重算；有磁盘时，调度器替这些坞挑活就按大肥鱼的技能算。
@@ -181,12 +198,11 @@ namespace MultiDockController
 
         /// <summary>
         /// #18：有磁盘、控制器能运行、没有复制人在操作时啾啾常驻在控制器上（没活就待机）；全息在干活时她戴着头盔操作。
-        /// 下一顿没饭吃（#46）或者断电，她做完手上这件就退场。
+        /// 下一顿没饭吃（#46），她做完手上这件就退场；控制器被禁用或断电时她立刻消失（见 Sim1000ms）。
         /// </summary>
         private void UpdateGirl()
         {
-            bool usable = operational == null || operational.IsOperational;
-            girl?.Tick(Active || (CanOperate && usable && terminal.worker == null), Active);
+            girl?.Tick(Active || (CanOperate && terminal.worker == null), Active);
         }
 
         /// <summary>这台控制器所在星球上所有作业坞里的机器人。</summary>
