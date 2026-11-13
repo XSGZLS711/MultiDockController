@@ -87,32 +87,73 @@ namespace MultiDockController
         }
 
         /// <summary>
-        /// 信息处理正下方，和同一列别的节点重叠就继续往下挪。
-        /// 节点坐标 y 朝上（读图时取了负号），nodeY 是上边沿，下边沿是 nodeY - height。
+        /// 信息处理正下方，和同一列别的节点挨得太近就继续往下挪。
+        /// 节点坐标 y 朝上（读图时取了负号），nodeY 是上边沿。
+        ///
+        /// 注意：图里的 height 比研究界面实际画出来的卡片矮很多（卡片按里面的建筑行数撑高），
+        /// 只按 height 隔开会叠在一起（#26 第一版就是这样）。所以用原版科技树自己的行距：
+        /// 同一列上下相邻两个节点的最小间距（原版两行图标的卡片下面照样能放卡片，说明这个距离够）。
+        /// 再保底不小于 2.6 倍 height（按截图量的两行卡片高度约 2.2 倍）。
         /// </summary>
         private static float FindFreeY(ResourceTreeLoader<ResourceTreeNode> tree, ResourceTreeNode anchor, float gap)
         {
-            float top = anchor.nodeY - anchor.height - gap;
+            float pitch = RowPitch(tree, anchor);
+            float top = anchor.nodeY - pitch;
             bool moved = true;
             for (int guard = 0; moved && guard < 50; guard++)
             {
                 moved = false;
                 foreach (ResourceTreeNode node in tree)
                 {
-                    if (node == anchor || node.Id.StartsWith("_"))
+                    if (node == anchor || node.Id.StartsWith("_") || !SameColumn(node, anchor))
                     {
                         continue;
                     }
-                    bool sameColumn = node.nodeX < anchor.nodeX + anchor.width && node.nodeX + node.width > anchor.nodeX;
-                    bool overlaps = node.nodeY - node.height < top + gap && node.nodeY > top - anchor.height - gap;
-                    if (sameColumn && overlaps)
+                    if (System.Math.Abs(node.nodeY - top) < pitch - gap)
                     {
-                        top = node.nodeY - node.height - gap;
+                        top = node.nodeY - pitch;
                         moved = true;
                     }
                 }
             }
+            Debug.Log($"[RemoteControllerPlus] remote control tech: row pitch {pitch}, node height {anchor.height}");
             return top;
+        }
+
+        private static bool SameColumn(ResourceTreeNode a, ResourceTreeNode b)
+        {
+            return a.nodeX < b.nodeX + b.width && a.nodeX + a.width > b.nodeX;
+        }
+
+        /// <summary>原版科技树同一列上下两个节点的最小间距，保底 2.6 倍 height。</summary>
+        private static float RowPitch(ResourceTreeLoader<ResourceTreeNode> tree, ResourceTreeNode anchor)
+        {
+            float floor = anchor.height * 2.6f;
+            float best = float.MaxValue;
+            List<ResourceTreeNode> nodes = new List<ResourceTreeNode>();
+            foreach (ResourceTreeNode node in tree)
+            {
+                if (!node.Id.StartsWith("_") && node.Id != ID)
+                {
+                    nodes.Add(node);
+                }
+            }
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                for (int j = i + 1; j < nodes.Count; j++)
+                {
+                    if (!SameColumn(nodes[i], nodes[j]))
+                    {
+                        continue;
+                    }
+                    float d = System.Math.Abs(nodes[i].nodeY - nodes[j].nodeY);
+                    if (d > anchor.height && d < best)
+                    {
+                        best = d;
+                    }
+                }
+            }
+            return best == float.MaxValue ? floor : System.Math.Max(best, floor);
         }
 
         /// <summary>步骤 2：建科技，挪建筑。</summary>

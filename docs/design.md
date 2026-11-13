@@ -306,7 +306,7 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 
 - **要什么**：远程控制器和远程作业坞不再由原版「数据科学」（眼冒金星 DLC 第 7 级）解锁，改由新科技「远程控制」解锁；新科技摆在「信息处理」正下方，研究点数和信息处理一样。
 - **做法**（`RemoteControlTech`，参考 Sgt_Imalas 的 UtilLibs/TechUtils 和 Robo Rockets 加科技的写法）：
-  - `ResourceTreeLoader<ResourceTreeNode>` 构造函数后缀：在科技树图里加节点 `RCPlusRemoteControl`，x 和信息处理（`DupeTrafficControl`）一样，y 在它下面，和同一列别的节点重叠就继续往下挪。所有指向信息处理的节点（原版是高级自动化）也指向新节点，所以前置一样、层级一样；原版按层级算研究点数（`TECH_TIERS`），点数自然一样。
+  - `ResourceTreeLoader<ResourceTreeNode>` 构造函数后缀：在科技树图里加节点 `RCPlusRemoteControl`，x 和信息处理（`DupeTrafficControl`）一样，y 在它下面。图里的 `height` 比研究界面画出来的卡片矮很多（卡片按建筑行数撑高），所以间距不按 `height` 算，而是用原版科技树同一列上下相邻节点的最小间距（保底 2.6 倍 `height`），和同一列别的节点挨得太近就再往下挪一格（第一版按 `height` 隔开，和信息处理叠在一起了）。所有指向信息处理的节点（原版是高级自动化）也指向新节点，所以前置一样、层级一样；原版按层级算研究点数（`TECH_TIERS`），点数自然一样。
   - `Techs.Init`：前缀登记科技名字（`STRINGS.RESEARCH.TECHS.RCPLUSREMOTECONTROL.NAME/DESC`，`Tech` 构造时就读名字）；后缀把两个建筑从所有科技的 `unlockedItemIDs` 里拿掉，建新 `Tech`。没开仿生增强包时原版没有这两个建筑，就不建科技（`Techs.Load` 会跳过没有科技的节点）。
   - `Research.OnDeserialized` 后缀：原来解锁它们的科技（数据科学 / 本体的 DataScienceBaseGame）已经研究完的存档，新科技直接 `Purchased()`，已经能造的不会变成不能造。
 - 研究界面的连线是按 `requiredTech` 画的，新节点不需要 edges。
