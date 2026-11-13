@@ -164,6 +164,17 @@ function drawHeadFront(ctx, o) {
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   g13(ctx, 'ear');
   g13(ctx, 'face');
+  // 鼓起来的腮帮子（嚼东西）：两边脸颊下半截往外鼓一个圆，脸里面那半圈描边再用脸的肤色盖掉
+  if (o.puff) {
+    const pf = o.puff;
+    ctx.save();
+    for (const [cx, cy, r] of [[50.5, -17.5, 6 + 7.5 * pf], [-17, -13, 4 + 5.5 * pf]]) {
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.lineWidth = 5.6; ctx.strokeStyle = C.ink; ctx.stroke();
+      ctx.fillStyle = C.skin; ctx.fill();
+    }
+    ctx.beginPath(); g13Path(ctx, 'face', 1); ctx.fillStyle = C.skin; ctx.fill();
+    ctx.restore();
+  }
   // 腮红、痣
   ctx.save(); ctx.beginPath(); g13Path(ctx, 'face', 1); ctx.clip();
   for (const [bx, by, br] of [[-13.5, -27.5, 13], [56, -31, 11]]) {
@@ -186,7 +197,16 @@ function drawHeadFront(ctx, o) {
       const yl = c.y - 21 + 30 * lid;
       if (lid > 0) { ctx.beginPath(); ctx.rect(c.x - 60, yl, 120, 80); ctx.clip(); }
       ctx.translate(c.x, c.y); if (o.eyes === 'wide') ctx.scale(1.05, 1.07); ctx.translate(-c.x, -c.y);
-      drawEye(ctx, nm, o.gaze, nm === 'eyeN' ? 1 : 0.6); ctx.restore();
+      drawEye(ctx, nm, o.gaze, nm === 'eyeN' ? 1 : 0.6);
+      // 眼睛一亮（「好吃！」）：虹膜里多两颗星星高光
+      if (o.shine) {
+        const k = nm === 'eyeN' ? 1 : 0.62, gx = o.gaze ? (o.gaze.x || 0) * k : 0, gy = o.gaze ? (o.gaze.y || 0) * k : 0;
+        ctx.globalAlpha = o.shine;
+        star4(ctx, c.x + gx - 5 * k, c.y + gy - 4, 7.5 * k, '#ffffff');
+        star4(ctx, c.x + gx + 5.5 * k, c.y + gy + 8, 4 * k, '#ffffff');
+        ctx.globalAlpha = 1;
+      }
+      ctx.restore();
       if (lid > 0) {
         const x0 = c.x - dir * (hw + 4), x1 = c.x + dir * (hw - 1);
         ctx.beginPath(); ctx.moveTo(x0, yl + 3.5); ctx.quadraticCurveTo(c.x - dir * 2, yl - 7, x1, yl + 2.5);

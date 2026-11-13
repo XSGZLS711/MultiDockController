@@ -341,6 +341,8 @@ function drawCharacter(ctx, sk, st, gi, part) {
       // 小臂和手一起画，放在两者里靠前的那一层：整只手 → 小臂 → 手上的肤色
       case 'fore': case 'hand':
         if (!seen.has(it.arm)) { seen.add(it.arm); break; }
+        // 夹在两只手中间的东西（比如两只手捧着的米团）：画在这只手和小臂的下面
+        if (sk.props) for (const p of sk.props) if (p.layer === 'prehand' && sk.lr[p.arm] === it.arm) p.draw(ctx);
         drawHand(ctx, it.arm); drawForearm(ctx, it.arm); drawHand(ctx, it.arm, true);
         // 拿在这只手里的东西：紧跟着这只手画（手在后面，东西在前面）
         if (sk.props) for (const p of sk.props) if (p.layer === 'hand' && sk.lr[p.arm] === it.arm) p.draw(ctx);
@@ -361,7 +363,7 @@ function drawCharacter(ctx, sk, st, gi, part) {
         {
           const ex = sk.expr ? Object.assign({ eyes: 'open', mouth: 'smile', blink: 0 }, sk.expr) : expression(sk, gi);
           const sw = sideSway(st, sk, tn.sgn);
-          underHelmet(() => withXf(ctx, hxm, () => drawHeadFront(ctx, { eyes: ex.eyes, mouth: ex.mouth, blink: ex.blink, ahoge: st.ahoge * tn.sgn, ahogeK: 1, worn, bare: !!sk.helmet, swN: sw.n, swF: sw.f, blush: ex.blush, gaze: ex.gaze, wink: ex.wink })));
+          underHelmet(() => withXf(ctx, hxm, () => drawHeadFront(ctx, { eyes: ex.eyes, mouth: ex.mouth, blink: ex.blink, ahoge: st.ahoge * tn.sgn, ahogeK: 1, worn, bare: !!sk.helmet, swN: sw.n, swF: sw.f, blush: ex.blush, gaze: ex.gaze, wink: ex.wink, puff: ex.puff, shine: ex.shine })));
           if (sk.props) for (const p of sk.props) if (p.layer === 'mid') p.draw(ctx);
         }
         break;
@@ -377,7 +379,7 @@ function drawCharacter(ctx, sk, st, gi, part) {
   }
   if (part === 'above') return;
   if (back && !hairDone) backHead();
-  if (sk.props) for (const p of sk.props) if (p.layer !== 'mid' && p.layer !== 'hand') p.draw(ctx);
+  if (sk.props) for (const p of sk.props) if (p.layer !== 'mid' && p.layer !== 'hand' && p.layer !== 'prehand') p.draw(ctx);
 }
 // 两侧鬓发的摆动量：用两条看不见的弹簧链算出发梢落后了多少（头的局部坐标，已按朝向换算）
 function sideSway(st, sk, sgn) {

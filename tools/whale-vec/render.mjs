@@ -33,6 +33,7 @@ await page.addScriptTag({ path: path.join(here, 'rig.js') });
 await page.addScriptTag({ path: path.join(here, 'life.js') });
 await page.addScriptTag({ path: path.join(here, 'flow.js') });
 await page.addScriptTag({ path: path.join(here, 'acts.js') });
+await page.addScriptTag({ path: path.join(here, 'eat.js') });
 // 原版吃东西的关节数据（eat_convert.py 生成），常驻流程里吃米团那一段用
 const eatPath = path.join(DATA, 'eat_skeleton.json');
 const eat = fs.existsSync(eatPath) ? JSON.parse(fs.readFileSync(eatPath, 'utf8')) : null;

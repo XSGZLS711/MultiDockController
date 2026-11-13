@@ -134,40 +134,6 @@ function drawRiceBall(ctx, bites = 0, s = 1) {
   ctx.restore();
   ctx.restore();
 }
-// 托着米团的手（米团自己的坐标，未乘 BS）：手掌在米团底下托着，四根手指从米团后面绕上去、在右边沿露出指尖，
-// 大拇指压在菠菜叶前面。小臂接在手掌左下角 GRIP_L。
-// part：'back' 手掌和手指（画在米团后面，先墨线后填色）、'skin' 只填手掌的肤色（盖住小臂两条边线在手掌里的那段，手腕就是连着的）、
-// 'front' 大拇指（画在米团前面）
-const GRIP_L = { x: -4, y: 25.5 };
-const GRIP_PALM = { x: 3, y: 24.5, rx: 18.5, ry: 9.6, rot: -0.12 };
-const GRIP_TIPS = [[22.5, -1.5, 4.4], [25.8, 5.8, 4.4], [28.2, 13, 4.3]];
-function riceTri(ctx) { ctx.beginPath(); ctx.moveTo(-9, -19); ctx.arcTo(0, -31, 9, -19, 9.5); ctx.arcTo(31, 20, 12, 20, 9.5); ctx.arcTo(-31, 20, -22, 5, 9.5); ctx.closePath(); }
-function drawGrip(ctx, part, bs) {
-  const lw = LW / bs, P = GRIP_PALM;
-  const palm = (shrink = 0) => { ctx.beginPath(); ctx.ellipse(P.x, P.y, P.rx - shrink, P.ry - shrink, P.rot, 0, Math.PI * 2); };
-  const band = () => { ctx.beginPath(); capsulePath(ctx, { x: 13, y: 18 }, { x: 21, y: 1 }, 7.5); };
-  const tips = () => { ctx.beginPath(); for (const [x, y, r] of GRIP_TIPS) { ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, Math.PI * 2); } };
-  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  if (part === 'back') {
-    ctx.strokeStyle = C.ink; ctx.lineWidth = lw * 2;
-    for (const f of [palm, band, tips]) { f(); ctx.stroke(); }
-    ctx.fillStyle = C.skin;
-    for (const f of [palm, band, tips]) { f(); ctx.fill(); }
-    // 指缝：指尖之间两道短线
-    ctx.strokeStyle = C.ink; ctx.lineWidth = LW2 / bs;
-    ctx.beginPath(); ctx.moveTo(21.5, 2.8); ctx.lineTo(24.6, 2.0); ctx.moveTo(24.4, 10); ctx.lineTo(27.4, 9.4); ctx.stroke();
-  } else if (part === 'skin') {
-    palm(lw); ctx.fillStyle = C.skin; ctx.fill();
-  } else {
-    const th = () => { ctx.beginPath(); ctx.moveTo(-12, 25); ctx.quadraticCurveTo(-11.8, 17, -6.2, 12); };
-    th(); ctx.lineWidth = 9.4 + lw * 2; ctx.strokeStyle = C.ink; ctx.stroke();
-    th(); ctx.lineWidth = 9.4; ctx.strokeStyle = C.skin; ctx.stroke();
-    // 拇指根和手掌连着：米团下面露出来的那块手掌重新填一遍肤色，盖掉拇指根上的描边
-    ctx.save(); ctx.beginPath(); ctx.rect(-80, -80, 160, 160); riceTri(ctx); ctx.clip('evenodd');
-    palm(lw); ctx.fillStyle = C.skin; ctx.fill(); ctx.restore();
-  }
-  ctx.restore();
-}
 function drawNote(ctx, x, y, s, a) {
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.globalAlpha = a; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   const p = () => { ctx.beginPath(); ctx.ellipse(-3, 8, 5, 3.8, -0.4, 0, Math.PI * 2); ctx.moveTo(1.2, 7); ctx.lineTo(1.2, -9); ctx.quadraticCurveTo(7, -7, 8, -1); };
@@ -444,115 +410,9 @@ function buildFlow(SEQ, mode) {
   tag = 'helmet_off'; helmetOff();
   act('fluff', '摘了头盔：甩甩头把头发抖开');
 
-  // 5. 吃米团。节奏照原版小人在餐桌吃东西的三段（拿起来 43 帧、嚼 28 帧一轮、咽下去收尾 27 帧），
-  // 但身体不用原版的帧（原版嚼的时候整个身子一伸一缩，放在她身上像波浪）：她站稳了吃，只有呼吸、凑过去咬、嚼的时候点头。
-  // 整个人连脚一起转向左边（整体左右翻面）。下面的坐标都是翻面之前的（脸朝右，x 正方向是她的前方）。
-  cap = '吃米团：转过身，站稳了小口吃'; tag = 'eat';
-  {
-    const BS = 1.15, TOP = [25, 15, 4];   // 米团大小；咬过 k 口以后剩下的最高点（手腕位置见 GRIP_L）
-    const PRE = 43, LOOP = 28, PST = 27, BITE = [36, 76, 116], PST0 = PRE + 3 * LOOP + 24, EATN = PST0 + PST, GRAB = 18;
-    const bump = (i, a, b, c, d) => ramp(i, a, b) * (1 - ramp(i, c, d));
-    const ease = t => t * t * (3 - 2 * t);
-    // 身体和头每一帧的小动作
-    const body = i => {
-      const pf = i - PST0; let hx = 0, hy = 0, tilt = 0, bob = breathe(i), hop = 0;
-      // 转身：先微微一蹲，轻轻一跳翻过去；结尾再翻回来
-      for (const t of [2, EATN - 4]) hop += [1.2, 2.2, -3, -1.4, 0.4][i - t + 2] || 0;
-      // 看着米团：头微微后仰
-      const adm = ease(bump(i, GRAB, GRAB + 5, 29, 33)); tilt -= 4 * adm; hx -= 1 * adm;
-      BITE.forEach((b, k) => {
-        // 凑过去咬一口，咬完往回一收
-        const ln = ease(bump(i, b - 6, b - 1, b + 1, b + 5)); hx += 3.2 * ln; hy += 2.2 * ln; tilt += 5 * ln;
-        // 嚼：一下一下轻轻点头
-        const c0 = b + 4, c1 = k < 2 ? BITE[k + 1] - 8 : PST0 + 5, w = bump(i, c0, c0 + 3, c1 - 3, c1);
-        if (w > 0) { const ph = (i - c0) * 2 * Math.PI / 7; hy += w * 1.5 * (0.5 - 0.5 * Math.cos(ph)); tilt += w * 1.2 * Math.sin(ph / 2); }
-      });
-      // 咽下去：头轻轻一抬再落回来；然后舒一口气，肩膀起落一下
-      const gp = ease(bump(pf, 5, 8, 9, 12)); hy -= 2.6 * gp; tilt -= 5 * gp;
-      const sg = ease(bump(pf, 12, 16, 17, 22)); bob -= 2.2 * sg; hy -= 0.8 * sg;
-      return { hx, hy, tilt, bob, hop };
-    };
-    const turned = i => i >= 2 && i < EATN - 4;
-    const turnXf = i => turned(i) ? { x: HIP.x, y: 0, sx: -1, sy: 1 } : null;
-    // 嚼的时候开心地左右轻轻晃；第一口托着脸颊「好吃～」，第二口身后翘起一只脚
-    const chewSway = i => bump(i, 40, 47, 104, 112) * Math.sin((i - 40) * 2 * Math.PI / 28);
-    const cheek = i => ease(bump(i, 40, 50, 61, 70));
-    const kick = i => ease(bump(i, 81, 88, 110, 117));
-    const rigOf = i => {
-      const sw = chewSway(i), kk = kick(i), wig = kk * Math.sin((i - 81) * 2 * Math.PI / 14);
-      let sq = 1; for (const t of [2, EATN - 4]) sq *= [0.97, 0.95, 1.05, 1.02, 1][i - t + 2] || 1;
-      return { x: 2.4 * sw, lean: -1.6 * sw, sq, hd: { tilt: 2.4 * sw }, legs: [{ x: -15 * kk + 2 * wig, y: -25 * kk - 2 * wig, foot: 32 * kk + 6 * wig }, {}] };
-    };
-    const base = (i, o) => {
-      // 托脸颊：脸颊就在肩膀上面一点，上臂画短（朝着镜头、藏在泡泡袖里），小臂竖起来，手背贴着脸
-      const b = body(i), ck = cheek(i);
-      const arms = ck > 0 ? [sk => { const p = ap(headXf(sk, 0), -26, 4); return { x: p.x - sk.hips.x, y: p.y - sk.hips.y, ang: 200, frame: 1, l1: 22, l2: 34, front: true, w: ck }; }, null] : undefined;
-      const sk = pose(Object.assign({ bob: b.bob, hop: b.hop, tilt: b.tilt, front: turned(i), body: rigOf(i), arms }, o));
-      sk.head.P.x += b.hx; sk.head.P.y += b.hy; return sk;
-    };
-    const rel = (sk, p) => ({ x: p.x - sk.hips.x, y: p.y - sk.hips.y });
-    const mouthAt = i => { const sk = base(i); return rel(sk, ap(headXf(sk, 0), MOUTH.x, MOUTH.y)); };
-    const PG = { x: 100, y: -88, th: 0 }, PA = { x: 84, y: -104, th: -0.12 }, PC = { x: 68, y: -80, th: -0.1 };
-    // 第 k 口：米团剩下的最高点正好送到嘴边
-    const M = (i, k) => { const m = mouthAt(i), d = TOP[k] * BS, th = -0.45; return { x: m.x - 3 - d * Math.sin(th), y: m.y + 3 + d * Math.cos(th), th }; };
-    // 米团（中心位置和倾斜）的关键位置，用弹簧去追
-    const K = [[0, () => PG], [GRAB + 1, () => PA], [30, i => M(i, 0)], [38, () => PC]];
-    BITE.slice(1).forEach((b, k) => K.push([b - 7, i => M(i, k + 1)], [b + 2, () => PC]));
-    const TB = []; { let cur = Object.assign({}, PG), v = { x: 0, y: 0, th: 0 }, ki = 0;
-      for (let i = 0; i < EATN; i++) {
-        while (ki + 1 < K.length && K[ki + 1][0] <= i) ki++;
-        const T = K[ki][1](i), kk = 520, cd = 2 * 0.85 * Math.sqrt(kk);
-        for (let sub = 0; sub < 4; sub++) for (const c of ['x', 'y', 'th']) { v[c] += (kk * (T[c] - cur[c]) - cd * v[c]) / 120; cur[c] += v[c] / 120; }
-        TB.push(Object.assign({}, cur));
-      } }
-    seg(EATN, (i, n, gi) => {
-      const B = TB[i], pf = i - PST0;
-      const bites = i >= BITE[2] ? 3 : i >= BITE[1] ? 2 : i >= BITE[0] ? 1 : 0, grip = bites < 3;
-      // 表情
-      let mouth = 'smile', eyes = 'open', blush = 0, blink = 0;
-      if (i >= 6 && i < 17) eyes = 'wide';
-      if (i >= 20 && i < 31) { mouth = 'o'; eyes = 'wide'; }
-      if (i >= BITE[0] && i < PST0 + 6) { mouth = Math.floor(i / 4) % 2 ? 'chew1' : 'chew2'; eyes = 'happy'; blush = 0.7; }
-      for (const b of BITE) { if (i >= b - 6 && i < b) { eyes = 'open'; mouth = 'smile'; blush = 0.3; } if (i >= b - 3 && i < b) mouth = 'ah'; }
-      if (pf >= 0) { if (pf >= 6 && pf < 11) { blink = 1; eyes = 'open'; mouth = 'chew1'; blush = 0.7; } else if (pf >= 11 && pf < 14) { blush = 0.5; } else if (pf >= 14 && pf < 22) { eyes = 'happy'; blush = 0.5; } }
-      // 道具：磁盘在面前亮出来，一闪变成米团浮着；被拿走以后跟着手
-      const props = [], fl = Math.sin(i / 3) * 1.6;
-      const c = i < GRAB ? { x: PG.x, y: PG.y + fl, th: 0 } : B;
-      const at = (ctx, fn) => { ctx.save(); ctx.translate(HIP.x + c.x, HIP.y + c.y); fn(); ctx.restore(); };
-      if (i >= 4 && i < 11) props.push({ layer: 'mid', draw: ctx => at(ctx, () => { ctx.rotate(-0.2 + 0.2 * ramp(i, 4, 10)); drawDisk(ctx, 1.2 * ramp(i, 4, 8) * (1 - 0.15 * ramp(i, 8, 10)), 1.4); }) });
-      if (i >= 4 && i < 10) props.push({ layer: 'top', draw: ctx => { const t = (i - 4) / 6; ctx.save(); ctx.globalAlpha = 1 - t; for (let k = 0; k < 5; k++) { const a = k * 1.26 + 0.4, rr = 12 + 22 * t; star4(ctx, HIP.x + c.x + Math.cos(a) * rr, HIP.y + c.y + Math.sin(a) * rr, 5, '#bfeaff'); } ctx.restore(); } });
-      if (i >= 11 && bites < 3) props.push({ layer: 'hand', arm: 1, draw: ctx => at(ctx, () => {
-        ctx.rotate(c.th); ctx.scale(BS, BS);
-        ctx.save(); ctx.scale(-1, 1); drawRiceBall(ctx, bites, i < 16 ? lerp(1.3, 1, ramp(i, 11, 16)) : 1); ctx.restore();
-        if (sk.lr[1].handFrame === 'grip') drawGrip(ctx, 'front', BS);
-      }) });
-      if (i >= 9 && i < 18) props.push({ layer: 'top', draw: ctx => {
-        const t = (i - 9) / 9, x = HIP.x + c.x, y = HIP.y + c.y;
-        ctx.save(); ctx.globalAlpha = 1 - t * t;
-        const g = ctx.createRadialGradient(x, y, 0, x, y, 20 + 36 * t); g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(0.5, 'rgba(190,240,255,0.6)'); g.addColorStop(1, 'rgba(120,200,255,0)');
-        ctx.beginPath(); ctx.arc(x, y, 20 + 36 * t, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
-        for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + 0.3, rr = 22 + 42 * t; star4(ctx, x + Math.cos(a) * rr, y + Math.sin(a) * rr, 8 * (1 - t) + 2, k % 2 ? '#fff6a8' : '#ffffff'); }
-        ctx.restore();
-      } });
-      if (pf >= 2 && pf < 26) props.push({ layer: 'top', draw: ctx => {
-        for (let k = 0; k < 3; k++) { const t = (pf - 2 - k * 4) / 16; if (t <= 0 || t >= 1) continue; drawHeart(ctx, HIP.x + [70, 96, 40][k] + Math.sin(t * 6 + k) * 5, HIP.y - 232 - t * 46 - k * 8, 0.8 + 0.35 * EASE.back(clamp(t * 3, 0, 1)), Math.sin(t * Math.PI)); }
-      } });
-      if (pf >= 13 && pf < 24) props.push({ layer: 'top', draw: ctx => {
-        const t = (pf - 13) / 11;
-        ctx.save(); ctx.globalAlpha = Math.sin(t * Math.PI);
-        for (const [dx, dy, r] of [[98, -215, 11], [-86, -205, 9], [84, -150, 7]]) star4(ctx, HIP.x + dx, HIP.y + dy - t * 10, r, '#fff6a8');
-        ctx.restore();
-      } });
-      const sk = base(i, { expr: { eyes, mouth, blush, blink }, props, xf: turnXf(i) });
-      // 拿米团的手：手掌在米团底下托着，手指从后面绕上去，大拇指压在叶子前面（drawGrip，跟着米团的坐标画）；
-      // 伸手去拿的时候是张开的手；最后一口吃掉以后握着空拳放下
-      const wf = ease(ramp(i, 11, 17)) * (1 - ease(ramp(i, BITE[2] + 10, BITE[2] + 24))), cs = Math.cos(c.th), sn = Math.sin(c.th);
-      const G = { x: GRIP_L.x * BS, y: GRIP_L.y * BS };
-      armPose(sk, 1, { x: c.x + G.x * cs - G.y * sn, y: c.y + G.x * sn + G.y * cs, ang: 180 + c.th * 57.3, frame: i < GRAB - 1 ? 0 : grip ? 'grip' : 10, elbow: 'down', l1: 40, l2: 30 }, wf);
-      if (sk.lr[1].handFrame === 'grip') sk.lr[1].custom = (ctx, skinOnly) => at(ctx, () => { ctx.rotate(c.th); ctx.scale(BS, BS); drawGrip(ctx, skinOnly ? 'skin' : 'back', BS); });
-      return sk;
-    });
-  }
+  // 5. 吃米团（整段编排见 eat.js）：转过身，双手捧着米团小口小口咬，鼓着腮帮子嚼，最后捂着脸颊、合十「谢谢款待」
+  cap = '吃米团：双手捧着小口咬，鼓着腮帮子嚼'; tag = 'eat';
+  { const E = makeEat(); seg(E.n, i => E.f(i)); }
 
   // 6. 吃完再开工
   if (!game) {
