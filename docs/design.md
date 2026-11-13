@@ -148,7 +148,7 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 | P20c | `RemoteWorkerConfig.OnPrefabInit` 后缀 | 寻路能力换成 `WorkerClimbAbilities`：以坞为中心 25×25 的方框、滑竿只能往下、不过关着的门 |
 | P20d | `RemoteWorkerConfig.OnSpawn` 后缀 | 加 `WorkerClimbLayer`：爬 / 跳额外扣电，梯子和滑竿上的速度按复制人的比例 |
 | P20e | `RemoteWorkerDockConfig.AddVisualizer` 后缀（私有方法，按名字找） | 范围显示改成 25×25 |
-| P20f | `RemoteWorkerDockConfig.DockPathBlockingCB` 前缀 | 范围显示整块都亮 |
+| P20f | `RemoteWorkerDockConfig.DockPathBlockingCB` 前缀 | 范围显示只亮作业机从坞出发真能走到的格子（#31，`ReachableRangeView`，和寻路共用 `WorkerClimbAbilities.CanStep`） |
 
 其余功能都不靠补丁（右下角模式按钮也不靠补丁，是组件自己订阅 `RefreshUserMenu` 加的）：
 - 调度用 `ISim1000ms`。
