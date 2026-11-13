@@ -132,6 +132,9 @@ namespace MultiDockController
         /// <summary>为了让她吃米团，先别接新活：正在吃，或者到点了、手上没活。</summary>
         public bool HoldsNewJobs { get; private set; }
 
+        /// <summary>#44：到吃米团的点了（她在控制器上）。全息在两单之间原地等时看这个，到点就收工让她去吃。</summary>
+        public bool WantsToEat => available && state != State.Absent && EatSlot(Now()) != lastEatSlot;
+
         /// <summary>每秒调一次。present：该不该在控制器上；working：全息现在是不是在干活。</summary>
         public void Tick(bool present, bool working)
         {
