@@ -12,11 +12,12 @@
 function makeEat() {
   const S = 1.15;                         // 米团大小
   const TOP = [25, 15, 4];                // 咬过 k 口以后米团剩下的最高点（米团坐标，未乘 S）
-  const GRIP = 22, READY = 29;            // 两只手离米团中线多远（捧着 / 张开准备接）
+  // 两只手托着米团两个下角：手腕在米团坐标里的位置（托着 / 张开准备接）
+  const GRIP = { x: 38, y: 15 }, READY = { x: 45, y: 20 };
   const FLIP = 2, RISE = [4, 14], POP = 22, CATCH = 25, JOY = [28, 46], BOW = [47, 60];
   const BITE = [70, 124, 172], OISHII = [98, 112], CHEEK = [174, 184], GULP = 210;
   const GASSHO = [218, 228], BOW2 = [229, 243], RELAX = [245, 257], N = 262;
-  const CHEST = { x: 28, y: -80, th: 0.04 }, READY_AT = { x: 31, y: -76, th: 0 };
+  const CHEST = { x: 36, y: -82, th: 0.03 }, READY_AT = { x: 38, y: -78, th: 0 };
   const XF = { x: HIP.x, y: 0, sx: -1, sy: 1 };
   const turned = i => i >= FLIP && i < N - 4;
   const bump = (i, a, b, c, d) => hump(i, a, b, c, d);
@@ -83,7 +84,7 @@ function makeEat() {
   // ---- 米团（手）的位置：几个关键位置，用弹簧去追（举起来、放回去都有一点惯性） ----
   const K = [[0, () => READY_AT], [CATCH, () => ({ x: READY_AT.x, y: READY_AT.y + 5, th: 0 })], [CATCH + 2, () => CHEST]];
   BITE.forEach((b, k) => { K.push([b - 11, i => biteAt(i, k)]); if (k < 2) K.push([b + 1, i => { const p = biteAt(i, k); return { x: p.x - 1, y: p.y + 5, th: p.th + 0.06 }; }], [b + 3, () => CHEST]); });
-  K.push([OISHII[0], () => ({ x: 31, y: -86, th: 0 })], [OISHII[1] - 2, () => CHEST]);
+  K.push([OISHII[0], () => ({ x: 38, y: -88, th: 0 })], [OISHII[1] - 2, () => CHEST]);
   K.sort((a, b) => a[0] - b[0]);
   const BALL = []; {
     let cur = null, v = { x: 0, y: 0, th: 0 }, ki = 0;
@@ -101,17 +102,19 @@ function makeEat() {
   }
 
   // ---- 手臂 ----
-  const SH = [{ l1: 36, l2: 18 }, { l1: 34, l2: 20 }];
-  // 两只手在米团两个下角（c = 米团中心和倾斜，dx = 离中线多远，fr = 手型）
-  const holdArms = (c, dx, fr) => [-1, 1].map((sd, k) => {
-    const cs = Math.cos(c.th), sn = Math.sin(c.th), lx = sd * dx * S, ly = 13 * S;
-    return Object.assign({ x: c.x + lx * cs - ly * sn, y: c.y + lx * sn + ly * cs, ang: (k ? 165 : 195) + c.th * 57.3, frame: fr, elbow: 'down' }, SH[k]);
+  // 胳膊用正常长度（远侧那条略短一点，在后面），手肘自然朝外朝下
+  const SH = [{ l1: 54, l2: 38 }, { l1: 50, l2: 36 }];
+  // 两只手托着米团两个下角：原版 2 号手型（侧面看、手指弯成 C）转成 C 口朝上，手掌在角下面，手指从角的正面弯上来。
+  // c = 米团中心和倾斜，spread = 0 托着 .. 1 张开准备接
+  const holdArms = (c, spread) => [-1, 1].map((sd, k) => {
+    const cs = Math.cos(c.th), sn = Math.sin(c.th), lx = sd * lerp(GRIP.x, READY.x, spread) * S, ly = lerp(GRIP.y, READY.y, spread) * S;
+    return Object.assign({ x: c.x + lx * cs - ly * sn, y: c.y + lx * sn + ly * cs, ang: (k ? 120 : -120) + c.th * 57.3, frame: 2 }, SH[k]);
   });
   // 捂脸颊：手心贴着脸颊下半截，上臂朝着镜头画短，小臂竖起来
   const cheekArms = sk => [Object.assign(headPt(sk, -24, 0), { ang: 200, frame: 1, l1: 22, l2: 34, front: true }), Object.assign(headPt(sk, 62, -6), { ang: 160, frame: 1, l1: 26, l2: 34 })];
   // 合十：两只手掌贴在一起立在胸前
   const gasshoArms = b => { const p = torso({ x: 31, y: -77 }, b), q = torso({ x: 33.5, y: -77 }, b), a = b.lean;
-    return [{ x: p.x, y: p.y, ang: 180 + a, frame: 1, elbow: 'down', l1: 36, l2: 22 }, { x: q.x, y: q.y, ang: 180 + a, frame: 1, elbow: 'down', l1: 34, l2: 22 }]; };
+    return [{ x: p.x, y: p.y, ang: 180 + a, frame: 1, elbow: 'down', l1: 50, l2: 34 }, { x: q.x, y: q.y, ang: 180 + a, frame: 1, elbow: 'down', l1: 46, l2: 32 }]; };
 
   // ---- 小道具 ----
   // 咬下去掉几粒米：从咬口那儿往前下方掉下去
@@ -158,14 +161,13 @@ function makeEat() {
     const b = body(i), c = BALL[i];
     const sk = pose({ front: turned(i) && i >= RISE[0] + 3 && i < RELAX[1] - 4, xf: turned(i) ? XF : null, body: b });
     // 手臂
-    const ready = i < CATCH, dx = ready ? READY : lerp(READY, GRIP, ramp01(i, CATCH, CATCH + 2));
-    const hold = holdArms(c, i < CATCH ? READY : dx, i < CATCH ? 2 : 11);
+    const hold = holdArms(c, 1 - EASE.io(ramp01(i, CATCH - 1, CATCH + 2)));
     if (i < CHEEK[0]) {
       const w = EASE.sb(ramp01(i, RISE[0], RISE[1]));
       hold.forEach((t, k) => armPose(sk, k, t, w));
     } else if (i < GASSHO[0]) {
       // 最后一口塞进去以后：空着的两只手从嘴边移到脸颊上
-      const last = holdArms(BALL[Math.min(i, BITE[2] + 1)], GRIP, 11), w = EASE.sb(ramp01(i, CHEEK[0], CHEEK[1]));
+      const last = holdArms(BALL[Math.min(i, BITE[2] + 1)], 0), w = EASE.sb(ramp01(i, CHEEK[0], CHEEK[1]));
       last.forEach((t, k) => armPose(sk, k, t, 1));
       cheekArms(sk).forEach((t, k) => armPose(sk, k, t, w));
     } else {
@@ -191,7 +193,9 @@ function makeEat() {
     if (i >= GULP + 4 && i < GASSHO[0] + 4) { eyes = 'happy'; mouth = 'open'; blush = 0.8; }
     if (i >= GASSHO[0] + 4 && i < RELAX[0] + 2) { eyes = 'happy'; mouth = 'smile'; blush = 0.6; }
     if (i >= RELAX[0] + 2) { blush = 0.3; blink = blinkSeq(i, [RELAX[0] + 6]); }
-    sk.expr = { eyes, mouth, blush, blink, gaze, shine, puff: puffOf(i) };
+    // 腮帮子：嚼的时候两边轮流鼓（饭在嘴里换边）
+    const pf = puffOf(i), ps = chewW(i) * Math.sin(chewPh(i) * 0.5);
+    sk.expr = { eyes, mouth, blush, blink, gaze, shine, puff: pf > 0 ? { n: pf * (1 + 0.25 * ps), f: pf * (1 - 0.25 * ps) } : 0 };
     // 道具
     const props = [];
     if (i >= 7 && i < POP) props.push(diskProp(i, sk, c));

@@ -45,19 +45,19 @@ function g13Path(ctx, name, layer) {
 }
 const EYE_N = { x: -2, y: -51 }, EYE_F = { x: 45.9, y: -52 }, MOUTH = { x: 24.2, y: -23.2 }, AHOGE_ROOT = { x: -0.7, y: -155 };
 
-// 一只眼睛：眼白和外框照画，虹膜那几层（墨圈、三层蓝、瞳孔、高光）按 gaze 挪一点，只露在眼白和原来虹膜的范围里。
+// 一只眼睛：眼眶、眼白、虹膜的墨圈和底色都照画不动，只有虹膜里面的几层（两层浅蓝、瞳孔）按 gaze 挪，裁在虹膜里；高光挪一半。
+// （以前整个虹膜一起挪：原画里虹膜贴着眼眶的那一侧没有眼眶线，虹膜一挪开，那里露出没有边的眼白和眼眶线的毛边，看着像残留。）
 // gaze = {x, y}（头的局部单位，近侧眼睛整量，远侧眼睛乘 k）
 function drawEye(ctx, nm, gaze, k) {
   const L = G13.P[nm], gx = gaze ? (gaze.x || 0) * k : 0, gy = gaze ? (gaze.y || 0) * k : 0;
   if (!gx && !gy) return g13(ctx, nm);
-  const one = it => { ctx.beginPath(); for (const poly of it.p) { poly.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); } ctx.fillStyle = G13_COL[it.c] ? G13_COL[it.c]() : it.c; ctx.fill('evenodd'); };
-  const wi = L.findIndex(it => it.c === '#ffffff'), last = L.length - 1;
-  for (let i = 0; i <= wi; i++) one(L[i]);
-  ctx.save(); ctx.beginPath();
-  for (const it of [L[wi], L[wi + 2]]) for (const poly of it.p) { poly.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); }
-  ctx.clip('nonzero');
-  ctx.translate(gx, gy);
-  for (let i = wi + 1; i < last; i++) one(L[i]);
+  const path = it => { for (const poly of it.p) { poly.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); } };
+  const one = it => { ctx.beginPath(); path(it); ctx.fillStyle = G13_COL[it.c] ? G13_COL[it.c]() : it.c; ctx.fill('evenodd'); };
+  const wi = L.findIndex(it => it.c === '#ffffff'), last = L.length - 1, base = wi + 2;
+  for (let i = 0; i <= base; i++) one(L[i]);
+  ctx.save(); ctx.beginPath(); path(L[base]); ctx.clip('nonzero');
+  ctx.save(); ctx.translate(gx, gy); for (let i = base + 1; i < last - 1; i++) one(L[i]); ctx.restore();
+  ctx.translate(gx * 0.5, gy * 0.5); one(L[last - 1]);
   ctx.restore();
   one(L[last]);
 }
@@ -156,6 +156,16 @@ function drawHeadband(ctx, base, o = {}) {
 
 
 // ---------------- 正面（四分之三侧脸）----------------
+// 腮帮子鼓起来的变形：远侧（x > 30）的脸颊往右下方鼓，近侧（x < 0）往左下方鼓，鼓得最多的地方在嘴角高度
+function cheekWarp(puff) {
+  const pn = typeof puff === 'object' ? puff.n : puff, pf = typeof puff === 'object' ? puff.f : puff;
+  return (x, y) => {
+    const by = Math.exp(-Math.pow((y + 19) / 12, 2));
+    if (x > 24) { const w = smooth(clamp((x - 24) / 22, 0, 1)), d = 6.5 * pf * by * w; return [x + d * 0.94, y + d * 0.34]; }
+    if (x < 2) { const w = smooth(clamp((2 - x) / 22, 0, 1)), d = 4.6 * pn * by * w; return [x - d * 0.9, y + d * 0.44]; }
+    return [x, y];
+  };
+}
 // 后面那一整团头发（画在身体后面）：整个头的头发轮廓，长发的发束从它下面接出去
 function drawHairBack(ctx) { g13(ctx, 'back'); }
 // o: {eyes, mouth, blink, ahoge, worn（眼睛已在头盔里）, bare（头饰收起）, swN, swF}；调用前 ctx 已经在头的局部坐标里（朝左时已镜像）
@@ -163,18 +173,9 @@ function drawHeadFront(ctx, o) {
   const swN = o.swN || 0, swF = o.swF || 0;
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   g13(ctx, 'ear');
-  g13(ctx, 'face');
-  // 鼓起来的腮帮子（嚼东西）：两边脸颊下半截往外鼓一个圆，脸里面那半圈描边再用脸的肤色盖掉
-  if (o.puff) {
-    const pf = o.puff;
-    ctx.save();
-    for (const [cx, cy, r] of [[50.5, -17.5, 6 + 7.5 * pf], [-17, -13, 4 + 5.5 * pf]]) {
-      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.lineWidth = 5.6; ctx.strokeStyle = C.ink; ctx.stroke();
-      ctx.fillStyle = C.skin; ctx.fill();
-    }
-    ctx.beginPath(); g13Path(ctx, 'face', 1); ctx.fillStyle = C.skin; ctx.fill();
-    ctx.restore();
-  }
+  // 鼓起来的腮帮子（嚼东西）：脸下半截的轮廓往外圆出去（整条轮廓一起变形，描边粗细不变），不是另外贴两个圆
+  // puff = 数字（两边一样）或 {n, f}（近侧、远侧各鼓多少，嚼的时候两边轮流）
+  g13(ctx, 'face', o.puff ? cheekWarp(o.puff) : null);
   // 腮红、痣
   ctx.save(); ctx.beginPath(); g13Path(ctx, 'face', 1); ctx.clip();
   for (const [bx, by, br] of [[-13.5, -27.5, 13], [56, -31, 11]]) {
