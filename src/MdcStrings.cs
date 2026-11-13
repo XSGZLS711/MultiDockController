@@ -105,7 +105,7 @@ namespace MultiDockController
         public static class HOLOGRAM
         {
             public static LocString RUNNING = "Big Fat Fish: operating";
-            public static LocString RUNNING_TOOLTIP = "A hologram is operating this controller in place of a Duplicant.\nIt has every skill, and each attribute equals the best Duplicant's.\nIt uses up Data Banks while it works.\n{Disks} Data Banks left.";
+            public static LocString RUNNING_TOOLTIP = "A hologram is operating this controller in place of a Duplicant.\nIt has every skill any Duplicant has (including bionic boosters), and each attribute equals the best Duplicant's.\nIt uses up Data Banks while it works.\n{Disks} Data Banks left.";
             public static LocString BEST_ATTRIBUTE = "Big Fat Fish (best Duplicant)";
             public static LocString READY = "Big Fat Fish: standing by";
             public static LocString READY_TOOLTIP = "While this controller has Data Banks, the hologram operates it and Duplicants don't need to come.\n{Disks} Data Banks left.";
@@ -192,7 +192,7 @@ namespace MultiDockController
             ["OPTIONS.HOLOGRAM_OPERATOR"] = "全息投影代替复制人操作",
             ["OPTIONS.HOLOGRAM_OPERATOR_TOOLTIP"] = "开：远程控制器里有数据磁盘时，由全息投影代替复制人操作（固定中等属性和基础技能），操作时每周期消耗 8 张磁盘；没有磁盘时复制人照常操作。\n关：原版。\n需要重启游戏。",
             ["HOLOGRAM.RUNNING"] = "大肥鱼：操作中",
-            ["HOLOGRAM.RUNNING_TOOLTIP"] = "全息投影正在代替复制人操作这台控制器，操作时消耗数据磁盘。\n大肥鱼会全部技能，每项属性都等于复制人里这一项最高的。\n控制器里还有 {Disks} 张。",
+            ["HOLOGRAM.RUNNING_TOOLTIP"] = "全息投影正在代替复制人操作这台控制器，操作时消耗数据磁盘。\n只要有复制人会的技能（含仿生人技能包）大肥鱼都会，每项属性都等于复制人里这一项最高的。\n控制器里还有 {Disks} 张。",
             ["HOLOGRAM.BEST_ATTRIBUTE"] = "大肥鱼（取复制人最高值）",
             ["HOLOGRAM.READY"] = "大肥鱼：待命",
             ["HOLOGRAM.READY_TOOLTIP"] = "控制器里有数据磁盘时，由全息投影操作，复制人不用过来。\n控制器里还有 {Disks} 张。",

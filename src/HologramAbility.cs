@@ -10,15 +10,19 @@ namespace MultiDockController
     /// 这是唯一的接缝：要改成别的方案，只改这个类。
     ///
     /// 现在（#32，Lucian 定的）：
-    /// - 技能：游戏里所有的技能许可（perk）都有。
+    /// - 技能：当前所有活着的复制人会的技能许可（perk）的合集。用原版的 <see cref="MinionResume.HasPerk(HashedString)"/> 逐个问，
+    ///   所以学过的技能、仿生人装着的技能包都算进去（原版判断复制人能不能做这件活也是问这个函数）。一开始并不会全部技能。
     /// - 工作属性（有属性换算器的那些：挖掘、建造、机械、搬运、运动……）：每一项都取当前所有活着的复制人里这一项的最高值，
     ///   逐项取最高（挖掘取挖掘最好的那个人的，建造取建造最好的那个人的）。没有复制人时就是属性的初始值。
     ///   复制人的属性会变（学技能、换装备、受伤），所以每秒重算一次（<see cref="Refresh"/>，在主线程由 HologramOperator 调用）。
     /// </summary>
     internal static class HologramAbility
     {
-        /// <summary>大肥鱼拥有全部技能许可。</summary>
-        public static bool HasPerk(HashedString perkId) => true;
+        /// <summary>当前复制人会的 perk 合集。只在主线程整个换掉，读的地方拿引用（前置条件可能在后台线程检查）。</summary>
+        private static volatile HashSet<HashedString> perks = new HashSet<HashedString>();
+
+        /// <summary>大肥鱼会不会这个技能许可：只要有一个复制人会就算会。</summary>
+        public static bool HasPerk(HashedString perkId) => perks.Contains(perkId);
 
         private const string ModifierId = "RCPlusHologramBest";
 
@@ -62,11 +66,24 @@ namespace MultiDockController
             lastRefresh = now;
 
             Dictionary<string, float> next = new Dictionary<string, float>();
+            HashSet<HashedString> nextPerks = new HashSet<HashedString>();
             foreach (MinionIdentity minion in Components.LiveMinionIdentities.Items)
             {
                 if (minion == null)
                 {
                     continue;
+                }
+                MinionResume resume = minion.GetComponent<MinionResume>();
+                if (resume != null)
+                {
+                    foreach (Database.SkillPerk perk in Db.Get().SkillPerks.resources)
+                    {
+                        HashedString id = new HashedString(perk.Id);
+                        if (!nextPerks.Contains(id) && resume.HasPerk(id))
+                        {
+                            nextPerks.Add(id);
+                        }
+                    }
                 }
                 Attributes attrs = minion.GetAttributes();
                 if (attrs == null)
@@ -89,6 +106,7 @@ namespace MultiDockController
                 }
             }
             best = next;
+            perks = nextPerks;
 
             List<GameObject> dead = null;
             foreach (KeyValuePair<GameObject, Profile> pair in Profiles)
