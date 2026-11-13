@@ -93,17 +93,18 @@ namespace MultiDockController
 
         public static class HOLOGRAM
         {
-            public static LocString RUNNING = "Hologram: operating ({Disks} Data Banks left)";
-            public static LocString RUNNING_TOOLTIP = "A hologram is operating this controller in place of a Duplicant.\nIt uses up Data Banks while it works.";
-            public static LocString READY = "Hologram: standing by ({Disks} Data Banks)";
-            public static LocString READY_TOOLTIP = "While this controller has Data Banks, the hologram operates it and Duplicants don't need to come.";
-            public static LocString NO_DISKS = "Hologram: needs Data Banks";
+            public static LocString RUNNING = "Big Fat Fish: operating";
+            public static LocString RUNNING_TOOLTIP = "A hologram is operating this controller in place of a Duplicant.\nIt uses up Data Banks while it works.\n{Disks} Data Banks left.";
+            public static LocString READY = "Big Fat Fish: standing by";
+            public static LocString READY_TOOLTIP = "While this controller has Data Banks, the hologram operates it and Duplicants don't need to come.\n{Disks} Data Banks left.";
+            public static LocString NO_DISKS = "Big Fat Fish: out of rice";
             public static LocString NO_DISKS_TOOLTIP = "Without Data Banks the hologram can't work; Duplicants operate this controller as usual.";
         }
 
         public static class DOCK_STATUS
         {
-            public static LocString NAME = "Remote Controller: {Controller}";
+            public static LocString NAME = "Operated by: {Controller}";
+            public static LocString NAME_STANDBY = "Picked by: {Controller}";
             public static LocString TOOLTIP_ACTIVE = "{Controller} is operating this dock right now.";
             public static LocString TOOLTIP_STANDBY = "{Controller} has picked this dock for its next task.";
         }
@@ -172,13 +173,14 @@ namespace MultiDockController
             ["OPTIONS.INHERIT_ATTRIBUTES_TOOLTIP"] = "开：机器人按正在操作的复制人的运动属性移动（工作速度和技能原版就取自操作者）。\n关：原版。\n需要重启游戏。",
             ["OPTIONS.HOLOGRAM_OPERATOR"] = "全息投影代替复制人操作",
             ["OPTIONS.HOLOGRAM_OPERATOR_TOOLTIP"] = "开：远程控制器里有数据磁盘时，由全息投影代替复制人操作（固定中等属性和基础技能），操作时每周期消耗 8 张磁盘；没有磁盘时复制人照常操作。\n关：原版。\n需要重启游戏。",
-            ["HOLOGRAM.RUNNING"] = "全息投影：操作中（磁盘 {Disks} 张）",
-            ["HOLOGRAM.RUNNING_TOOLTIP"] = "全息投影正在代替复制人操作这台控制器，操作时消耗数据磁盘。",
-            ["HOLOGRAM.READY"] = "全息投影：待命（磁盘 {Disks} 张）",
-            ["HOLOGRAM.READY_TOOLTIP"] = "控制器里有数据磁盘时，由全息投影操作，复制人不用过来。",
-            ["HOLOGRAM.NO_DISKS"] = "全息投影：缺少数据磁盘",
+            ["HOLOGRAM.RUNNING"] = "大肥鱼：操作中",
+            ["HOLOGRAM.RUNNING_TOOLTIP"] = "全息投影正在代替复制人操作这台控制器，操作时消耗数据磁盘。\n控制器里还有 {Disks} 张。",
+            ["HOLOGRAM.READY"] = "大肥鱼：待命",
+            ["HOLOGRAM.READY_TOOLTIP"] = "控制器里有数据磁盘时，由全息投影操作，复制人不用过来。\n控制器里还有 {Disks} 张。",
+            ["HOLOGRAM.NO_DISKS"] = "大肥鱼：缺少大白饭",
             ["HOLOGRAM.NO_DISKS_TOOLTIP"] = "没有数据磁盘时全息投影不工作，复制人照常来操作这台控制器。",
-            ["DOCK_STATUS.NAME"] = "远程控制器：{Controller}",
+            ["DOCK_STATUS.NAME"] = "正被操控：{Controller}",
+            ["DOCK_STATUS.NAME_STANDBY"] = "已被选用：{Controller}",
             ["DOCK_STATUS.TOOLTIP_ACTIVE"] = "{Controller} 正在操作这个作业坞。",
             ["DOCK_STATUS.TOOLTIP_STANDBY"] = "{Controller} 已选中这个作业坞，准备做下一项任务。",
         };

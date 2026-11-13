@@ -1,5 +1,7 @@
 # PNG → kanim
 
+> 2026-11-13：#18 的画面改成全部用代码画（`tools/whale-vec`，自己写 kanim），这里的流程（视频逐帧 + kanimal、人偶换部件）已经不用了，`anim/assets/rcplus_whale*` 也删了。留着只为查旧做法；`skin/kanim_render.py` 还在给 `tools/whale-vec/check_kanim.py` 用。
+
 把一组 PNG 帧做成《缺氧》的动画（kanim），给 mod 用。转换用开源工具 [kanimal-SE](https://github.com/skairunner/kanimal-SE)（MIT）。工具装在仓库外面（本机是 `D:\Tools\kanimal-SE`），不提交进仓库。
 
 ## 流程

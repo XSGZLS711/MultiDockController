@@ -44,6 +44,9 @@ namespace MultiDockController
 
         [MyCmpGet]
         private KSelectable selectable;
+
+        [MyCmpGet]
+        private Operational operational;
 #pragma warning restore CS0649
 
         private Storage diskStorage;
@@ -107,10 +110,14 @@ namespace MultiDockController
             UpdateGirl();
         }
 
-        /// <summary>#18：全息在干活或马上要干（有磁盘、没有复制人在操作）时啾啾在控制器上，否则请她下来。</summary>
+        /// <summary>
+        /// #18：有磁盘、控制器能运行、没有复制人在操作时啾啾常驻在控制器上（没活就待机）；全息在干活时她戴着头盔操作。
+        /// 磁盘用完或者断电，她做完手上这件就退场。
+        /// </summary>
         private void UpdateGirl()
         {
-            girl?.SetVisible(Active || (HasDisks && terminal.worker == null));
+            bool usable = operational == null || operational.IsOperational;
+            girl?.Tick(Active || (HasDisks && usable && terminal.worker == null), Active);
         }
 
         // ---- 会话 ----
@@ -142,6 +149,11 @@ namespace MultiDockController
             if (terminal.worker != null || DockPool.IsSessionActive(terminal))
             {
                 // 复制人正坐着或者正走过来：让他做完这一单。
+                return;
+            }
+            if (girl != null && girl.HoldsNewJobs)
+            {
+                // #18：啾啾到点吃米团，吃完再接活（十来秒）。
                 return;
             }
             RemoteWorkerDock dock = terminal.CurrentDock;
