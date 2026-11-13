@@ -15,7 +15,8 @@ namespace MultiDockController
     /// </summary>
     internal static class WorkerHatOption
     {
-        public static bool Enabled => PlusOptions.Instance.WorkerWearsSkillHat;
+        /// <summary>#29 起固定开着（不再是选项）。</summary>
+        public static bool Enabled => true;
 
         private static Dictionary<string, string> hatByPerk;
 

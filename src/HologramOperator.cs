@@ -36,7 +36,8 @@ namespace MultiDockController
         /// <summary>开工至少要有这么多磁盘（kg，1 张 = 1 kg）。</summary>
         private const float MinDisksToStart = 1f;
 
-        public static bool Enabled => PlusOptions.Instance.HologramOperator;
+        /// <summary>#29 起固定开着（不再是选项）。</summary>
+        public static bool Enabled => true;
 
 #pragma warning disable CS0649 // 由游戏注入
         [MyCmpReq]
