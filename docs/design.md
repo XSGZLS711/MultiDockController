@@ -322,18 +322,18 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   | 开 | 开 | 复制人操作时原版照常扣；全息操作期间用 `ElementConverter.SetAllConsumedActive(false)` 暂停原版转换器，由全息自己扣，收工恢复，不会重复扣 |
   | 关 | 开 | 去掉转换器和「有磁盘才运行」条件（复制人操作免费、不受磁盘限制），但保留磁盘格和送磁盘；只有全息操作才扣，旧存档的磁盘也不掉出来 |
 
-- **能力的接缝 `HologramAbility`**（方案 B：固定中等水平）：
-  - 所有带属性换算器的属性都是 5 级；
-  - 技能 = `Mining1, Building1, Hauling1, Technicals1, Basekeeping1` 的全部 perk。
+- **能力的接缝 `HologramAbility`**（#32，2026-11-13 Lucian 定的；之前是方案 B：固定 5 级 + 5 个一级技能）：
+  - 技能：当前所有活着的复制人会的 perk 合集（逐个用原版 `MinionResume.HasPerk` 问，学过的技能和仿生人装着的技能包都算），每秒随 `Refresh()` 更新。不是一开始就全会。
+  - 属性：所有带属性换算器的属性，每项取当前活着的复制人里这一项的最高值（逐项取最高）；没有复制人时是属性初始值。`Refresh()` 每秒由 `HologramOperator` 在主线程调一次，换掉机器人属性表上的修正。
   - 换方案只改这个类。
 - **补丁**：
   - P12 / P13 `RemoteWorker.GetAttributes` / `GetAttributeConverter`：全息时取全息的属性。
-  - P14 `ChorePreconditions` 构造函数：`HasSkillPerk` 认全息的技能。
+  - P14 `ChorePreconditions` 构造函数：`HasSkillPerk` 认全息的技能。对象有两种：正在被全息操作的机器人（`HologramRegistry.Contains`），以及有磁盘的控制器所在星球上、没有复制人在操作的机器人（`HologramRegistry.IsHologramCandidate`，#32）。后一种是给调度器用的：它在会话开始前就替每个坞挑活，之前机器人还没登记，要技能的活在这一步就被筛掉了。
   - P15 `RemoteChore.CollectChores`：全息接管的控制器不给复制人任务。
   - 注册表都是写时复制，后台线程读也安全。
 - **状态栏**：「大肥鱼：操作中 / 待命 / 缺少大白饭」，都是中性信息（2026-11-13 Lucian 让把「全息投影」改成「大肥鱼」、去掉括号里的磁盘数；磁盘数挪到悬停提示里）。
 - **存档**：没有新的存档字段（磁盘就在原版的格里）。读档时如果全息正在会话中，会话不会恢复（原版的坞锁本来就不存档），机器人回坞后重新开始。
-- **没做**：全息机器人没有继承移动速度（#8 只对复制人生效）。
+- **移动速度**（#32）：全息开工时和复制人一样走 `MultiDockControllerComponent.BeginSpeedBoost`，倍率按全息的运动属性（即复制人里最高的）算，回坞后恢复。
 
 ### 7.5 #18 控制器里的啾啾（常驻）
 

@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using KSerialization;
+using MultiDockController.Components;
 using UnityEngine;
 
 namespace MultiDockController
@@ -12,7 +14,8 @@ namespace MultiDockController
     /// - 原版一次「远程会话」= 复制人坐在控制器前 → 坞 StartWorking（机器人受控）→ 坞 SetNextChore（把一件活交给机器人）
     ///   → 每帧 OnRemoteWorkTick 看机器人做完没有 → StopWorking。这里由本组件每秒做同样的几步。
     /// - 选哪个坞、哪件活：用调度器已经选好的 CurrentDock，再按全息的能力（HologramAbility）重新挑一次最该做的活。
-    /// - 属性和技能：机器人在 HologramRegistry 里时，RemoteWorker 的属性取 HologramAbility（补丁），技能前置条件也认全息的技能（补丁）。
+    /// - 属性和技能：机器人在 HologramRegistry 里时，RemoteWorker 的属性取 HologramAbility（补丁：每项取复制人里最高的，#32），
+    ///   技能前置条件也认全息的技能（补丁：全部技能，#32）。
     ///
     /// 有磁盘时全息优先：控制器里有磁盘时，复制人不会来领这台控制器的远程任务（HologramRegistry.ControlledTerminals + RemoteChore 补丁），
     /// 由全息操作。没有磁盘（或开关关着）时，复制人按原版来操作。
@@ -87,6 +90,7 @@ namespace MultiDockController
             }
             SetStatus(null);
             HologramRegistry.SetControlled(terminal, false);
+            HologramRegistry.SetEligible(terminal, null);
             girl?.Destroy();
             base.OnCleanUp();
         }
@@ -99,6 +103,9 @@ namespace MultiDockController
             }
             // 有磁盘就由全息接管：告诉 RemoteChore 补丁，复制人不用来了。
             HologramRegistry.SetControlled(terminal, HasDisks);
+            // #32：大肥鱼的属性每秒按复制人重算；有磁盘时，调度器替这些坞挑活就按大肥鱼的技能算。
+            HologramAbility.Refresh();
+            HologramRegistry.SetEligible(terminal, HasDisks ? WorldRobots() : null);
             if (activeDock != null)
             {
                 TickSession(dt);
@@ -119,6 +126,20 @@ namespace MultiDockController
         {
             bool usable = operational == null || operational.IsOperational;
             girl?.Tick(Active || (HasDisks && usable && terminal.worker == null), Active);
+        }
+
+        /// <summary>这台控制器所在星球上所有作业坞里的机器人。</summary>
+        private List<RemoteWorkerSM> WorldRobots()
+        {
+            List<RemoteWorkerSM> robots = new List<RemoteWorkerSM>();
+            foreach (RemoteWorkerDock dock in DockPool.WorldDocks(terminal))
+            {
+                if (dock != null && dock.RemoteWorker != null)
+                {
+                    robots.Add(dock.RemoteWorker);
+                }
+            }
+            return robots;
         }
 
         // ---- 会话 ----
@@ -177,6 +198,12 @@ namespace MultiDockController
             dock.SetNextChore(terminal, best);
             dock.StartWorking(terminal);
             activeDock = dock;
+            // #32：和「继承操作者属性」一致，大肥鱼操作时机器人按最高的运动属性走（回坞后恢复，见 MultiDockControllerComponent）。
+            MultiDockControllerComponent owner = GetComponent<MultiDockControllerComponent>();
+            if (owner != null)
+            {
+                owner.BeginSpeedBoost(dock, HologramAbility.MovementMultiplier(robot.gameObject));
+            }
             SetVanillaConsumption(false);
             Debug.Log($"[RemoteControllerPlus] hologram: {terminal.GetProperName()} -> {dock.GetProperName()} : {DockPool.TaskName(best.chore)}");
         }
