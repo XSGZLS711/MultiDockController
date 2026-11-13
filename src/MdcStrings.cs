@@ -103,7 +103,8 @@ namespace MultiDockController
 
         public static class DOCK_STATUS
         {
-            public static LocString NAME = "Remote Controller: {Controller}";
+            public static LocString NAME = "Operated by: {Controller}";
+            public static LocString NAME_STANDBY = "Picked by: {Controller}";
             public static LocString TOOLTIP_ACTIVE = "{Controller} is operating this dock right now.";
             public static LocString TOOLTIP_STANDBY = "{Controller} has picked this dock for its next task.";
         }
@@ -178,7 +179,8 @@ namespace MultiDockController
             ["HOLOGRAM.READY_TOOLTIP"] = "控制器里有数据磁盘时，由全息投影操作，复制人不用过来。\n控制器里还有 {Disks} 张。",
             ["HOLOGRAM.NO_DISKS"] = "大肥鱼：缺少数据磁盘",
             ["HOLOGRAM.NO_DISKS_TOOLTIP"] = "没有数据磁盘时全息投影不工作，复制人照常来操作这台控制器。",
-            ["DOCK_STATUS.NAME"] = "远程控制器：{Controller}",
+            ["DOCK_STATUS.NAME"] = "正被操控：{Controller}",
+            ["DOCK_STATUS.NAME_STANDBY"] = "已被选用：{Controller}",
             ["DOCK_STATUS.TOOLTIP_ACTIVE"] = "{Controller} 正在操作这个作业坞。",
             ["DOCK_STATUS.TOOLTIP_STANDBY"] = "{Controller} 已选中这个作业坞，准备做下一项任务。",
         };
