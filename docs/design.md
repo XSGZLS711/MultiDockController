@@ -150,6 +150,14 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 | P20e | `RemoteWorkerDockConfig.AddVisualizer` 后缀（私有方法，按名字找） | 范围显示改成 25×25 |
 | P20f | `RemoteWorkerDockConfig.DockPathBlockingCB` 前缀 | 范围显示只亮作业机从坞出发真能走到的格子（#31，`ReachableRangeView`，和寻路共用 `WorkerClimbAbilities.CanStep`） |
 
+「门的访问权限里加上远程作业机」（#35，照原版飞寻机 / 侦察者 / 生物机器人的做法）另有 3 个，P20c 里的 `WorkerClimbAbilities.TraversePath` 也多查一步门禁：
+
+| # | 补丁 | 作用 |
+|---|---|---|
+| P35a | `GridRestrictionSerializer.OnPrefabInit` 后缀 | 门禁编号表（私有字段 `tagToId`）里给 `GameTags.Robots.Models.RemoteWorker` 登记编号 -711（存档里存的就是这个数，不能改）；原版已登记过就不动 |
+| P35b | `AccessControlSideScreen.PopulateRows` 后缀（私有方法） | DLC3 开着时，「机器人」分组在原版三行后面多列一行作业机，调原版私有的 `ConfigureRow(object)` 生成 |
+| P35c | `RemoteWorkerConfig.OnPrefabInit` 后缀（低优先级） | 没开「像复制人一样走」时，寻路能力从 `CreaturePathFinderAbilities` 换成原版机器人的 `RobotPathFinderAbilities`（会查门禁） |
+
 其余功能都不靠补丁（右下角模式按钮也不靠补丁，是组件自己订阅 `RefreshUserMenu` 加的）：
 - 调度用 `ISim1000ms`。
 - 会话结束用 `OnWorkableEventCB`。

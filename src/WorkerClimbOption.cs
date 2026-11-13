@@ -224,6 +224,12 @@ namespace MultiDockController
             {
                 return false;
             }
+            // #35：门的访问权限（和原版机器人一样查；在我们的网格上跳过的格子也查，和复制人一样）。
+            if (!DoorPermission.IsAccessPermitted(path.cell, from_cell, from_nav_type)
+                || (ownGrid && !DoorPermission.AreVoidCellsPermitted(navigator.NavGrid, from_cell, transition_id, from_nav_type)))
+            {
+                return false;
+            }
             if (!ownGrid)
             {
                 return !hasDock || InBox(path.cell, dockX, dockY);
