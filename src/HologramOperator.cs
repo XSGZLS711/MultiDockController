@@ -8,7 +8,8 @@ namespace MultiDockController
 {
     /// <summary>
     /// #9 全息投影：控制器里有数据磁盘时，没有复制人操作就由全息代替复制人操作作业坞。
-    /// 全息操作时按固定速度消耗控制器里（原版那个格）的数据磁盘，当作它的「代币」。
+    /// #46 起大肥鱼按「一日三餐」吃控制器里（原版那个格）的数据磁盘：每顿 DisksPerMeal 张，见 Meals；
+    /// 干活时不再按秒扣。吃过这一顿就管到下一顿，下一顿没饭吃才退场。
     ///
     /// 怎么当操作者：
     /// - 原版一次「远程会话」= 复制人坐在控制器前 → 坞 StartWorking（机器人受控）→ 坞 SetNextChore（把一件活交给机器人）
@@ -31,13 +32,21 @@ namespace MultiDockController
     [SerializationConfig(MemberSerialization.OptIn)]
     public sealed class HologramOperator : KMonoBehaviour, ISim1000ms
     {
-        /// <summary>全息操作时每周期消耗几张数据磁盘。默认 8 张，和原版控制器被复制人操作时一样（每 75 秒 1 张）。只改这里。</summary>
-        public const float DisksPerCycle = 8f;
+        /// <summary>
+        /// #46：每顿吃几张数据磁盘。一天三顿 = 每周期 12 张（原版复制人操作控制器是 8 张/周期，大肥鱼贪吃，多一半）。
+        /// 参考：原版数据挖掘机常温每周期约 3 张，0°C 约 4.1 张。只改这里。
+        /// </summary>
+        public const float DisksPerMeal = 4f;
 
-        private const float DisksPerSecond = DisksPerCycle / 600f;
-
-        /// <summary>开工至少要有这么多磁盘（kg，1 张 = 1 kg）。</summary>
+        /// <summary>开饭至少要有这么多磁盘（kg，1 张 = 1 kg）；不够一顿就把剩下的吃掉。</summary>
         private const float MinDisksToStart = 1f;
+
+        /// <summary>
+        /// #46：最后吃过的是第几顿（Meals.Slot 的编号）。存进存档，读档后这一顿吃过就不会再吃。
+        /// 新建的控制器（和 #46 之前的旧存档）是 int.MinValue：还没吃过，第一次有磁盘时先吃一顿。
+        /// </summary>
+        [Serialize]
+        private int lastMealSlot = int.MinValue;
 
         /// <summary>
         /// #44：做完一单后机器人原地站着等这么多秒（原版 controlled.no_work 状态），期间每秒找下一单，
@@ -61,6 +70,7 @@ namespace MultiDockController
 
         private Storage diskStorage;
         private WhaleGirlView girl;
+        private float mealOffset;
         private ElementConverter vanillaConverter;
         private RemoteWorkerDock activeDock;
         /// <summary>#44：机器人做完上一单后已经原地等了多久（秒）；在干活时为 0。</summary>
@@ -71,6 +81,35 @@ namespace MultiDockController
         public bool Active => activeDock != null;
 
         private bool HasDisks => diskStorage != null && diskStorage.GetMassAvailable(DatabankHelper.TAG) >= MinDisksToStart;
+
+        /// <summary>#46：这一顿已经吃过了（管到下一顿，中间磁盘被吃光也照样干活）。</summary>
+        public bool AteThisMeal => lastMealSlot == MealSlotNow;
+
+        /// <summary>#46：现在是第几顿（这台控制器错开后的）。</summary>
+        public int MealSlotNow => Meals.Slot(Meals.Now(), mealOffset);
+
+        /// <summary>#46：大肥鱼能上岗：这一顿吃过了，或者有磁盘可以吃。</summary>
+        private bool CanOperate => HasDisks || AteThisMeal;
+
+        /// <summary>#46：最后吃过的是第几顿。</summary>
+        public int LastMealSlot => lastMealSlot;
+
+        /// <summary>
+        /// #46：开吃这一顿：扣 DisksPerMeal 张（不够就把剩下的吃掉），记下吃过了。由 WhaleGirlView 在开始播吃饭动画时调。
+        /// 一张都没有就不吃，返回 false（这一顿还算没吃）。
+        /// </summary>
+        public bool EatMeal(int slot)
+        {
+            float amount = diskStorage != null ? Mathf.Min(DisksPerMeal, diskStorage.GetMassAvailable(DatabankHelper.TAG)) : 0f;
+            if (amount <= 0f)
+            {
+                return false;
+            }
+            diskStorage.ConsumeIgnoringDisease(DatabankHelper.TAG, amount);
+            lastMealSlot = slot;
+            Debug.Log($"[RemoteControllerPlus] hologram: {terminal.GetProperName()} meal {slot} ate {amount:0.##} disks, {DiskCount} left");
+            return true;
+        }
 
         /// <summary>控制器里还有几张数据磁盘（向下取整）。</summary>
         public int DiskCount => diskStorage != null ? Mathf.FloorToInt(diskStorage.GetMassAvailable(DatabankHelper.TAG) + 0.001f) : 0;
@@ -87,7 +126,8 @@ namespace MultiDockController
             // 原版控制器只有一个 Storage，就是放数据磁盘的那个。
             diskStorage = GetComponent<Storage>();
             vanillaConverter = GetComponent<ElementConverter>();
-            girl = new WhaleGirlView(terminal);
+            mealOffset = Meals.Offset(terminal);
+            girl = new WhaleGirlView(terminal, this);
         }
 
         protected override void OnCleanUp()
@@ -109,11 +149,12 @@ namespace MultiDockController
             {
                 return;
             }
-            // 有磁盘就由全息接管：告诉 RemoteChore 补丁，复制人不用来了。
-            HologramRegistry.SetControlled(terminal, HasDisks);
+            // 有磁盘（或这一顿吃过了）就由全息接管：告诉 RemoteChore 补丁，复制人不用来了。
+            HologramRegistry.SetControlled(terminal, CanOperate);
             // #32：大肥鱼的属性每秒按复制人重算；有磁盘时，调度器替这些坞挑活就按大肥鱼的技能算。
             HologramAbility.Refresh();
-            HologramRegistry.SetEligible(terminal, HasDisks ? WorldRobots() : null);
+            HologramRegistry.SetEligible(terminal, CanOperate ? WorldRobots() : null);
+            EatWithoutView();
             if (activeDock != null)
             {
                 TickSession(dt);
@@ -127,13 +168,25 @@ namespace MultiDockController
         }
 
         /// <summary>
+        /// #46：她的动画没加载出来（缺素材）时没人播吃饭，就在这里直接按顿扣：到点、手上没活、有磁盘就吃。
+        /// 正常情况由 WhaleGirlView 在播吃饭动画时调 EatMeal。
+        /// </summary>
+        private void EatWithoutView()
+        {
+            if ((girl == null || !girl.Available) && !Active && !AteThisMeal && HasDisks && terminal.worker == null)
+            {
+                EatMeal(MealSlotNow);
+            }
+        }
+
+        /// <summary>
         /// #18：有磁盘、控制器能运行、没有复制人在操作时啾啾常驻在控制器上（没活就待机）；全息在干活时她戴着头盔操作。
-        /// 磁盘用完或者断电，她做完手上这件就退场。
+        /// 下一顿没饭吃（#46）或者断电，她做完手上这件就退场。
         /// </summary>
         private void UpdateGirl()
         {
             bool usable = operational == null || operational.IsOperational;
-            girl?.Tick(Active || (HasDisks && usable && terminal.worker == null), Active);
+            girl?.Tick(Active || (CanOperate && usable && terminal.worker == null), Active);
         }
 
         /// <summary>这台控制器所在星球上所有作业坞里的机器人。</summary>
@@ -170,11 +223,9 @@ namespace MultiDockController
             {
                 // 还在干（或者下一单已经排上）。
                 lingerTime = 0f;
-                ConsumeDisks(dt);
                 return;
             }
             // 这件活做完了（机器人没在干、也没有排着的活）：#44 先别收工，原地等一会儿找下一单。
-            // 等待时不扣磁盘。
             if (MustStopLingering(dock))
             {
                 EndSession(stopDock: true);
@@ -198,13 +249,13 @@ namespace MultiDockController
 
         /// <summary>
         /// #44：原地等的时候遇到这些情况立刻收工回坞：电量低（原版 &lt; 12 焦就不再接活，回坞充电）、磁盘用完、
-        /// 坞停用、调度器已经换了坞、啾啾到点要吃米团。
+        /// 坞停用、调度器已经换了坞、到饭点了这一顿还没吃（#46）。
         /// </summary>
         private bool MustStopLingering(RemoteWorkerDock dock)
         {
             RemoteWorkerSM robot = dock.RemoteWorker;
-            return robot == null || robot.RequiresMaintnence || !HasDisks || !dock.IsOperational
-                || terminal.CurrentDock != dock || (girl != null && girl.WantsToEat);
+            return robot == null || robot.RequiresMaintnence || !CanOperate || !dock.IsOperational
+                || terminal.CurrentDock != dock || !AteThisMeal;
         }
 
         private enum NextJob
@@ -258,7 +309,7 @@ namespace MultiDockController
             RemoteWorkerDock dock = terminal.CurrentDock;
             RemoteWorkerSM robot = dock != null ? dock.RemoteWorker : null;
             if (robot == null || !dock.IsOperational || !dock.AvailableForWorkBy(terminal)
-                || !robot.Available || robot.RequiresMaintnence || !HasDisks)
+                || !robot.Available || robot.RequiresMaintnence || !CanOperate)
             {
                 return;
             }
@@ -306,16 +357,6 @@ namespace MultiDockController
             }
         }
 
-        /// <summary>全息操作时按固定速度扣磁盘；扣完了也让手上这件活做完。</summary>
-        private void ConsumeDisks(float dt)
-        {
-            float amount = Mathf.Min(DisksPerSecond * dt, diskStorage.GetMassAvailable(DatabankHelper.TAG));
-            if (amount > 0f)
-            {
-                diskStorage.ConsumeIgnoringDisease(DatabankHelper.TAG, amount);
-            }
-        }
-
         /// <summary>全息操作期间暂停原版的磁盘转换器（#7 关时转换器已经被去掉，这里什么都不做）。</summary>
         private void SetVanillaConsumption(bool active)
         {
@@ -329,7 +370,7 @@ namespace MultiDockController
 
         private void UpdateStatus()
         {
-            SetStatus(Active ? HologramStatus.Running : HasDisks ? HologramStatus.Ready : HologramStatus.NoDisks);
+            SetStatus(Active ? HologramStatus.Running : CanOperate ? HologramStatus.Ready : HologramStatus.NoDisks);
         }
 
         private void SetStatus(StatusItem item)

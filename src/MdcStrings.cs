@@ -92,12 +92,12 @@ namespace MultiDockController
         public static class HOLOGRAM
         {
             public static LocString RUNNING = "Big Fat Fish: operating";
-            public static LocString RUNNING_TOOLTIP = "A hologram is operating this controller in place of a Duplicant.\nIt has every skill any Duplicant has (including bionic boosters), and each attribute equals the best Duplicant's.\nIt uses up Data Banks while it works.\n{Disks} Data Banks left.";
+            public static LocString RUNNING_TOOLTIP = "A hologram is operating this controller in place of a Duplicant.\nIt has every skill any Duplicant has (including bionic boosters), and each attribute equals the best Duplicant's.\nIt eats three meals a day (breakfast, lunch, dinner), 4 Data Banks each; a meal keeps it working until the next one.\n{Disks} Data Banks left.";
             public static LocString BEST_ATTRIBUTE = "Big Fat Fish (best Duplicant)";
             public static LocString READY = "Big Fat Fish: standing by";
-            public static LocString READY_TOOLTIP = "While this controller has Data Banks, the hologram operates it and Duplicants don't need to come.\n{Disks} Data Banks left.";
+            public static LocString READY_TOOLTIP = "While this controller has Data Banks, the hologram operates it and Duplicants don't need to come.\nIt eats three meals a day, 4 Data Banks each.\n{Disks} Data Banks left.";
             public static LocString NO_DISKS = "Big Fat Fish: out of rice";
-            public static LocString NO_DISKS_TOOLTIP = "Without Data Banks the hologram can't work; Duplicants operate this controller as usual.";
+            public static LocString NO_DISKS_TOOLTIP = "No Data Banks left for the next meal, so the hologram can't work; Duplicants operate this controller as usual.\nIt eats three meals a day, 4 Data Banks each.";
         }
 
         public static class DOCK_STATUS
@@ -165,12 +165,12 @@ namespace MultiDockController
             ["TECH.NAME"] = "远程控制",
             ["TECH.DESC"] = "在一台控制器前操作远处的远程作业坞。",
             ["HOLOGRAM.RUNNING"] = "大肥鱼：操作中",
-            ["HOLOGRAM.RUNNING_TOOLTIP"] = "全息投影正在代替复制人操作这台控制器，操作时消耗数据磁盘。\n只要有复制人会的技能（含仿生人技能包）大肥鱼都会，每项属性都等于复制人里这一项最高的。\n控制器里还有 {Disks} 张。",
+            ["HOLOGRAM.RUNNING_TOOLTIP"] = "全息投影正在代替复制人操作这台控制器，一天吃早中晚三顿，每顿 4 张数据磁盘，吃一顿管到下一顿。\n只要有复制人会的技能（含仿生人技能包）大肥鱼都会，每项属性都等于复制人里这一项最高的。\n控制器里还有 {Disks} 张。",
             ["HOLOGRAM.BEST_ATTRIBUTE"] = "大肥鱼（取复制人最高值）",
             ["HOLOGRAM.READY"] = "大肥鱼：待命",
-            ["HOLOGRAM.READY_TOOLTIP"] = "控制器里有数据磁盘时，由全息投影操作，复制人不用过来。\n控制器里还有 {Disks} 张。",
+            ["HOLOGRAM.READY_TOOLTIP"] = "控制器里有数据磁盘时，由全息投影操作，复制人不用过来。\n大肥鱼一天吃三顿，每顿 4 张。\n控制器里还有 {Disks} 张。",
             ["HOLOGRAM.NO_DISKS"] = "大肥鱼：缺少大白饭",
-            ["HOLOGRAM.NO_DISKS_TOOLTIP"] = "没有数据磁盘时全息投影不工作，复制人照常来操作这台控制器。",
+            ["HOLOGRAM.NO_DISKS_TOOLTIP"] = "下一顿没有数据磁盘吃，全息投影不工作，复制人照常来操作这台控制器。\n大肥鱼一天吃三顿，每顿 4 张。",
             ["DOCK_STATUS.NAME"] = "正被操控：{Controller}",
             ["DOCK_STATUS.NAME_STANDBY"] = "已被选用：{Controller}",
             ["DOCK_STATUS.TOOLTIP_ACTIVE"] = "{Controller} 正在操作这个作业坞。",
