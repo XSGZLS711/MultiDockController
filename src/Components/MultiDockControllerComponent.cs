@@ -84,7 +84,6 @@ namespace MultiDockController.Components
         {
             base.OnSpawn();
             MdcStrings.EnsureLanguage();
-            TechProbe.LogOnce();
             Migrate();
             DataDiskOption.DropStoredDisks(gameObject);
             All.Add(this);

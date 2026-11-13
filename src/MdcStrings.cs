@@ -81,8 +81,6 @@ namespace MultiDockController
             public static LocString DOCK_USES_LUBRICANT_TOOLTIP = "On (vanilla): the dock has a liquid input and workers consume gear oil.\nOff: no lubricant needed, the input port and the oil-filling step are removed.\nRequires a game restart.";
             public static LocString DOCK_EMITS_GUNK = "Dock outputs gunk";
             public static LocString DOCK_EMITS_GUNK_TOOLTIP = "On (vanilla): workers produce gunk, which the dock outputs through a liquid pipe.\nOff: no gunk, the output port and the draining step are removed.\nRequires a game restart.";
-            public static LocString EARLY_TECH = "Unlock one research tier earlier";
-            public static LocString EARLY_TECH_TOOLTIP = "On: the Remote Controller and Remote Worker Dock are unlocked by a tier-3 research instead of the vanilla one.\nOff: vanilla.\nRequires a game restart.";
             public static LocString TERMINAL_USES_DATABANKS = "Controller consumes Data Banks";
             public static LocString TERMINAL_USES_DATABANKS_TOOLTIP = "On (vanilla): the controller needs Data Banks delivered to run.\nOff: it runs without Data Banks.\nRequires a game restart.";
             public static LocString INHERIT_ATTRIBUTES = "Worker inherits the operator's attributes";
@@ -93,6 +91,13 @@ namespace MultiDockController
             public static LocString SKILL_HAT = "Worker wears the skill hat";
             public static LocString SKILL_HAT_TOOLTIP = "On: when the remote worker does a job that needs a skill, it wears the hat of that skill, and takes it off when the job ends. Looks only.\nOff: vanilla (no hat).\nRequires a game restart.";
             public static LocString MORE_DEVICES_TOOLTIP = "On: besides the vanilla list, the remote worker can also operate Research Stations, Super Computers, Virtual Planetariums, the Materials Study Terminal, Mission Control, the Geotuner, the Power Control Station and Farm Station (making kits only), the Spice Grinder, Egg Incubators (lullabies), the Sick Bay, Disease Clinic and Triage Cot (treating patients only), and critter traps (arming). Telescopes are not included.\nThe device must be in the dock's range, and the operator still needs the required skill.\nOff: vanilla.\nRequires a game restart.";
+        }
+
+        /// <summary>新科技「远程控制」（挂在 STRINGS.RESEARCH.TECHS 下的名字由 RemoteControlTech 登记）。</summary>
+        public static class TECH
+        {
+            public static LocString NAME = "Remote Control";
+            public static LocString DESC = "Operate Remote Worker Docks from a single controller.";
         }
 
         public static class DOCK_STATUS
@@ -158,8 +163,6 @@ namespace MultiDockController
             ["OPTIONS.DOCK_USES_LUBRICANT_TOOLTIP"] = "开（原版）：作业坞有液体进口，机器人消耗齿轮油。\n关：不需要润滑油，去掉进口和加油这一步。\n需要重启游戏。",
             ["OPTIONS.DOCK_EMITS_GUNK"] = "作业坞排放粘渣油",
             ["OPTIONS.DOCK_EMITS_GUNK_TOOLTIP"] = "开（原版）：机器人产生粘渣油，由作业坞的液体出口排出。\n关：不产生粘渣油，去掉出口和排渣这一步。\n需要重启游戏。",
-            ["OPTIONS.EARLY_TECH"] = "研究提前一级解锁",
-            ["OPTIONS.EARLY_TECH_TOOLTIP"] = "开：远程控制器和远程作业坞改由第 3 级的科技解锁。\n关：原版。\n需要重启游戏。",
             ["OPTIONS.TERMINAL_USES_DATABANKS"] = "控制器消耗数据磁盘",
             ["OPTIONS.TERMINAL_USES_DATABANKS_TOOLTIP"] = "开（原版）：控制器要有人送数据磁盘才能运行。\n关：不需要数据磁盘也能运行。\n需要重启游戏。",
             ["OPTIONS.INHERIT_ATTRIBUTES"] = "作业机继承操作者属性",
@@ -170,6 +173,8 @@ namespace MultiDockController
             ["OPTIONS.SKILL_HAT"] = "作业机戴技能帽",
             ["OPTIONS.SKILL_HAT_TOOLTIP"] = "开：作业机做需要技能的活时，戴上那个技能的帽子，干完摘掉。只影响外观。\n关：原版（不戴帽子）。\n需要重启游戏。",
             ["OPTIONS.MORE_DEVICES_TOOLTIP"] = "开：除了原版那些，作业机还能操作研究站、超级计算机、虚拟天象仪、材料研究终端、任务控制站、地热调谐器、电力控制站和农业站（只做零件）、香料研磨器、孵化器（唱摇篮曲）、医务站和病诊站和分诊床（只算给病人治疗）、三种小动物陷阱（布置）。望远镜不在内。\n设备要在作业坞的范围内，操作的复制人也要有对应的技能。\n关：原版。\n需要重启游戏。",
+            ["TECH.NAME"] = "远程控制",
+            ["TECH.DESC"] = "在一台控制器前操作远处的远程作业坞。",
             ["DOCK_STATUS.NAME"] = "远程控制器：{Controller}",
             ["DOCK_STATUS.TOOLTIP_ACTIVE"] = "{Controller} 正在操作这个作业坞。",
             ["DOCK_STATUS.TOOLTIP_STANDBY"] = "{Controller} 已选中这个作业坞，准备做下一项任务。",
@@ -219,6 +224,7 @@ namespace MultiDockController
             Apply(typeof(CONTROLLER_STATUS), "CONTROLLER_STATUS.");
             Apply(typeof(OPTIONS), "OPTIONS.");
             Apply(typeof(DOCK_STATUS), "DOCK_STATUS.");
+            Apply(typeof(TECH), "TECH.");
         }
 
         private static void Apply(System.Type type, string prefix)
