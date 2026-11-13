@@ -97,7 +97,7 @@ namespace MultiDockController
             public static LocString RUNNING_TOOLTIP = "A hologram is operating this controller in place of a Duplicant.\nIt uses up Data Banks while it works.\n{Disks} Data Banks left.";
             public static LocString READY = "Big Fat Fish: standing by";
             public static LocString READY_TOOLTIP = "While this controller has Data Banks, the hologram operates it and Duplicants don't need to come.\n{Disks} Data Banks left.";
-            public static LocString NO_DISKS = "Big Fat Fish: needs Data Banks";
+            public static LocString NO_DISKS = "Big Fat Fish: out of rice";
             public static LocString NO_DISKS_TOOLTIP = "Without Data Banks the hologram can't work; Duplicants operate this controller as usual.";
         }
 
@@ -177,7 +177,7 @@ namespace MultiDockController
             ["HOLOGRAM.RUNNING_TOOLTIP"] = "全息投影正在代替复制人操作这台控制器，操作时消耗数据磁盘。\n控制器里还有 {Disks} 张。",
             ["HOLOGRAM.READY"] = "大肥鱼：待命",
             ["HOLOGRAM.READY_TOOLTIP"] = "控制器里有数据磁盘时，由全息投影操作，复制人不用过来。\n控制器里还有 {Disks} 张。",
-            ["HOLOGRAM.NO_DISKS"] = "大肥鱼：缺少数据磁盘",
+            ["HOLOGRAM.NO_DISKS"] = "大肥鱼：缺少大白饭",
             ["HOLOGRAM.NO_DISKS_TOOLTIP"] = "没有数据磁盘时全息投影不工作，复制人照常来操作这台控制器。",
             ["DOCK_STATUS.NAME"] = "正被操控：{Controller}",
             ["DOCK_STATUS.NAME_STANDBY"] = "已被选用：{Controller}",
