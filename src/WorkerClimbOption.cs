@@ -16,7 +16,7 @@ namespace MultiDockController
     ///    动画名和复制人一样（floor_floor_1_2 之类），作业机本来就加载了 anim_loco_new_kanim，
     ///    这里再补上滑竿的 anim_loco_firepole_kanim。
     /// 2. 寻路能力换成 <see cref="WorkerClimbAbilities"/>：范围是以坞为中心的正方形；
-    ///    滑竿只能往下；关着的门过不去（和原版一样）。
+    ///    滑竿只能往下；会开门，锁住的门过不去，门的访问权限照查（#35、#40）。
     /// 3. 爬比走费电：见 <see cref="WorkerClimbLayer"/>。
     /// 4. 作业坞的范围显示改成同样的方框，方框里只亮作业机真能走到的格子（#31，见 <see cref="ReachableRangeView"/>）。
     /// </summary>
@@ -148,6 +148,9 @@ namespace MultiDockController
             if (navigator != null && navigator.transitionDriver != null)
             {
                 navigator.transitionDriver.overrideLayers.Add(new WorkerClimbLayer(navigator));
+                // #40：和复制人、侦察者、飞寻机一样会开门（原版的 DoorTransitionLayer：走到门前先开门，等门开了再走，过去后关上）。
+                // 哪些门让不让过由门的访问权限管，锁住的门过不去。
+                navigator.transitionDriver.overrideLayers.Add(new DoorTransitionLayer(navigator));
             }
         }
 
@@ -277,8 +280,8 @@ namespace MultiDockController
             {
                 return false;
             }
-            // 复制人的网格把「关着但能开的门」算作能走；作业机不会开门，所以这种格子不走也不跳过去。
-            if (Grid.Solid[to_cell])
+            // 实心的格子不走也不跳过去；关着但能开的门除外（#40：作业机会开门）。
+            if (IsWall(to_cell))
             {
                 return false;
             }
@@ -286,12 +289,21 @@ namespace MultiDockController
             for (int i = 0; i < voidOffsets.Length; i++)
             {
                 int cell = Grid.OffsetCell(from_cell, voidOffsets[i]);
-                if (Grid.IsValidCell(cell) && Grid.Solid[cell])
+                if (Grid.IsValidCell(cell) && IsWall(cell))
                 {
                     return false;
                 }
             }
             return true;
+        }
+
+        /// <summary>
+        /// 这一格对作业机来说是不是墙。关着的气闸在格子上也是实心的，但没锁（DupePassable）时能开，不算墙；
+        /// 锁住的门在寻路网格里本来就是不能走的格子。
+        /// </summary>
+        internal static bool IsWall(int cell)
+        {
+            return Grid.Solid[cell] && !(Grid.HasDoor[cell] && Grid.DupePassable[cell]);
         }
 
         public override PathFinderAbilities Clone()
