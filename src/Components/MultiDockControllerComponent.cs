@@ -56,6 +56,9 @@ namespace MultiDockController.Components
 
         [MyCmpGet]
         private KSelectable selectable;
+
+        [MyCmpGet]
+        private Operational operational;
 #pragma warning restore CS0649
 
         /// <summary>
@@ -193,6 +196,18 @@ namespace MultiDockController.Components
             RestoreSpeedOnceDocked();
             DockPool.Snapshot snapshot = DockPool.Evaluate(this);
             LastSnapshot = snapshot;
+            if (!snapshot.SessionActive && operational != null && !operational.IsOperational)
+            {
+                // 控制器被禁用（或断电）：放开手上的坞，让别的控制器用；状态栏不显示「正在使用 / 待命」。
+                ApplyTarget(null);
+                snapshot = DockPool.Evaluate(this);
+                LastSnapshot = snapshot;
+                DockPool.RefreshStatus(terminal, snapshot);
+                UpdateDockStatus();
+                UpdateControllerStatus(null);
+                RefreshUiIfSelected(snapshot);
+                return;
+            }
             if (!snapshot.SessionActive)
             {
                 ApplyTarget(DockPool.PickTarget(this, snapshot, rotateOnNextPick, roundRobinIndex));
