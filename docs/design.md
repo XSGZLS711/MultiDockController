@@ -298,8 +298,10 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 - **哪顶帽子**：`Db.Get().Skills` 里带这个技能许可、有 `hat` 的技能中 `tier` 最低的那个，和复制人学会这个技能时得到的帽子一样。
 - **戴 / 摘**：`MinionResume.ApplyHat(hat, 动画控制器)`，原版复制人换帽子用的就是它；作业机本来就有复制人的身体和帽子槽（`Accessorizer`）。
 - **新增补丁**：
-  - P24a `Workable.StartWork` 后缀：开工的是作业机就按技能戴帽子（不需要技能就摘掉）。
-  - P24b `Workable.StopWork` 后缀：作业机收工（完成或中断）就摘帽子。
+  - 戴摘时机（#55）：出坞就戴，换活才换，回坞才摘；收工不摘。
+  - P24a `Workable.StartWork` 后缀：出坞（`RemoteWorkerDock.ExitableDock`）时按排着的第一件活（`RemoteWorkerSM.nextChore`）戴帽子；坞里的其它动作不动帽子；真正开工时按这件活兜底更新。
+  - P24b `RemoteWorkerSM.StartNextChore` 前缀：接到新活时按新活换帽子（一样不动，不需要技能就摘）。原来 #24 的 `Workable.StopWork` 后缀（收工就摘）已删掉。
+  - P24d `RemoteWorkerDock.EnterableDock.OnCompleteWork` 后缀：进坞完成（`Docked = true`）后摘帽子。
   - P24c `RemoteWorkerConfig.OnSpawn` 后缀：作业机生成 / 读档时摘帽子，免得存档时戴着。
 - 开关关着时三个补丁第一行就返回。
 ### 7.6 #26 新科技「远程控制」

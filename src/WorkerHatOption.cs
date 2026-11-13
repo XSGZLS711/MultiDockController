@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Database;
 using HarmonyLib;
 using UnityEngine;
@@ -6,7 +7,10 @@ using UnityEngine;
 namespace MultiDockController
 {
     /// <summary>
-    /// #24「作业机戴技能帽」。作业机开始做需要技能的活时，戴上提供这个技能的帽子；收工就摘掉。纯外观。
+    /// #24「作业机戴技能帽」。作业机做需要技能的活时，戴上提供这个技能的帽子。纯外观。
+    ///
+    /// 什么时候戴摘（#55）：出坞那一刻按这次要做的第一件活戴上；一件活做完不摘（走路、两单之间原地等都戴着）；
+    /// 接到新活时新活要的帽子不一样才换，新活不需要技能就摘；进坞动画播完、完全回到坞里才摘。
     ///
     /// 要哪个技能：先看设备的 <see cref="Workable.requiredSkillPerk"/>，没有的话再看这件活的
     /// 「需要技能」前置条件（电控站、农业站是这样加的）。
@@ -20,29 +24,72 @@ namespace MultiDockController
 
         private static Dictionary<string, string> hatByPerk;
 
+        /// <summary>#55：每台作业机现在戴着的帽子（null = 没戴），用来判断要不要换，避免重复换同一顶。</summary>
+        private sealed class HatBox
+        {
+            public string Hat;
+        }
+
+        private static readonly ConditionalWeakTable<WorkerBase, HatBox> current = new ConditionalWeakTable<WorkerBase, HatBox>();
+
+        private static readonly AccessTools.FieldRef<RemoteWorkerSM, Chore.Precondition.Context?> NextChore =
+            AccessTools.FieldRefAccess<RemoteWorkerSM, Chore.Precondition.Context?>("nextChore");
+
+        /// <summary>
+        /// #55：开始做某件「活」时。
+        /// - 出坞（原版 ExitableDock）：按这次排好的第一件活戴帽子，出坞动画里就戴着。
+        /// - 坞里的其它动作（进坞、充电、排粘渣油、加油、新机器人出场）：不动帽子。
+        /// - 真正的活：按这件活要的帽子更新（一般接活时已经换好，这里只是兜底，比如读档后直接开工）。
+        /// </summary>
         public static void OnStartWork(Workable workable, WorkerBase worker)
         {
-            if (!Enabled || !IsRemoteWorker(worker))
+            if (!Enabled || workable == null || !IsRemoteWorker(worker))
             {
                 return;
             }
-            string perk = workable != null ? workable.requiredSkillPerk : null;
-            if (string.IsNullOrEmpty(perk))
+            if (workable is RemoteWorkerDock.ExitableDock)
             {
-                perk = PerkFromChore(worker);
+                RemoteWorkerSM robot = worker.GetComponent<RemoteWorkerSM>();
+                Chore.Precondition.Context? next = NextChore(robot);
+                Chore chore = next.HasValue ? next.Value.chore : CurrentChore(worker);
+                if (chore != null)
+                {
+                    Set(worker, HatForChore(chore, null));
+                }
+                return;
             }
-            Apply(worker, string.IsNullOrEmpty(perk) ? null : HatFor(perk));
+            if (IsDockWorkable(workable))
+            {
+                return;
+            }
+            Set(worker, HatForChore(CurrentChore(worker), workable));
         }
 
-        public static void OnStopWork(WorkerBase worker)
+        /// <summary>#55：作业机接到下一件活、准备往那边走时（原版 RemoteWorkerSM.StartNextChore），按新活换帽子。</summary>
+        public static void OnStartNextChore(RemoteWorkerSM robot)
+        {
+            if (!Enabled || robot == null)
+            {
+                return;
+            }
+            Chore.Precondition.Context? next = NextChore(robot);
+            WorkerBase worker = robot.GetComponent<WorkerBase>();
+            if (next.HasValue && worker != null)
+            {
+                Set(worker, HatForChore(next.Value.chore, null));
+            }
+        }
+
+        /// <summary>#55：进坞动画播完、作业机完全进坞（原版 EnterableDock.OnCompleteWork 把 Docked 设为 true）后摘帽子。</summary>
+        public static void OnDocked(WorkerBase worker)
         {
             if (Enabled && IsRemoteWorker(worker))
             {
-                Apply(worker, null);
+                Set(worker, null);
             }
         }
 
-        /// <summary>作业机生成（包括读档）时摘掉帽子，免得存档时正好戴着，读档后一直顶着。</summary>
+        /// <summary>作业机生成（包括读档）时摘掉帽子；读档后作业机会重新回坞、出坞，那时再按活戴上。</summary>
         public static void OnSpawn(GameObject go)
         {
             if (Enabled && go != null)
@@ -53,6 +100,41 @@ namespace MultiDockController
                     MinionResume.ApplyHat(null, anim);
                 }
             }
+        }
+
+        private static bool IsDockWorkable(Workable workable)
+        {
+            return workable is RemoteWorkerDock.EnterableDock || workable is RemoteWorkerDock.NewWorker
+                || workable is RemoteWorkerDock.WorkerRecharger || workable is RemoteWorkerDock.WorkerGunkRemover
+                || workable is RemoteWorkerDock.WorkerOilRefiller;
+        }
+
+        private static Chore CurrentChore(WorkerBase worker)
+        {
+            ChoreDriver driver = worker.GetComponent<ChoreDriver>();
+            return driver != null ? driver.GetCurrentChore() : null;
+        }
+
+        /// <summary>这件活要戴的帽子；不需要技能（或那个技能没有帽子）就是 null。</summary>
+        private static string HatForChore(Chore chore, Workable workable)
+        {
+            string perk = workable != null ? workable.requiredSkillPerk : null;
+            if (string.IsNullOrEmpty(perk))
+            {
+                perk = PerkFromChore(chore);
+            }
+            return string.IsNullOrEmpty(perk) ? null : HatFor(perk);
+        }
+
+        private static void Set(WorkerBase worker, string hat)
+        {
+            HatBox box = current.GetOrCreateValue(worker);
+            if (box.Hat == hat)
+            {
+                return;
+            }
+            box.Hat = hat;
+            Apply(worker, hat);
         }
 
         private static bool IsRemoteWorker(WorkerBase worker)
@@ -69,10 +151,9 @@ namespace MultiDockController
             }
         }
 
-        private static string PerkFromChore(WorkerBase worker)
+        /// <summary>这件活的「需要技能」前置条件（原版 WorkChore 会把设备的 requiredSkillPerk 加成这个条件）。</summary>
+        private static string PerkFromChore(Chore chore)
         {
-            ChoreDriver driver = worker.GetComponent<ChoreDriver>();
-            Chore chore = driver != null ? driver.GetCurrentChore() : null;
             if (chore == null)
             {
                 return null;
@@ -124,18 +205,25 @@ namespace MultiDockController
         }
     }
 
-    /// <summary>P24a（#24）：开工时，作业机按这件活要的技能戴帽子。</summary>
+    /// <summary>P24a（#24/#55）：出坞或开工时更新帽子。</summary>
     [HarmonyPatch(typeof(Workable), nameof(Workable.StartWork))]
     internal static class Workable_StartWork_Patch
     {
         private static void Postfix(Workable __instance, WorkerBase worker_to_start) => WorkerHatOption.OnStartWork(__instance, worker_to_start);
     }
 
-    /// <summary>P24b（#24）：收工（完成或中断）时摘帽子。</summary>
-    [HarmonyPatch(typeof(Workable), nameof(Workable.StopWork))]
-    internal static class Workable_StopWork_Patch
+    /// <summary>P24b（#55）：作业机接到下一件活时按新活换帽子。前缀：原版这个函数会把排着的活清掉。</summary>
+    [HarmonyPatch(typeof(RemoteWorkerSM), nameof(RemoteWorkerSM.StartNextChore))]
+    internal static class RemoteWorkerSM_StartNextChore_HatPatch
     {
-        private static void Postfix(WorkerBase workerToStop) => WorkerHatOption.OnStopWork(workerToStop);
+        private static void Prefix(RemoteWorkerSM __instance) => WorkerHatOption.OnStartNextChore(__instance);
+    }
+
+    /// <summary>P24d（#55）：进坞完成后摘帽子（取代 #24 的「收工就摘」）。</summary>
+    [HarmonyPatch(typeof(RemoteWorkerDock.EnterableDock), "OnCompleteWork")]
+    internal static class EnterableDock_OnCompleteWork_HatPatch
+    {
+        private static void Postfix(WorkerBase worker) => WorkerHatOption.OnDocked(worker);
     }
 
     /// <summary>P24c（#24）：作业机生成时摘帽子。</summary>
