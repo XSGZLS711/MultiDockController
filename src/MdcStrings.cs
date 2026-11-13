@@ -80,10 +80,6 @@ namespace MultiDockController
             public static LocString DOCK_NO_LUBRICANT = "Dock no longer needs lubricant or outputs gunk";
             public static LocString DOCK_NO_LUBRICANT_TOOLTIP = "On: workers don't use gear oil and produce no gunk; the dock's liquid input and output ports, the oil-filling step and the gunk-draining step are removed.\nOff: vanilla.\nRequires a game restart.";
 
-            public static LocString INHERIT_ATTRIBUTES = "Worker inherits the operator's attributes";
-            public static LocString INHERIT_ATTRIBUTES_TOOLTIP = "On: the remote worker moves at the operating Duplicant's movement speed (work speed and skills already come from the operator in vanilla).\nOff: vanilla.\nRequires a game restart.";
-            public static LocString WORKER_CLIMBS = "Worker moves like a Duplicant";
-            public static LocString WORKER_CLIMBS_TOOLTIP = "On: the remote worker can step and climb up to 2 tiles, jump 1-tile gaps, use ladders and slide down fire poles (it cannot climb poles, use transit tubes or open doors). Its range becomes a 25x25 square centered on its dock. Climbing and jumping drain extra battery.\nOff: vanilla (flat ground only, 12 tiles left and right of the dock).\nRequires a game restart.";
         }
 
         /// <summary>新科技「远程控制」（挂在 STRINGS.RESEARCH.TECHS 下的名字由 RemoteControlTech 登记）。</summary>
@@ -165,10 +161,6 @@ namespace MultiDockController
             ["OPTIONS.CATEGORY_WORKER"] = "远程作业机",
             ["OPTIONS.DOCK_NO_LUBRICANT"] = "作业坞不再需要润滑油，也不排放粘渣油",
             ["OPTIONS.DOCK_NO_LUBRICANT_TOOLTIP"] = "开：机器人不耗齿轮油，也不产生粘渣油；作业坞去掉液体进口和出口，回坞时不再加油、排渣。\n关：原版。\n需要重启游戏。",
-            ["OPTIONS.INHERIT_ATTRIBUTES"] = "作业机继承操作者属性",
-            ["OPTIONS.INHERIT_ATTRIBUTES_TOOLTIP"] = "开：机器人按正在操作的复制人的运动属性移动（工作速度和技能原版就取自操作者）。\n关：原版。\n需要重启游戏。",
-            ["OPTIONS.WORKER_CLIMBS"] = "作业机像复制人一样走",
-            ["OPTIONS.WORKER_CLIMBS_TOOLTIP"] = "开：机器人能上下一格、爬两格高的障碍、跨一格宽的空隙、爬梯子、顺消防滑竿往下滑（不能顺滑竿往上爬，不进运输管道，不会开门）。活动范围改成以作业坞为中心 25×25 的方框。爬和跳会额外耗电。\n关：原版（只能在平地上走，范围是作业坞左右各 12 格）。\n需要重启游戏。",
             ["TECH.NAME"] = "远程控制",
             ["TECH.DESC"] = "在一台控制器前操作远处的远程作业坞。",
             ["HOLOGRAM.RUNNING"] = "大肥鱼：操作中",

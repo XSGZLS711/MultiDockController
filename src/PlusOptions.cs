@@ -6,7 +6,7 @@ namespace MultiDockController
     /// <summary>
     /// 远程控制器 Plus 的模组设置（主菜单 → 模组 → 选项），用 PLib 的 Options 做界面，存成 config.json。
     /// 默认值都等于原版行为。
-    /// #29 起：控制器不吃磁盘（只有啾啾干活时吃）、全息投影、作业机操作更多设备、技能帽这几样固定开着，不再是选项，
+    /// #29 起：控制器不吃磁盘（只有啾啾干活时吃）、全息投影、作业机操作更多设备、技能帽、继承操作者属性、像复制人一样走这几样固定开着，不再是选项，
     /// 老 config.json 里这几个键读进来会被忽略。
     /// </summary>
     [JsonObject(MemberSerialization.OptIn)]
@@ -40,16 +40,6 @@ namespace MultiDockController
         public bool ShouldSerializelegacyUsesLubricant() => false;
 
         public bool ShouldSerializelegacyEmitsGunk() => false;
-
-        /// <summary>#8：作业机继承操作者属性。</summary>
-        [Option(Key + "INHERIT_ATTRIBUTES", Key + "INHERIT_ATTRIBUTES_TOOLTIP", Key + "CATEGORY_WORKER")]
-        [JsonProperty]
-        public bool InheritOperatorAttributes { get; set; } = false;
-
-        /// <summary>#20：作业机像复制人一样走（爬梯子、滑竿、翻两格、跨空隙），范围 25×25。</summary>
-        [Option(Key + "WORKER_CLIMBS", Key + "WORKER_CLIMBS_TOOLTIP", Key + "CATEGORY_WORKER")]
-        [JsonProperty]
-        public bool WorkerClimbs { get; set; } = false;
 
         private static PlusOptions instance;
 

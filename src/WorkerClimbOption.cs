@@ -22,7 +22,8 @@ namespace MultiDockController
     /// </summary>
     internal static class WorkerClimbOption
     {
-        public static bool Enabled => PlusOptions.Instance.WorkerClimbs;
+        /// <summary>#29 起固定开着（不再是选项）。</summary>
+        public static bool Enabled => true;
 
         public const string GridId = "RcPlusRemoteWorkerNavGrid";
 

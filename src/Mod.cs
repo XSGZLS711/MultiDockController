@@ -15,7 +15,7 @@ namespace MultiDockController
             new POptions().RegisterOptions(this, typeof(PlusOptions));
             base.OnLoad(harmony);
             PlusOptions o = PlusOptions.Instance;
-            Debug.Log($"[RemoteControllerPlus] loaded. options: noLubricant={o.DockNoLubricant} inherit={o.InheritOperatorAttributes} climb={o.WorkerClimbs}");
+            Debug.Log($"[RemoteControllerPlus] loaded. options: noLubricant={o.DockNoLubricant}");
         }
 
         public override void OnAllModsLoaded(Harmony harmony, IReadOnlyList<KMod.Mod> mods)
