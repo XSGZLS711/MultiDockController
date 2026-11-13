@@ -186,7 +186,8 @@ namespace MultiDockController
     }
 
     /// <summary>
-    /// P14（#9）：「需要技能」前置条件也认全息的技能。
+    /// P14（#9 / #32）：「需要技能」前置条件也认全息的技能（大肥鱼会全部技能）。
+    /// 正在被大肥鱼操作的机器人，以及归有磁盘的控制器用、没有复制人在操作的机器人（调度器挑活时）都算。
     /// 任务创建时会把前置条件（结构体，连同检查函数）复制进去，所以要在 ChorePreconditions 建好时就换掉检查函数；
     /// 每局游戏会重新建一次，所以挂在构造函数上。只对 HologramRegistry 里的机器人放宽，其它照原版。
     /// </summary>
@@ -202,7 +203,8 @@ namespace MultiDockController
                 {
                     return true;
                 }
-                if (!HologramRegistry.Contains(context.consumerState.consumer))
+                ChoreConsumer consumer = context.consumerState.consumer;
+                if (!HologramRegistry.Contains(consumer) && !HologramRegistry.IsHologramCandidate(consumer))
                 {
                     return false;
                 }

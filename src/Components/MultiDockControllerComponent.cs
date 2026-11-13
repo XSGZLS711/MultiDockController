@@ -153,14 +153,7 @@ namespace MultiDockController.Components
         {
             if (ev == Workable.WorkableEvent.WorkStarted)
             {
-                if (InheritSpeedOption.Enabled)
-                {
-                    speedBoostedDock = terminal.CurrentDock;
-                    InheritSpeedOption.Apply(speedBoostedDock, terminal.worker);
-                    speedBoost = InheritSpeedOption.OperatorMultiplier(terminal.worker);
-                    speedBoostedDockCell = speedBoostedDock != null ? Grid.PosToCell(speedBoostedDock) : Grid.InvalidCell;
-                    speedBoostRestored = true;
-                }
+                BeginSpeedBoost(terminal.CurrentDock, InheritSpeedOption.OperatorMultiplier(terminal.worker));
                 return;
             }
             if (ev != Workable.WorkableEvent.WorkStopped)
@@ -176,6 +169,23 @@ namespace MultiDockController.Components
                 roundRobinIndex = (idx + 1) % docks.Count;
             }
             rotateOnNextPick = true;
+        }
+
+        /// <summary>
+        /// #8：机器人按操作者的移动倍率走，回坞后才恢复（RestoreSpeedOnceDocked）。
+        /// 复制人开工时（WorkStarted）和大肥鱼开工时（#32，HologramOperator）都走这里。
+        /// </summary>
+        public void BeginSpeedBoost(RemoteWorkerDock dock, float multiplier)
+        {
+            if (!InheritSpeedOption.Enabled)
+            {
+                return;
+            }
+            speedBoostedDock = dock;
+            InheritSpeedOption.SetSpeed(dock, multiplier);
+            speedBoost = multiplier;
+            speedBoostedDockCell = dock != null ? Grid.PosToCell(dock) : Grid.InvalidCell;
+            speedBoostRestored = true;
         }
 
         public void Sim1000ms(float dt)

@@ -1,64 +1,37 @@
 using System.Collections.Generic;
 using Klei.AI;
 using Attributes = Klei.AI.Attributes;
-using Skill = Database.Skill;
-using SkillPerk = Database.SkillPerk;
 using UnityEngine;
 
 namespace MultiDockController
 {
     /// <summary>
-    /// #9 全息投影的「能力」：全息代替复制人操作时，机器人用什么属性、有哪些技能。
-    /// 这是唯一的接缝：要改成别的方案（零属性 / 照搬最强的复制人），只改这个类。
+    /// #9 / #32 大肥鱼（全息操作者）的「能力」：大肥鱼代替复制人操作时，机器人用什么属性、有哪些技能。
+    /// 这是唯一的接缝：要改成别的方案，只改这个类。
     ///
-    /// 现在是方案 B（Lucian 选的）：固定中等水平。
-    /// - 所有「工作属性」（有属性换算器的那些，比如挖掘、建造、机械、搬运……）都是 AttributeLevel 级；
-    /// - 技能许可 = Skills 里列出的这几个一级技能的全部 perk。
+    /// 现在（#32，Lucian 定的）：
+    /// - 技能：游戏里所有的技能许可（perk）都有。
+    /// - 工作属性（有属性换算器的那些：挖掘、建造、机械、搬运、运动……）：每一项都取当前所有活着的复制人里这一项的最高值，
+    ///   逐项取最高（挖掘取挖掘最好的那个人的，建造取建造最好的那个人的）。没有复制人时就是属性的初始值。
+    ///   复制人的属性会变（学技能、换装备、受伤），所以每秒重算一次（<see cref="Refresh"/>，在主线程由 HologramOperator 调用）。
     /// </summary>
     internal static class HologramAbility
     {
-        /// <summary>全息的工作属性等级。</summary>
-        public const float AttributeLevel = 5f;
+        /// <summary>大肥鱼拥有全部技能许可。</summary>
+        public static bool HasPerk(HashedString perkId) => true;
 
-        /// <summary>全息会的技能（一级技能，给它们的全部 perk）。</summary>
-        public static readonly string[] Skills =
-        {
-            "Mining1",       // 初级矿工：能挖更硬的东西、挖得更快
-            "Building1",     // 初级建造者
-            "Hauling1",      // 搬运工
-            "Technicals1",   // 机械技工
-            "Basekeeping1",  // 杂务工
-        };
+        private const string ModifierId = "RCPlusHologramBest";
 
-        private static HashSet<HashedString> perks;
+        /// <summary>每项属性当前的最高值（属性 Id → 值）。只在主线程写，读的地方拿引用。</summary>
+        private static volatile Dictionary<string, float> best = new Dictionary<string, float>();
 
-        /// <summary>全息拥有的 perk（第一次用到时从技能表里收集）。</summary>
-        public static bool HasPerk(HashedString perkId)
-        {
-            if (perks == null)
-            {
-                HashSet<HashedString> set = new HashSet<HashedString>();
-                foreach (string skillId in Skills)
-                {
-                    Skill skill = Db.Get().Skills.TryGet(skillId);
-                    if (skill == null)
-                    {
-                        continue;
-                    }
-                    foreach (SkillPerk perk in skill.perks)
-                    {
-                        set.Add(new HashedString(perk.Id));
-                    }
-                }
-                perks = set;
-            }
-            return perks.Contains(perkId);
-        }
+        private static float lastRefresh = -1f;
 
         private sealed class Profile
         {
             public Attributes Attributes;
-            public Dictionary<string, AttributeConverterInstance> Converters = new Dictionary<string, AttributeConverterInstance>();
+            public readonly Dictionary<string, AttributeConverterInstance> Converters = new Dictionary<string, AttributeConverterInstance>();
+            public readonly Dictionary<string, AttributeModifier> Modifiers = new Dictionary<string, AttributeModifier>();
         }
 
         private static readonly Dictionary<GameObject, Profile> Profiles = new Dictionary<GameObject, Profile>();
@@ -71,16 +44,77 @@ namespace MultiDockController
             return c;
         }
 
-        /// <summary>给每台机器人建一套固定的属性表（只建一次）。</summary>
+        /// <summary>大肥鱼的移动倍率（和复制人一样按运动属性算），给「继承操作者属性」用。</summary>
+        public static float MovementMultiplier(GameObject robot)
+        {
+            AttributeConverterInstance movement = GetAttributeConverter(robot, Db.Get().AttributeConverters.MovementSpeed.Id);
+            return BipedTransitionLayer.GetMovementSpeedMultiplier(movement);
+        }
+
+        /// <summary>重算每项属性的最高值，并更新所有机器人的属性表。主线程调用；一秒内多次调用只算一次。</summary>
+        public static void Refresh()
+        {
+            float now = Time.time;
+            if (lastRefresh >= 0f && now - lastRefresh < 1f && now >= lastRefresh)
+            {
+                return;
+            }
+            lastRefresh = now;
+
+            Dictionary<string, float> next = new Dictionary<string, float>();
+            foreach (MinionIdentity minion in Components.LiveMinionIdentities.Items)
+            {
+                if (minion == null)
+                {
+                    continue;
+                }
+                Attributes attrs = minion.GetAttributes();
+                if (attrs == null)
+                {
+                    continue;
+                }
+                foreach (AttributeConverter converter in Db.Get().AttributeConverters.resources)
+                {
+                    Attribute attribute = converter.attribute;
+                    AttributeInstance instance = attribute != null ? attrs.Get(attribute) : null;
+                    if (instance == null)
+                    {
+                        continue;
+                    }
+                    float value = instance.GetTotalValue();
+                    if (!next.TryGetValue(attribute.Id, out float old) || value > old)
+                    {
+                        next[attribute.Id] = value;
+                    }
+                }
+            }
+            best = next;
+
+            List<GameObject> dead = null;
+            foreach (KeyValuePair<GameObject, Profile> pair in Profiles)
+            {
+                if (pair.Key == null)
+                {
+                    (dead ?? (dead = new List<GameObject>())).Add(pair.Key);
+                    continue;
+                }
+                Apply(pair.Value);
+            }
+            if (dead != null)
+            {
+                foreach (GameObject go in dead)
+                {
+                    Profiles.Remove(go);
+                }
+            }
+        }
+
+        /// <summary>给每台机器人建一套属性表（只建一次，之后由 Refresh 更新数值）。</summary>
         private static Profile ProfileFor(GameObject robot)
         {
             if (Profiles.TryGetValue(robot, out Profile p) && p != null)
             {
                 return p;
-            }
-            if (Profiles.Count > 64)
-            {
-                Profiles.Clear();
             }
             p = new Profile { Attributes = new Attributes(robot) };
             foreach (AttributeConverter converter in Db.Get().AttributeConverters.resources)
@@ -91,14 +125,42 @@ namespace MultiDockController
                     continue;
                 }
                 AttributeInstance instance = p.Attributes.Get(attribute) ?? p.Attributes.Add(attribute);
-                if (instance.GetTotalValue() < AttributeLevel)
-                {
-                    instance.Add(new AttributeModifier(attribute.Id, AttributeLevel - instance.GetTotalValue(), "Hologram"));
-                }
                 p.Converters[converter.Id] = new AttributeConverterInstance(robot, converter, instance);
             }
+            Apply(p);
             Profiles[robot] = p;
             return p;
+        }
+
+        /// <summary>把一台机器人的每项属性调成当前的最高值（换掉上次加的修正）。</summary>
+        private static void Apply(Profile p)
+        {
+            Dictionary<string, float> values = best;
+            foreach (AttributeConverterInstance converter in p.Converters.Values)
+            {
+                AttributeInstance instance = p.Attributes.Get(converter.converter.attribute);
+                if (instance == null)
+                {
+                    continue;
+                }
+                string id = instance.Attribute.Id;
+                if (p.Modifiers.TryGetValue(id, out AttributeModifier old))
+                {
+                    instance.Remove(old);
+                    p.Modifiers.Remove(id);
+                }
+                if (!values.TryGetValue(id, out float target))
+                {
+                    continue;
+                }
+                float delta = target - instance.GetTotalValue();
+                if (Mathf.Abs(delta) > 0.0001f)
+                {
+                    AttributeModifier modifier = new AttributeModifier(id, delta, MdcStrings.HOLOGRAM.BEST_ATTRIBUTE);
+                    instance.Add(modifier);
+                    p.Modifiers[id] = modifier;
+                }
+            }
         }
     }
 }
