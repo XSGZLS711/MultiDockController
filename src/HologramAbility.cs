@@ -67,7 +67,7 @@ namespace MultiDockController
 
             Dictionary<string, float> next = new Dictionary<string, float>();
             HashSet<HashedString> nextPerks = new HashSet<HashedString>();
-            foreach (MinionIdentity minion in Components.LiveMinionIdentities.Items)
+            foreach (MinionIdentity minion in global::Components.LiveMinionIdentities.Items)
             {
                 if (minion == null)
                 {
