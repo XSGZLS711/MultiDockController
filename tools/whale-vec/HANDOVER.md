@@ -100,3 +100,11 @@ Lucian：「目前啾啾的动画还是太简陋了，而且看起来很呆，�
 - `flow.js`：登场改成光点落到台面、光环、从脚往上扫描成形（`drawCharFx` 的 `reveal`、`scan`）、上色、睁眼「锵锵」；吃米团加左右晃、第一口托腮、第二口翘脚、咽下去冒爱心、转身时蹲一下再弹起；退场改成屈膝礼（手在栏杆后面看不到，主要是低头和屈膝）、挥手、从头往下化成光。操作时面罩下的嘴型按段落换（`rig.js` 的 `expression`）。
 - 预览：`docs/art-preview/vec/whale-resident-flow-v5.mp4`、`whale-resident-flow-v5-stills.png`；共享盘 `/mnt/project-files/multidock-controller/vec/flow-v5/`。等 Lucian 看。
 - 进游戏还要做（他点头以后）：`pack_kanim.py` 的 `GROUPS` 加新段（待机六段可能要拆成两三个 kanim）；`WhaleGirlView` 待机改成「breathe 播一两遍再随机挑一段别的」、加 notice（控制器停在台子那一帧）、helmet_off 之后接 fluff；`Clips` 帧数全部按新导出的对一遍。
+
+## 常驻流程 v6：修胳膊和手（2026-11-14，同一讨论串）
+Lucian：「有很多地方有瑕疵，尤其是胳膊手臂……给我的一定是一张完美的满分的作品」。
+- 根因：v5 的 `armPose` 把肘、腕的位置直线插值过去，中间帧上臂、小臂长度忽长忽短，手肘会突然翻面；手的角度按绝对角度插值，过渡时手腕能拧到背面去；`armToFront` 只把小臂和手挪到前面，上臂和泡泡袖还压在头发下面；抬手的权重用 `back`（out-back，起步速度是平均的 4 倍），一帧就弹开。
+- 现在 `armPose`（`flow.js`）：上臂、小臂各按关节角度从放松姿势转到目标（长度跟着过渡，手腕走弧线）；手按「相对小臂弯多少」过渡，手跟着小臂一起转；`front` 时整条手臂画最前面；`curl`：小臂从身前翻上来、中途画短（握拳打气、托腮）；w 可以略大于 1（角度冲过头，长度和手型按 1）。新缓动 `sb`（`life.js`）：起步、落定速度都是 0，中途冲过头约 6%。
+- 动作改动：伸懒腰双手 V 字举到头两侧外面（不再穿过脸）；「！」握拳改成拳头举到脸旁、手肘朝下；托腮的上臂画短（朝镜头、藏在袖子里）、手背贴脸；挥手、挠头、锵锵、再见挥手的抬手都放慢到 10–18 帧。
+- 自动检查（我在 scratchpad 里用的脚本，思路记在这）：逐帧算每只手臂上臂、小臂、手的角度，标出手腕弯 > 80°、单帧转 > 26°/31°、手腕单帧移动 > 22、手肘翻面；现在只剩小臂从身前翻上来那几帧（设计如此，小臂朝镜头）和原版戴头盔段自己的跳动。
+- 预览：`docs/art-preview/vec/whale-resident-flow-v6.mp4`、`whale-resident-flow-v6-stills.png`、`whale-resident-flow-v6-arms-compare.png`（同一帧 v5 / v6）；共享盘 `/mnt/project-files/multidock-controller/vec/flow-v6/`。等 Lucian 看。段落和帧数和 v5 一样，进游戏要做的事同上。

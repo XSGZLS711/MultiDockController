@@ -59,7 +59,7 @@ function makeActs() {
 
   // ---- 伸懒腰：先往下一缩，两手举起来踮脚往上伸、打个哈欠，一下子松下来，晃晃肩膀，舒服地笑 ----
   A.idle_stretch = { n: 126, f: i => {
-    const aw = track([[0, 0], [8, 0], [22, 1, 'back'], [58, 1], [66, 0, 'i']])(i);
+    const aw = track([[0, 0], [6, 0], [24, 1, 'sb'], [57, 1], [70, 0, 'io']])(i);
     const y = track([[0, 0], [7, 2.8, 'io'], [22, -7, 'back'], [58, -7], [65, 3.2, 'i'], [76, 0, 'el']])(i);
     const sq = track([[0, 1], [7, 0.965], [22, 1.045, 'back'], [58, 1.045], [65, 0.955, 'i'], [78, 1, 'el']])(i);
     const lean = track([[0, 0], [7, 1.5], [22, -4.5, 'back'], [58, -4.5], [65, 2, 'i'], [78, 0, 'el']])(i);
@@ -79,7 +79,7 @@ function makeActs() {
     };
     let cur = null;
     cur = pose({ body: { sq, y, lean: lean + sh, x: sh * 0.4, hd: { tilt: tilt - sh * 1.6 }, legs: [{ toe }, { toe }], arms: [-sh * 1.5, -sh * 1.5] }, aw: [aw, aw],
-      arms: [{ x: -60 + wig, y: -214, ang: 168, frame: 10, l1: 60, l2: 50 }, { x: 96 - wig, y: -208, ang: 192, frame: 10, l1: 60, l2: 50 }],
+      arms: [{ x: -108 + wig, y: -192, ang: 140, frame: 10, l1: 58, l2: 42, front: true }, { x: 128 - wig, y: -192, ang: 222, frame: 10, l1: 58, l2: 42 }],
       expr: { eyes, mouth, blink, blush }, scene: { top: tear } });
     return cur;
   } };
@@ -91,7 +91,7 @@ function makeActs() {
     const y = track([[0, 0], [6, 0], [9, 2.5], [13, -6, 'o'], [17, 0.5, 'i'], [22, 0, 'el']])(i);
     const sq = track([[0, 1], [6, 1], [9, 0.96], [13, 1.04, 'o'], [17, 0.975, 'i'], [24, 1, 'el']])(i);
     const toe = track([[0, 0], [9, 0], [13, 16, 'o'], [17, 0, 'i']])(i);
-    const aw = track([[0, 0], [10, 0], [19, 1, 'back'], [66, 1], [78, 0, 'io']])(i);
+    const aw = track([[0, 0], [8, 0], [22, 1, 'sb'], [66, 1], [80, 0, 'io']])(i);
     const wv = Math.sin((i - 19) * Math.PI / 6.5) * hump(i, 17, 22, 62, 68);
     const lean = track([[0, 0], [12, 0], [22, -2.5, 'back'], [66, -2.5], [80, 0]])(i);
     let eyes = 'open', mouth = 'smile', wink = null;
@@ -102,7 +102,7 @@ function makeActs() {
     const fx = ctx => { const sk = cur, p = headW(sk, -40, -150); sparkleBurst(ctx, p.x, p.y, (i - 12) / 14, 5, 10, 40, 9); };
     let cur = null;
     cur = pose({ body: { sq: b.sq * sq, y: b.y + y, lean: lean + wv * 0.8, hd: { tilt: track([[0, 0], [14, 0], [22, -7, 'back'], [66, -7], [80, 0]])(i) + wv * 1.5 }, legs: [{ toe }, { toe }], arms: b.arms },
-      arms: [{ x: -78 + 4 * wv, y: -168, ang: 168 + 24 * wv, frame: 0, l1: 54, l2: 44, w: aw }, null],
+      arms: [{ x: -86 + 4 * wv, y: -160, ang: 162 + 24 * wv, frame: 0, w: aw, front: true }, null],
       expr: { eyes, mouth, wink, blush: 0.25 * aw, gaze: { x: gx, y: 0.6 * Math.abs(gx) / 3.6 }, blink: blinkSeq(i, [92]) }, scene: { top: fx } });
     return cur;
   } };
@@ -119,7 +119,7 @@ function makeActs() {
     const toe = track([[0, 0], [80, 0], [83, 14, 'o'], [87, 0, 'i']])(i);
     const sleepy = clamp((i - 10) / 34, 0, 1) * (i < 80 ? 1 : 0);
     const gx = track([[84, 0], [88, -3.6, 'o'], [95, -3.6], [99, 3, 'o'], [106, 3], [110, 0, 'o']])(i);
-    const aw = track([[0, 0], [94, 0], [102, 1, 'back'], [124, 1], [134, 0, 'io']])(i), sc = Math.sin((i - 100) * TAU / 9) * hump(i, 100, 103, 120, 124);
+    const aw = track([[0, 0], [90, 0], [106, 1, 'sb'], [122, 1], [136, 0, 'io']])(i), sc = Math.sin((i - 103) * TAU / 9) * hump(i, 103, 106, 118, 122);
     let eyes = 'open', mouth = 'smile', blush = 0;
     if (i >= 8 && i < 80) mouth = 'flat';
     if (i >= 48 && i < 80) mouth = 'tiny';
@@ -142,7 +142,7 @@ function makeActs() {
     let cur = null;
     cur = pose({ body: { sq: b.sq, y: b.y + y, lean, hd: { y: hy, tilt }, legs: [{ toe }, { toe }], arms: addArms(b.arms, [-5 * sleepy, 5 * sleepy]) },
       // 挠后脑勺
-      arms: [sk => { const p = headW(sk, -62 + 4 * sc, -98 - 3 * sc); return { x: p.x - sk.hips.x, y: p.y - sk.hips.y, ang: 205 + 12 * sc, frame: 1, l1: 54, l2: 46, w: aw }; }, null],
+      arms: [sk => { const p = headW(sk, -62 + 4 * sc, -98 - 3 * sc); return { x: p.x - sk.hips.x, y: p.y - sk.hips.y, ang: 205 + 12 * sc, frame: 1, w: aw, front: true }; }, null],
       expr: { eyes, mouth, blush, blink: Math.max(lid, blinkSeq(i, [142])), gaze: { x: gx, y: 0 } }, scene: { top: fx } });
     return cur;
   } };
@@ -152,11 +152,11 @@ function makeActs() {
     const y = track([[0, 0], [3, 2.4], [8, -6, 'o'], [12, 0.6, 'i'], [17, 0, 'el']])(i);
     const sq = track([[0, 1], [3, 0.96], [8, 1.05, 'o'], [12, 0.97, 'i'], [18, 1, 'el']])(i);
     const toe = track([[0, 0], [4, 0], [8, 16, 'o'], [12, 0, 'i']])(i);
-    const aw = track([[0, 0], [8, 0], [13, 1, 'back'], [19, 1], [26, 0, 'io']])(i), pump = hump(i, 13, 15, 16, 19);
+    const aw = track([[0, 0], [3, 0], [14, 1, 'sb'], [19, 1], [26, 0, 'io']])(i), pump = hump(i, 13, 15, 16, 19);
     const fx = ctx => { const sk = cur, p = headW(sk, 84, -176); drawBang(ctx, p.x, p.y, EASE.back(clamp((i - 4) / 5, 0, 1)), clamp((26 - i) / 6, 0, 1)); };
     let cur = null;
     cur = pose({ body: { sq, y, lean: track([[0, 0], [3, 1.5], [8, -2.5, 'o'], [14, 0, 'el']])(i), hd: { tilt: track([[0, 0], [3, 3], [8, -6, 'o'], [16, 0, 'el']])(i) }, legs: [{ toe }, { toe }] },
-      arms: [{ x: -34, y: -112 - 6 * pump, ang: 185, frame: 11, l1: 44, l2: 36, w: aw }, null],
+      arms: [{ x: -54, y: -102 - 6 * pump, ang: 180, frame: 11, elbow: 'down', curl: 0.45, w: aw, front: true }, null],
       expr: { eyes: i >= 3 && i < 12 ? 'wide' : 'open', mouth: i >= 6 && i < 22 ? 'open' : 'smile', gaze: { x: 0, y: i >= 3 && i < 14 ? -2.5 : 0 }, blink: blinkSeq(i, [0]) }, scene: { top: fx } });
     return cur;
   } };

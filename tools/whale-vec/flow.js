@@ -17,25 +17,50 @@ const HIP = { x: 71.14, y: -163.7 };   // 站在台子上时胯的位置
 const CHEST = { x: HIP.x + 14, y: HIP.y - 70 }, FEET = { x: HIP.x, y: HIP.y + 64 };
 const SCREEN = { x: -221.1, y: -285.6 };  // 左边那块屏幕的中心（角色坐标）
 
-// 手臂去够一个点。o = {x, y（手腕目标，相对胯，画面坐标）, ang（手指朝向，度：0 朝下、90 朝左、180 朝上、-90 朝右）, frame（手型）, l1, l2}，w = 0..1 混合
+// 手臂去够一个点。o = {x, y（手腕目标，相对胯，画面坐标）, ang（手指朝向，度：0 朝下、90 朝左、180 朝上、-90 朝右）, frame（手型）,
+//   l1, l2（上臂、小臂长度，默认 ARM_L）, elbow（'down' 手肘朝下；默认朝外）, bend（±1 直接指定手肘在哪一侧）, front（整条手臂画到最前面）,
+//   via（±1 上臂转的方向）, curl（0..1 小臂从身前翻上来，中途缩短这么多）}，w = 0..1 混合（可略大于 1）。
+// 混合按「关节角度」插值（上臂和小臂各自从放松的角度转到目标角度，长度也一起过渡），不是把肘、腕的位置直线拉过去：
+// 这样中间每一帧上臂、小臂的长度都是对的，手腕走的是一段弧线，手肘不会突然翻到另一边。
+const ARM_L = [54, 38];
+const angTo = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 function armPose(sk, k, o, w) {
   if (!o || w <= 0) return;
-  const arm = sk.lr[k], S = arm.S, L1 = o.l1 || 40, L2 = o.l2 || 30;
+  // w 可以略大于 1（缓动冲过头）：角度跟着冲过去一点再回来，长度、手型按 1 算
+  w = clamp(w, 0, 1.12); const wl = Math.min(w, 1);
+  const arm = sk.lr[k], S = arm.S, L1 = o.l1 || ARM_L[0], L2 = o.l2 || ARM_L[1];
+  // 目标姿势：两段骨骼去够手腕目标（够不到就伸直指过去）
   const Wt = { x: sk.hips.x + o.x, y: sk.hips.y + o.y };
-  const dx = Wt.x - S.x, dy = Wt.y - S.y, d = Math.hypot(dx, dy) || 1, dd = clamp(d, Math.abs(L1 - L2) + 1, L1 + L2 - 0.5);
+  const dx = Wt.x - S.x, dy = Wt.y - S.y, d = Math.hypot(dx, dy) || 1, dd = clamp(d, Math.abs(L1 - L2) + 1, L1 + L2 - 0.01);
   const a = (L1 * L1 - L2 * L2 + dd * dd) / (2 * dd), h = Math.sqrt(Math.max(0, L1 * L1 - a * a)), ux = dx / d, uy = dy / d;
-  // 两个解里选手肘朝外、朝下的那个
-  const side = k ? 1 : -1, cand = [1, -1].map(b => ({ x: S.x + ux * a - uy * h * b, y: S.y + uy * a + ux * h * b }));
-  const sc = e => (e.x - S.x) * side + (e.y - S.y) * 0.8;
-  const E2 = (o.elbow === 'down' ? cand[0].y >= cand[1].y : sc(cand[0]) >= sc(cand[1])) ? cand[0] : cand[1], W2 = { x: S.x + ux * dd, y: S.y + uy * dd };
-  const m = k ? -1 : 1, th0 = Math.atan2(-arm.hm.c, arm.hm.d); let th1 = (o.ang || 0) * Math.PI / 180;
-  while (th1 - th0 > Math.PI) th1 -= 2 * Math.PI; while (th1 - th0 < -Math.PI) th1 += 2 * Math.PI;
-  const th = lerp(th0, th1, w), fr = w > 0.5 && o.frame != null ? o.frame : arm.handFrame;
-  arm.E = { x: lerp(arm.E.x, E2.x, w), y: lerp(arm.E.y, E2.y, w) };
-  const W = { x: lerp(arm.W.x, W2.x, w), y: lerp(arm.W.y, W2.y, w) };
+  const cand = [1, -1].map(bb => ({ x: S.x + ux * a - uy * h * bb, y: S.y + uy * a + ux * h * bb, bb }));
+  const side = k ? 1 : -1;
+  let E1;
+  if (o.bend) E1 = cand[0].bb === o.bend ? cand[0] : cand[1];
+  else if (o.elbow === 'down') E1 = cand[0].y >= cand[1].y ? cand[0] : cand[1];
+  else { const sc = e => (e.x - S.x) * side + (e.y - S.y) * 0.8; E1 = sc(cand[0]) >= sc(cand[1]) ? cand[0] : cand[1]; }
+  const W1 = { x: S.x + ux * dd, y: S.y + uy * dd };
+  // 关节角度插值
+  const r1 = Math.hypot(arm.E.x - S.x, arm.E.y - S.y), r2 = Math.hypot(arm.W.x - arm.E.x, arm.W.y - arm.E.y);
+  const a10 = Math.atan2(arm.E.y - S.y, arm.E.x - S.x), a20 = Math.atan2(arm.W.y - arm.E.y, arm.W.x - arm.E.x);
+  const a11 = Math.atan2(E1.y - S.y, E1.x - S.x), a21 = Math.atan2(W1.y - E1.y, W1.x - E1.x);
+  let d1 = angTo(a10, a11), d2 = angTo(a20, a21);
+  // 上臂转的方向：默认走外侧（不从身体前面绕过去）
+  if (o.via) { if (Math.sign(d1) !== o.via && Math.abs(d1) > 0.2) d1 += o.via * 2 * Math.PI; }
+  // curl：小臂从身前翻上来（像握拳打气、端东西），中途小臂朝着镜头，画短一些
+  if (o.curl && Math.sign(d2) !== side && Math.abs(d2) > 0.2) d2 += side * 2 * Math.PI;
+  const a1 = a10 + d1 * w, a2 = a20 + d2 * w, l1 = lerp(r1, L1, wl), l2 = lerp(r2, L2, wl) * (1 - (o.curl || 0) * Math.sin(Math.PI * wl));
+  const E = { x: S.x + Math.cos(a1) * l1, y: S.y + Math.sin(a1) * l1 }, W = { x: E.x + Math.cos(a2) * l2, y: E.y + Math.sin(a2) * l2 };
+  // 手：手腕弯的角度（手指方向相对小臂）从放松时的弯度过渡到目标的弯度，手跟着小臂一起转，
+  // 中间不会出现手腕折到背面去的帧；手型过半时换
+  const m = k ? -1 : 1, th0 = Math.atan2(-arm.hm.c, arm.hm.d), th1 = (o.ang || 0) * Math.PI / 180;
+  const b0 = angTo(a20, th0 + Math.PI / 2), b1 = angTo(a21, th1 + Math.PI / 2);
+  const th = a2 + b0 + angTo(b0, b1) * w - Math.PI / 2, fr = wl > 0.5 && o.frame != null ? o.frame : arm.handFrame;
   const hm = { a: m * Math.cos(th), b: m * Math.sin(th), c: -Math.sin(th), d: Math.cos(th), tx: 0, ty: 0 };
   const wr = WRIST[fr] || [0, 0], q = ap(hm, wr[0], wr[1]); hm.tx = W.x - q.x; hm.ty = W.y - q.y;
-  arm.hm = hm; arm.handFrame = fr; arm.W = W;
+  arm.E = E; arm.W = W; arm.hm = hm; arm.handFrame = fr;
+  // 举到头旁边的手臂整条画在最前面（不然上臂和泡泡袖压在头发下面，看着像手从头发里长出来）
+  if (o.front && wl > 0.2) armToFront(sk, k, true);
 }
 
 // 在台子上摆一个姿势。o: base（0 放松 .. 1 手臂张开）、bob（上身起伏）、hop（整个人上下）、tilt（歪头，度）、flip（脸朝左）、
@@ -345,9 +370,9 @@ function buildFlow(SEQ, mode) {
   seg(10, (i, n, gi) => { const h = 1 - EASE.o((i + 1) / 10); return pose({ fx: { holo: h, white: 0.6 * h * (i < 3 ? 1 : 0.5) }, expr: { blink: 1 }, scene: { under: ctx => drawPad(ctx, 1 + i / 10) } }); });
   seg(40, i => {
     const y = track([[0, 0], [8, 0], [12, 2.8], [16, -7, 'o'], [21, 1, 'i'], [28, 0, 'el']])(i), sq = track([[0, 1], [8, 1], [12, 0.955], [16, 1.05, 'o'], [21, 0.97, 'i'], [30, 1, 'el']])(i);
-    const toe = track([[0, 0], [12, 0], [16, 16, 'o'], [21, 0, 'i']])(i), open = track([[0, 0], [12, 0], [17, 1, 'back'], [30, 1], [40, 0]])(i);
+    const toe = track([[0, 0], [12, 0], [16, 16, 'o'], [21, 0, 'i']])(i), open = track([[0, 0], [9, 0], [21, 1, 'sb'], [30, 1], [40, 0]])(i);
     return pose({ body: { y, sq, legs: [{ toe }, { toe }], hd: { tilt: track([[0, 0], [12, 2], [17, -6, 'back'], [30, -6], [40, 0]])(i) } },
-      arms: [{ x: -78, y: -112, ang: 140, frame: 0, l1: 48, l2: 40, w: open }, { x: 104, y: -108, ang: 220, frame: 0, l1: 48, l2: 40, w: open }],
+      arms: [{ x: -86, y: -118, ang: 140, frame: 0, w: open, front: true }, { x: 112, y: -114, ang: 220, frame: 0, w: open }],
       expr: { blink: i < 4 ? 1 : i < 6 ? 0.5 : blinkSeq(i, [9]), eyes: i >= 15 && i < 32 ? 'happy' : 'open', mouth: i >= 13 && i < 34 ? 'open' : 'smile', blush: 0.3 * open },
       scene: { top: ctx => sparkleBurst(ctx, CHEST.x, CHEST.y - 70, (i - 15) / 16, 8, 50, 120, 10) } });
   });
@@ -417,7 +442,7 @@ function buildFlow(SEQ, mode) {
     const turnXf = i => turned(i) ? { x: HIP.x, y: 0, sx: -1, sy: 1 } : null;
     // 嚼的时候开心地左右轻轻晃；第一口托着脸颊「好吃～」，第二口身后翘起一只脚
     const chewSway = i => bump(i, 40, 47, 104, 112) * Math.sin((i - 40) * 2 * Math.PI / 28);
-    const cheek = i => ease(bump(i, 41, 48, 63, 70));
+    const cheek = i => ease(bump(i, 40, 50, 61, 70));
     const kick = i => ease(bump(i, 81, 88, 110, 117));
     const rigOf = i => {
       const sw = chewSway(i), kk = kick(i), wig = kk * Math.sin((i - 81) * 2 * Math.PI / 14);
@@ -425,10 +450,10 @@ function buildFlow(SEQ, mode) {
       return { x: 2.4 * sw, lean: -1.6 * sw, sq, hd: { tilt: 2.4 * sw }, legs: [{ x: -15 * kk + 2 * wig, y: -25 * kk - 2 * wig, foot: 32 * kk + 6 * wig }, {}] };
     };
     const base = (i, o) => {
+      // 托脸颊：脸颊就在肩膀上面一点，上臂画短（朝着镜头、藏在泡泡袖里），小臂竖起来，手背贴着脸
       const b = body(i), ck = cheek(i);
-      const arms = ck > 0 ? [sk => { const p = ap(headXf(sk, 0), -24, 6); return { x: p.x - sk.hips.x, y: p.y - sk.hips.y, ang: 196, frame: 1, l1: 46, l2: 38, w: ck }; }, null] : undefined;
+      const arms = ck > 0 ? [sk => { const p = ap(headXf(sk, 0), -26, 4); return { x: p.x - sk.hips.x, y: p.y - sk.hips.y, ang: 200, frame: 1, l1: 22, l2: 34, front: true, w: ck }; }, null] : undefined;
       const sk = pose(Object.assign({ bob: b.bob, hop: b.hop, tilt: b.tilt, front: turned(i), body: rigOf(i), arms }, o));
-      if (ck > 0.5) armToFront(sk, 0);
       sk.head.P.x += b.hx; sk.head.P.y += b.hy; return sk;
     };
     const rel = (sk, p) => ({ x: p.x - sk.hips.x, y: p.y - sk.hips.y });
@@ -495,7 +520,7 @@ function buildFlow(SEQ, mode) {
       const sk = base(i, { expr: { eyes, mouth, blush, blink }, props, xf: turnXf(i) });
       // 拿米团的手：手掌在米团底下托着（画在米团后面），手指朝上
       const wf = ease(ramp(i, 11, 17)) * (1 - ease(ramp(i, BITE[2] + 10, BITE[2] + 24))), cs = Math.cos(c.th), sn = Math.sin(c.th);
-      armPose(sk, 1, { x: c.x + GRIP.x * cs - GRIP.y * sn, y: c.y + GRIP.x * sn + GRIP.y * cs, ang: 180 + c.th * 57.3, frame: i < GRAB - 1 ? 0 : 10, elbow: 'down' }, wf);
+      armPose(sk, 1, { x: c.x + GRIP.x * cs - GRIP.y * sn, y: c.y + GRIP.x * sn + GRIP.y * cs, ang: 180 + c.th * 57.3, frame: i < GRAB - 1 ? 0 : 10, elbow: 'down', l1: 40, l2: 30 }, wf);
       return sk;
     });
   }
@@ -515,7 +540,7 @@ function buildFlow(SEQ, mode) {
   seg(70, i => {
     const aw = track([[0, 0], [9, 1, 'io'], [31, 1], [40, 0, 'io']])(i);
     const dip = track([[0, 0], [8, 0], [18, 1, 'io'], [29, 1], [38, 0, 'io']])(i);
-    const ww = track([[0, 0], [38, 0], [46, 1, 'back'], [64, 1], [70, 0.85]])(i), wv = Math.sin((i - 46) * Math.PI / 5.5) * hump(i, 44, 48, 70, 80);
+    const ww = track([[0, 0], [38, 0], [52, 1, 'sb'], [64, 1], [70, 0.85]])(i), wv = Math.sin((i - 47) * Math.PI / 5.5) * hump(i, 45, 50, 70, 80);
     return pose({ body: { y: 6 * dip, lean: 5 * dip, hd: { tilt: 12 * dip - 4 * ww + wv, y: 3 * dip }, legs: [{ x: -12 * dip, foot: 8 * dip }, {}] },
       arms: [{ x: -54, y: -14, ang: 28, frame: 2, w: aw }, ww > 0 ? { x: 112 + 5 * wv, y: -142, ang: 180 + 22 * wv, frame: 0, l1: 54, l2: 42, w: ww } : { x: 60, y: -12, ang: -28, frame: 2, w: aw }],
       expr: { eyes: (i >= 12 && i < 34) || i >= 46 ? 'happy' : 'open', mouth: i >= 44 ? 'open' : 'smile', blush: 0.25 * Math.max(dip, ww) } });

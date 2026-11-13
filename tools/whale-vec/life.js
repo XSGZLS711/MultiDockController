@@ -12,6 +12,8 @@ const EASE = {
   o: t => 1 - Math.pow(1 - t, 3),
   // 冲过头一点再回来
   back: t => { const s = 2.2; t -= 1; return t * t * ((s + 1) * t + s) + 1; },
+  // 慢起、冲过头 6% 再轻轻落回（手臂抬起来用）：起步和落定速度都是 0，不会一帧蹦一大截
+  sb: t => t * t * (3 - 2 * t) + 8 * t * t * t * (1 - t) * (1 - t),
   // 落定时弹两下（弹簧）
   el: t => t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.exp(-6.5 * t) * Math.cos(t * 2.6 * Math.PI),
   step: t => (t < 1 ? 0 : 1),
@@ -101,8 +103,8 @@ function rigBody(sk, b) {
   return sk;
 }
 // 把一条手臂（小臂和手）挪到最前面画（比如手托着脸颊时要在脸前面）
-function armToFront(sk, k) {
-  const arm = sk.lr[k], pick = e => e.idx === arm.lIdx || e.idx === arm.hIdx;
+function armToFront(sk, k, whole) {
+  const arm = sk.lr[k], pick = e => e.idx === arm.lIdx || e.idx === arm.hIdx || (whole && e.idx === arm.uIdx);
   sk.els = sk.els.filter(pick).concat(sk.els.filter(e => !pick(e)));
 }
 // 头的局部坐标里的一点 → 相对胯的画面坐标（手去够脸颊、发箍时用）
