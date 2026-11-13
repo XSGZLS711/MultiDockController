@@ -39,6 +39,12 @@ namespace MultiDockController
         /// <summary>开工至少要有这么多磁盘（kg，1 张 = 1 kg）。</summary>
         private const float MinDisksToStart = 1f;
 
+        /// <summary>
+        /// #44：做完一单后机器人原地站着等这么多秒（原版 controlled.no_work 状态），期间每秒找下一单，
+        /// 找到就从原地接着做，超时才收工回坞。原版没有这段宽限期，收工即回坞，所以两单之间会来回跑。
+        /// </summary>
+        public const float LingerSeconds = 5f;
+
         /// <summary>#29 起固定开着（不再是选项）。</summary>
         public static bool Enabled => true;
 
@@ -57,6 +63,8 @@ namespace MultiDockController
         private WhaleGirlView girl;
         private ElementConverter vanillaConverter;
         private RemoteWorkerDock activeDock;
+        /// <summary>#44：机器人做完上一单后已经原地等了多久（秒）；在干活时为 0。</summary>
+        private float lingerTime;
         private Guid statusHandle;
         private StatusItem shownStatus;
 
@@ -158,12 +166,81 @@ namespace MultiDockController
                 EndSession(stopDock: dock != null);
                 return;
             }
-            ConsumeDisks(dt);
-            if (dock.OnRemoteWorkTick(dt))
+            if (!dock.OnRemoteWorkTick(dt))
             {
-                // 这件活做完了（机器人没在干、也没有排着的活）。
+                // 还在干（或者下一单已经排上）。
+                lingerTime = 0f;
+                ConsumeDisks(dt);
+                return;
+            }
+            // 这件活做完了（机器人没在干、也没有排着的活）：#44 先别收工，原地等一会儿找下一单。
+            // 等待时不扣磁盘。
+            if (MustStopLingering(dock))
+            {
+                EndSession(stopDock: true);
+                return;
+            }
+            switch (TryQueueNext(dock))
+            {
+                case NextJob.Queued:
+                    lingerTime = 0f;
+                    return;
+                case NextJob.YieldToOtherDock:
+                    EndSession(stopDock: true);
+                    return;
+            }
+            lingerTime += dt;
+            if (lingerTime >= LingerSeconds)
+            {
                 EndSession(stopDock: true);
             }
+        }
+
+        /// <summary>
+        /// #44：原地等的时候遇到这些情况立刻收工回坞：电量低（原版 &lt; 12 焦就不再接活，回坞充电）、磁盘用完、
+        /// 坞停用、调度器已经换了坞、啾啾到点要吃米团。
+        /// </summary>
+        private bool MustStopLingering(RemoteWorkerDock dock)
+        {
+            RemoteWorkerSM robot = dock.RemoteWorker;
+            return robot == null || robot.RequiresMaintnence || !HasDisks || !dock.IsOperational
+                || terminal.CurrentDock != dock || (girl != null && girl.WantsToEat);
+        }
+
+        private enum NextJob
+        {
+            None,
+            Queued,
+            YieldToOtherDock,
+        }
+
+        /// <summary>
+        /// #44：给原地等着的机器人排下一单。别的坞有同样或更高优先级的活（或者这个坞没活、别的坞有）时不排，
+        /// 照旧收工，让调度器按原来的规则轮到别的坞（多坞时不会一直霸着这一个坞）。
+        /// </summary>
+        private NextJob TryQueueNext(RemoteWorkerDock dock)
+        {
+            RemoteWorkerSM robot = dock.RemoteWorker;
+            robot.ConsumerState.resume = null;
+            bool found = DockPool.TryFindBest(dock, out Chore.Precondition.Context best);
+            DockPool.Snapshot snap = GetComponent<MultiDockControllerComponent>()?.LastSnapshot;
+            if (snap != null)
+            {
+                foreach (DockPool.Entry e in snap.Entries)
+                {
+                    if (e.Dock != dock && e.HasWork && (!found || e.Best.CompareTo(best) >= 0))
+                    {
+                        return NextJob.YieldToOtherDock;
+                    }
+                }
+            }
+            if (!found)
+            {
+                return NextJob.None;
+            }
+            dock.SetNextChore(terminal, best);
+            Debug.Log($"[RemoteControllerPlus] hologram: {terminal.GetProperName()} -> {dock.GetProperName()} : {DockPool.TaskName(best.chore)} (chained)");
+            return NextJob.Queued;
         }
 
         private void TryStartSession(float dt)
@@ -198,6 +275,7 @@ namespace MultiDockController
             dock.SetNextChore(terminal, best);
             dock.StartWorking(terminal);
             activeDock = dock;
+            lingerTime = 0f;
             // #32：和「继承操作者属性」一致，大肥鱼操作时机器人按最高的运动属性走（回坞后恢复，见 MultiDockControllerComponent）。
             MultiDockControllerComponent owner = GetComponent<MultiDockControllerComponent>();
             if (owner != null)

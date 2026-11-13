@@ -318,7 +318,7 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   - 已经领了这单、正在走过来或已经坐下的复制人，做完这一单，然后全息接手（`DockPool.IsSessionActive` 为真时全息不开工）。
   - 没磁盘或开关关着时，复制人按原版操作。
 - **组件 `HologramOperator`**（每个控制器都挂，开关关着时什么都不做）当操作者，每秒一次：
-  - 有会话时：如果复制人坐下了，全息退出；否则按 `DisksPerCycle`（默认 8 张 / 周期 = 每 75 秒 1 张，和原版一样）从磁盘格扣，`dock.OnRemoteWorkTick` 返回 true 就 `StopWorking`。
+  - 有会话时：如果复制人坐下了，全息退出；否则按 `DisksPerCycle`（默认 8 张 / 周期 = 每 75 秒 1 张，和原版一样）从磁盘格扣，`dock.OnRemoteWorkTick` 返回 true（这单做完）后不马上收工（#44）：机器人留在原版 `controlled.no_work` 原地站着，最多等 `LingerSeconds`（5 秒，不扣磁盘），每秒 `TryFindBest` 找下一单，找到就 `dock.SetNextChore` 让它从原地接着做；电量低（`RequiresMaintnence`，原版 < 12 焦）、没磁盘、坞停用、调度器换坞、啾啾到点吃米团、或别的坞有同样或更高优先级的活时立刻 `StopWorking`；超时也 `StopWorking`。原版作业机没有空闲宽限期，电量到 0 只挂图标、不停机。
   - 没会话时：控制器前没人、也没人在来的路上，调度器选的 `CurrentDock` 机器人可用、有磁盘。满足就把机器人登记进 `HologramRegistry`，清掉它身上上一个复制人的履历，按全息的技能用 `DockPool.TryFindBest` 挑活，然后 `SetNextChore` + `StartWorking`。
   - 磁盘用完：不再开新会话，手上这件活照常做完。
 - **和 #7「控制器消耗数据磁盘」的四种组合**：
