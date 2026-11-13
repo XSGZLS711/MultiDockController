@@ -18,7 +18,7 @@ namespace MultiDockController
     /// 2. 寻路能力换成 <see cref="WorkerClimbAbilities"/>：范围是以坞为中心的正方形；
     ///    滑竿只能往下；关着的门过不去（和原版一样）。
     /// 3. 爬比走费电：见 <see cref="WorkerClimbLayer"/>。
-    /// 4. 作业坞的范围显示改成同样的方框。
+    /// 4. 作业坞的范围显示改成同样的方框，方框里只亮作业机真能走到的格子（#31，见 <see cref="ReachableRangeView"/>）。
     /// </summary>
     internal static class WorkerClimbOption
     {
@@ -150,7 +150,7 @@ namespace MultiDockController
             }
         }
 
-        /// <summary>作业坞的范围显示：25×25 的方框，整块都亮。</summary>
+        /// <summary>作业坞的范围显示：25×25 的方框；哪些格子亮由 <see cref="ReachableRangeView"/> 按可达性决定。</summary>
         public static void AdjustVisualizer(GameObject prefab)
         {
             if (!Enabled || prefab == null)
@@ -223,29 +223,40 @@ namespace MultiDockController
             {
                 return false;
             }
-            if (hasDock)
-            {
-                Grid.CellToXY(path.cell, out int x, out int y);
-                if (x < dockX - WorkerClimbOption.Range || x > dockX + WorkerClimbOption.Range
-                    || y < dockY - WorkerClimbOption.Range || y > dockY + WorkerClimbOption.Range)
-                {
-                    return false;
-                }
-            }
             if (!ownGrid)
             {
-                return true;
+                return !hasDock || InBox(path.cell, dockX, dockY);
+            }
+            return CanStep(navigator.NavGrid, from_cell, path.cell, transition_id, hasDock, dockX, dockY);
+        }
+
+        private static bool InBox(int cell, int dockX, int dockY)
+        {
+            Grid.CellToXY(cell, out int x, out int y);
+            return x >= dockX - WorkerClimbOption.Range && x <= dockX + WorkerClimbOption.Range
+                && y >= dockY - WorkerClimbOption.Range && y <= dockY + WorkerClimbOption.Range;
+        }
+
+        /// <summary>
+        /// 在我们这张网格上从 from_cell 走一步到 to_cell 行不行。寻路和 #31 的范围显示（<see cref="ReachableRangeView"/>）共用这一个判断，
+        /// 所以显示出来亮的格子就是作业机真能走到的格子。
+        /// </summary>
+        internal static bool CanStep(NavGrid grid, int from_cell, int to_cell, int transition_id, bool hasDock, int dockX, int dockY)
+        {
+            if (hasDock && !InBox(to_cell, dockX, dockY))
+            {
+                return false;
             }
             if (WorkerClimbOption.IsPoleUp(transition_id))
             {
                 return false;
             }
             // 复制人的网格把「关着但能开的门」算作能走；作业机不会开门，所以这种格子不走也不跳过去。
-            if (Grid.Solid[path.cell])
+            if (Grid.Solid[to_cell])
             {
                 return false;
             }
-            CellOffset[] voidOffsets = navigator.NavGrid.transitions[transition_id].voidOffsets;
+            CellOffset[] voidOffsets = grid.transitions[transition_id].voidOffsets;
             for (int i = 0; i < voidOffsets.Length; i++)
             {
                 int cell = Grid.OffsetCell(from_cell, voidOffsets[i]);

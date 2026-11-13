@@ -141,17 +141,17 @@ namespace MultiDockController
         private static void Postfix(GameObject prefab) => WorkerClimbOption.AdjustVisualizer(prefab);
     }
 
-    /// <summary>#20：原版只亮「坞那一行里站得住的格子」；方框范围下整块都亮。</summary>
+    /// <summary>#20 / #31：原版只亮「坞那一行里站得住的格子」；这里改成只亮作业机从坞出发真能走到的格子。</summary>
     [HarmonyPatch(typeof(RemoteWorkerDockConfig), nameof(RemoteWorkerDockConfig.DockPathBlockingCB))]
     internal static class RemoteWorkerDockConfig_DockPathBlockingCB_Patch
     {
-        private static bool Prefix(ref bool __result)
+        private static bool Prefix(int cell, ref bool __result)
         {
             if (!WorkerClimbOption.Enabled)
             {
                 return true;
             }
-            __result = false;
+            __result = ReachableRangeView.IsBlocked(cell);
             return false;
         }
     }
