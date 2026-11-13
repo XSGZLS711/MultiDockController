@@ -32,10 +32,10 @@ namespace MultiDockController
 
         // 老设置（两条开关时代）：只读进来做迁移，保存时不再写出。任一条关着就算「不需要润滑油」。
         [JsonProperty("DockUsesLubricant")]
-        private bool? legacyUsesLubricant;
+        private bool? legacyUsesLubricant = null;
 
         [JsonProperty("DockEmitsGunk")]
-        private bool? legacyEmitsGunk;
+        private bool? legacyEmitsGunk = null;
 
         public bool ShouldSerializelegacyUsesLubricant() => false;
 
