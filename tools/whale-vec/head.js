@@ -45,6 +45,23 @@ function g13Path(ctx, name, layer) {
 }
 const EYE_N = { x: -2, y: -51 }, EYE_F = { x: 45.9, y: -52 }, MOUTH = { x: 24.2, y: -23.2 }, AHOGE_ROOT = { x: -0.7, y: -155 };
 
+// 一只眼睛：眼白和外框照画，虹膜那几层（墨圈、三层蓝、瞳孔、高光）按 gaze 挪一点，只露在眼白和原来虹膜的范围里。
+// gaze = {x, y}（头的局部单位，近侧眼睛整量，远侧眼睛乘 k）
+function drawEye(ctx, nm, gaze, k) {
+  const L = G13.P[nm], gx = gaze ? (gaze.x || 0) * k : 0, gy = gaze ? (gaze.y || 0) * k : 0;
+  if (!gx && !gy) return g13(ctx, nm);
+  const one = it => { ctx.beginPath(); for (const poly of it.p) { poly.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); } ctx.fillStyle = G13_COL[it.c] ? G13_COL[it.c]() : it.c; ctx.fill('evenodd'); };
+  const wi = L.findIndex(it => it.c === '#ffffff'), last = L.length - 1;
+  for (let i = 0; i <= wi; i++) one(L[i]);
+  ctx.save(); ctx.beginPath();
+  for (const it of [L[wi], L[wi + 2]]) for (const poly of it.p) { poly.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); }
+  ctx.clip('nonzero');
+  ctx.translate(gx, gy);
+  for (let i = wi + 1; i < last; i++) one(L[i]);
+  ctx.restore();
+  one(L[last]);
+}
+
 // 闭眼 / 笑眼：一道两头收尖的粗弧。hw = 半宽，dir = 外眼角在哪一侧
 function drawEyeClosed(ctx, c, hw, dir, happy) {
   const up = happy ? -1 : 1, y0 = c.y + (happy ? -1 : 7);
@@ -60,6 +77,26 @@ function drawMouth(ctx, x, y, mode) {
   ctx.save(); ctx.translate(x, y);
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   if (mode === 'ah') { ctx.translate(0, 1); ctx.scale(0.62, 0.66); mode = 'open'; }   // 咬东西：张得小小的
+  if (mode === 'tiny') { ctx.translate(0, 0.5); ctx.scale(0.45, 0.5); mode = 'open'; }  // 哼歌的小口型
+  if (mode === 'yawn') {
+    // 打哈欠：竖着的大椭圆
+    const mp = () => { ctx.beginPath(); ctx.ellipse(0, 5, 7.5, 11, 0, 0, Math.PI * 2); };
+    mp(); ctx.fillStyle = '#a23a55'; ctx.fill();
+    ctx.save(); ctx.clip(); ctx.beginPath(); ctx.ellipse(0, 15, 6, 5, 0, 0, Math.PI * 2); ctx.fillStyle = '#ff8f9f'; ctx.fill(); ctx.restore();
+    mp(); ctx.lineWidth = 2.2; ctx.strokeStyle = C.ink; ctx.stroke();
+    ctx.restore(); return;
+  }
+  if (mode === 'cat') {
+    // ω 形的猫嘴（得意、满足）
+    ctx.beginPath(); ctx.moveTo(-8, -1.5); ctx.quadraticCurveTo(-4.5, 5, -0.5, 0); ctx.quadraticCurveTo(3.5, 5, 7.5, -1.5);
+    ctx.lineWidth = 2.4; ctx.strokeStyle = C.ink; ctx.stroke(); ctx.restore(); return;
+  }
+  if (mode === 'wavy') {
+    // 不好意思的波浪嘴
+    ctx.beginPath(); ctx.moveTo(-8, 1); for (let k = 1; k <= 4; k++) ctx.quadraticCurveTo(-8 + (k - 0.5) * 4, k % 2 ? -2.6 : 3.4, -8 + k * 4, 1);
+    ctx.lineWidth = 2.2; ctx.strokeStyle = C.ink; ctx.stroke(); ctx.restore(); return;
+  }
+  if (mode === 'flat') { ctx.beginPath(); ctx.moveTo(-5, 1); ctx.lineTo(5, 1.5); ctx.lineWidth = 2.3; ctx.strokeStyle = C.ink; ctx.stroke(); ctx.restore(); return; }
   if (mode === 'open') {
     const mp = () => { ctx.beginPath(); ctx.moveTo(-9, -3.2); ctx.quadraticCurveTo(0, -0.6, 9, -3.2); ctx.bezierCurveTo(8.6, 7.5, 4.5, 11, 0, 11); ctx.bezierCurveTo(-4.5, 11, -8.6, 7.5, -9, -3.2); ctx.closePath(); };
     mp(); ctx.fillStyle = '#a23a55'; ctx.fill();
@@ -142,13 +179,14 @@ function drawHeadFront(ctx, o) {
   if (!o.worn) {
     const lid = o.blink || 0, happy = o.eyes === 'happy';
     for (const [nm, c, hw, dir] of [['eyeN', EYE_N, 19, 1], ['eyeF', EYE_F, 11.5, -1]]) {
-      if (happy || lid > 0.8) { drawEyeClosed(ctx, c, hw, dir, happy); continue; }
+      const wink = o.wink && (o.wink === 'both' || (o.wink === 'N') === (nm === 'eyeN'));
+      if (happy || wink || lid > 0.8) { drawEyeClosed(ctx, c, hw, dir, happy || wink); continue; }
       ctx.save();
       // 半闭：眼皮从上面盖下来一截（上半截不画，露出脸的肤色），盖到的位置画一道睫毛
       const yl = c.y - 21 + 30 * lid;
       if (lid > 0) { ctx.beginPath(); ctx.rect(c.x - 60, yl, 120, 80); ctx.clip(); }
       ctx.translate(c.x, c.y); if (o.eyes === 'wide') ctx.scale(1.05, 1.07); ctx.translate(-c.x, -c.y);
-      g13(ctx, nm); ctx.restore();
+      drawEye(ctx, nm, o.gaze, nm === 'eyeN' ? 1 : 0.6); ctx.restore();
       if (lid > 0) {
         const x0 = c.x - dir * (hw + 4), x1 = c.x + dir * (hw - 1);
         ctx.beginPath(); ctx.moveTo(x0, yl + 3.5); ctx.quadraticCurveTo(c.x - dir * 2, yl - 7, x1, yl + 2.5);

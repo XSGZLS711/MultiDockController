@@ -224,6 +224,11 @@ function expression(sk, gi) {
   const o = { eyes: 'open', mouth: 'smile', blink: 0 };
   if (e === 7 || m === 8) o.mouth = 'open';
   if (e === 22) { o.eyes = 'wide'; o.mouth = 'o'; }
+  // 戴着头盔干活时只看得见嘴：专心时抿嘴、顺手时得意地 ω、偶尔「哦」一下，按段落换，不跟原版一帧一变
+  if (sk.helmet && sk.hk >= 1 && sk.clip && sk.clip.includes('loop')) {
+    const pat = ['smile', 'cat', 'flat', 'smile', 'tiny', 'cat', 'smile', 'o'], seg = Math.floor(sk.f / 18) + sk.clip.length * 3 + (sk.clip.charCodeAt(sk.clip.length - 1) % 5);
+    o.mouth = pat[seg % pat.length];
+  }
   // 眨眼
   for (const b of [10, 43, 303, 341]) { if (gi === b || gi === b + 2) o.blink = 0.55; if (gi === b + 1) o.blink = 1; }
   return o;
@@ -356,7 +361,7 @@ function drawCharacter(ctx, sk, st, gi, part) {
         {
           const ex = sk.expr ? Object.assign({ eyes: 'open', mouth: 'smile', blink: 0 }, sk.expr) : expression(sk, gi);
           const sw = sideSway(st, sk, tn.sgn);
-          underHelmet(() => withXf(ctx, hxm, () => drawHeadFront(ctx, { eyes: ex.eyes, mouth: ex.mouth, blink: ex.blink, ahoge: st.ahoge * tn.sgn, ahogeK: 1, worn, bare: !!sk.helmet, swN: sw.n, swF: sw.f, blush: ex.blush })));
+          underHelmet(() => withXf(ctx, hxm, () => drawHeadFront(ctx, { eyes: ex.eyes, mouth: ex.mouth, blink: ex.blink, ahoge: st.ahoge * tn.sgn, ahogeK: 1, worn, bare: !!sk.helmet, swN: sw.n, swF: sw.f, blush: ex.blush, gaze: ex.gaze, wink: ex.wink })));
           if (sk.props) for (const p of sk.props) if (p.layer === 'mid') p.draw(ctx);
         }
         break;
@@ -414,6 +419,7 @@ function drawFrame(canvas, gi, st, view) {
   // 导出给游戏：不画控制器，只画她自己（和屏幕上那层小鲸鱼）；view.part 见 drawCharacter
   const part = view.game ? (view.part || 'below') : undefined;
   if (view.game && part === 'below' && sc.mon) { ctx.setTransform(K, 0, 0, K, bx, by); drawMonitor(ctx, sc.mon); ctx.setTransform(1, 0, 0, 1, 0, 0); }
+  if (sc.under && (!view.game || part === 'below')) { charXf(); sc.under(ctx); ctx.setTransform(1, 0, 0, 1, 0, 0); }
   if (!sk.none) {
     if (sk.fx) { if (part !== 'above') drawCharFx(ctx, canvas, view, sk, st, gi); }
     else { charXf(); applyXf(ctx, sk.xf); drawCharacter(ctx, sk, st, gi, part); }

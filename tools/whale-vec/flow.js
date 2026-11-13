@@ -49,7 +49,11 @@ function pose(o) {
   sk.clip = 'flow'; sk.f = 0; sk.hk = 0;
   if (o.tilt) sk.head.tilt += o.tilt * Math.PI / 180;
   if (o.flip) sk.head.flip = true;
-  if (o.arms) { const aw = o.aw == null ? 1 : o.aw; armPose(sk, 0, o.arms[0], aw); armPose(sk, 1, o.arms[1], aw); }
+  if (o.body) rigBody(sk, o.body);
+  if (o.arms) {
+    const aw = o.aw == null ? 1 : o.aw;
+    for (let k = 0; k < 2; k++) { let t = o.arms[k]; if (typeof t === 'function') t = t(sk); if (t) armPose(sk, k, t, t.w == null ? (Array.isArray(aw) ? aw[k] : aw) : t.w); }
+  }
   sk.expr = o.expr || {}; sk.props = o.props; sk.xf = o.xf; sk.fx = o.fx;
   sk.scene = Object.assign({ bg: 'off', rail: true }, o.scene);
   return sk;
@@ -190,6 +194,13 @@ function drawCharFx(ctx, canvas, view, sk, st, gi) {
   o.setTransform(1, 0, 0, 1, 0, 0); o.globalCompositeOperation = 'source-over'; o.clearRect(0, 0, W, H);
   o.setTransform(K / 2, 0, 0, K / 2, view.ox, view.oy); applyXf(o, sk.xf); drawCharacter(o, sk, st, gi);
   o.setTransform(1, 0, 0, 1, 0, 0);
+  // 扫描：只留扫描线以下的部分（reveal = 从脚往上露出来多少）
+  let scanY = null;
+  if (fx.reveal != null && fx.reveal < 1) {
+    const yb = view.oy + (FEET.y + 22) / 2 * K, yt = view.oy + (HIP.y - 350) / 2 * K;
+    scanY = lerp(yb, yt, fx.reveal);
+    o.globalCompositeOperation = 'destination-out'; o.fillStyle = '#000'; o.fillRect(0, 0, W, Math.max(0, scanY)); o.globalCompositeOperation = 'source-over';
+  }
   const h = fx.holo || 0;
   if (h > 0) {
     o.globalCompositeOperation = 'source-atop';
@@ -208,6 +219,32 @@ function drawCharFx(ctx, canvas, view, sk, st, gi) {
     const r = rnd(gi * 17 + b * 3), off = gl && r > 0.72 ? (rnd(gi * 5 + b) - 0.5) * 2 * gl : 0;
     ctx.drawImage(FXCV, 0, Math.floor(b * bh), W, Math.ceil(bh), off, Math.floor(b * bh), W, Math.ceil(bh));
   }
+  ctx.restore();
+  // 扫描线：一道亮光，两头渐隐，带几颗小光点
+  if (scanY != null && fx.scan && fx.reveal > 0.005) {
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'lighter';
+    const cx = view.ox + (CHEST.x - 6) / 2 * K, hw = 62 * K;
+    const g = ctx.createLinearGradient(cx - hw, 0, cx + hw, 0);
+    g.addColorStop(0, 'rgba(80,190,255,0)'); g.addColorStop(0.25, 'rgba(120,215,255,0.75)'); g.addColorStop(0.5, 'rgba(235,250,255,0.95)'); g.addColorStop(0.75, 'rgba(120,215,255,0.75)'); g.addColorStop(1, 'rgba(80,190,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(cx - hw, scanY - 1.1 * K, hw * 2, 2.2 * K);
+    const g2 = ctx.createLinearGradient(0, scanY, 0, scanY + 14 * K); g2.addColorStop(0, 'rgba(110,210,255,0.35)'); g2.addColorStop(1, 'rgba(110,210,255,0)');
+    ctx.fillStyle = g2; ctx.fillRect(cx - hw * 0.8, scanY, hw * 1.6, 14 * K);
+    for (let k = 0; k < 7; k++) { const r = rnd(gi * 31 + k * 7); star4(ctx, cx + (r - 0.5) * hw * 1.5, scanY - (rnd(gi * 13 + k) * 10) * K, (2 + 3 * rnd(gi + k * 3)) * K / 2, 'rgba(220,245,255,0.9)'); }
+    ctx.restore();
+  }
+}
+// 台面上一圈光环（t：0..1 光环张开，1..2 渐隐）。角色坐标，画在她身后
+function drawPad(ctx, t) {
+  const a = t < 1 ? EASE.o(t) : 1 - (t - 1), r = 30 + 38 * EASE.o(Math.min(1, t));
+  if (a <= 0) return;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (const [k, al] of [[1, 0.55], [0.72, 0.35]]) {
+    ctx.beginPath(); ctx.ellipse(FEET.x + 6, FEET.y + 8, r * k * 1.4, r * k * 0.36, 0, 0, Math.PI * 2);
+    ctx.lineWidth = 3.2; ctx.strokeStyle = `rgba(140,225,255,${al * a})`; ctx.stroke();
+  }
+  const g = ctx.createRadialGradient(FEET.x + 6, FEET.y + 8, 0, FEET.x + 6, FEET.y + 8, r * 1.4);
+  g.addColorStop(0, `rgba(170,235,255,${0.45 * a})`); g.addColorStop(1, 'rgba(90,180,255,0)');
+  ctx.save(); ctx.translate(FEET.x + 6, FEET.y + 8); ctx.scale(1, 0.26); ctx.beginPath(); ctx.arc(0, 0, r * 1.4, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill(); ctx.restore();
   ctx.restore();
 }
 // 化成蓝光的进度 d：0 = 实体，1 = 完全收成一个光点
@@ -302,26 +339,35 @@ function buildFlow(SEQ, mode) {
   // 2. 登场：蓝光从屏幕飞到台子上，展开成她
   tag = 'enter';
   seg(14, (i, n, gi) => none({ mon: { lit: lerp(1, 0, ramp(i, 0, 12)), flash: Math.max(0, 0.8 - i * 0.2) }, top: orbFlight(ramp(i, 0, 13), gi) }));
-  seg(20, (i, n, gi) => { const d = 1 - (i + 1) / 20; return pose({ fx: holoFx(d), expr: { blink: 1 }, scene: { top: ctx => drawOrb(ctx, CHEST.x, CHEST.y, 13 * ramp(d, 0.55, 1), 1) } }); });
-  seg(14, (i, n) => { const s = Math.sin(clamp(i / 9, 0, 1) * Math.PI); return pose({ xf: { x: FEET.x, y: FEET.y, sx: 1 + 0.045 * s, sy: 1 - 0.06 * s }, expr: { blink: i < 4 ? 1 : i < 6 ? 0.55 : 0, mouth: i > 5 ? 'open' : 'smile' } }); });
-
-  // 3. 待机
-  cap = '待机：没活的时候摘了头盔待着'; tag = 'idle';
-  const idle = (n, o = {}) => seg(n, (i, nn, gi) => {
-    const look = o.look && i >= o.look[0] && i < o.look[1];
-    const hum = o.hum ? ramp(i, o.hum[0], o.hum[0] + 8) * (1 - ramp(i, o.hum[1] - 8, o.hum[1])) : 0, ht = o.hum ? i - o.hum[0] : 0;
-    const notes = ctx => {
-      if (!hum) return;
-      for (let k = 0; k < 3; k++) { const ph = ((ht / 46) + k / 3) % 1; drawNote(ctx, HIP.x + 122 + ph * 30 + Math.sin(ph * 7 + k) * 8, HIP.y - 150 - ph * 70, 1.7 - ph * 0.3, Math.sin(ph * Math.PI) * hum); }
-    };
-    return pose({ bob: breathe(i) + (hum ? -1.2 * hum * Math.abs(Math.sin(ht * Math.PI / 15)) : 0), tilt: 5.5 * hum * Math.sin(ht * Math.PI / 15), flip: look,
-      expr: { blink: blinkAt(i, o.blinks || []), eyes: hum > 0.5 ? 'happy' : 'open', mouth: hum > 0.5 ? 'open' : 'smile' }, scene: { over: notes } });
+  // 光点落到台子上，脚下一圈光环；她从脚往上一行一行扫描出来（先是蓝色全息），再一下子上色，睁眼，蹦一下打招呼
+  seg(6, (i, n, gi) => { const t = EASE.i((i + 1) / 6); return none({ top: ctx => { drawOrb(ctx, CHEST.x, lerp(CHEST.y, FEET.y - 6, t), 13, 1); } }); });
+  seg(22, (i, n, gi) => { const r = EASE.io((i + 1) / 22); return pose({ fx: { holo: 1, reveal: r, scan: 1 }, expr: { blink: 1 }, scene: { under: ctx => drawPad(ctx, i / 22) } }); });
+  seg(10, (i, n, gi) => { const h = 1 - EASE.o((i + 1) / 10); return pose({ fx: { holo: h, white: 0.6 * h * (i < 3 ? 1 : 0.5) }, expr: { blink: 1 }, scene: { under: ctx => drawPad(ctx, 1 + i / 10) } }); });
+  seg(40, i => {
+    const y = track([[0, 0], [8, 0], [12, 2.8], [16, -7, 'o'], [21, 1, 'i'], [28, 0, 'el']])(i), sq = track([[0, 1], [8, 1], [12, 0.955], [16, 1.05, 'o'], [21, 0.97, 'i'], [30, 1, 'el']])(i);
+    const toe = track([[0, 0], [12, 0], [16, 16, 'o'], [21, 0, 'i']])(i), open = track([[0, 0], [12, 0], [17, 1, 'back'], [30, 1], [40, 0]])(i);
+    return pose({ body: { y, sq, legs: [{ toe }, { toe }], hd: { tilt: track([[0, 0], [12, 2], [17, -6, 'back'], [30, -6], [40, 0]])(i) } },
+      arms: [{ x: -78, y: -112, ang: 140, frame: 0, l1: 48, l2: 40, w: open }, { x: 104, y: -108, ang: 220, frame: 0, l1: 48, l2: 40, w: open }],
+      expr: { blink: i < 4 ? 1 : i < 6 ? 0.5 : blinkSeq(i, [9]), eyes: i >= 15 && i < 32 ? 'happy' : 'open', mouth: i >= 13 && i < 34 ? 'open' : 'smile', blush: 0.3 * open },
+      scene: { top: ctx => sparkleBurst(ctx, CHEST.x, CHEST.y - 70, (i - 15) / 16, 8, 50, 120, 10) } });
   });
-  // 游戏里待机切成四小段按顺序接着播（a 呼吸眨眼、b 回头看一眼、c 哼歌、d 歇一下），每段的头尾都是正面站好的姿势：
-  // 有活或者该吃米团时，播完手上这一小段就能接上，不会从哼歌、回头的半中间跳过去。先空播一圈，头发的摆动才首尾相接
-  if (game) { tag = ''; idle(150, { blinks: [18, 128], look: [36, 70], hum: [78, 132] }); tag = 'idle'; }
-  idle(150, { blinks: [18, 128], look: [36, 70], hum: [78, 132] });
-  if (game) SEQ.filter(e => e.tag === 'idle').forEach((e, k) => { e.tag = k < 36 ? 'idle_a' : k < 78 ? 'idle_b' : k < 132 ? 'idle_c' : 'idle_d'; });
+
+  // 3. 待机：几种小剧情，每段首尾都是放松站姿，游戏里随机接着播
+  const ACT = makeActs();
+  const act = (name, capText, tg) => { const A = ACT[name]; cap = capText; tag = tg === undefined ? name : tg; seg(A.n, i => A.f(i)); };
+  if (game) {
+    // 先空播一圈让头发的摆动稳下来（不导出），再导出各段
+    act('idle_breathe', '', '');
+    for (const nm of ['idle_breathe', 'idle_look', 'idle_hum', 'idle_stretch', 'idle_wave', 'idle_doze']) { act(nm, '', nm); act('idle_breathe', '', ''); }
+  } else {
+    act('idle_breathe', '待机：呼吸，重心在两只脚之间换，偶尔看你一眼');
+    act('idle_look', '待机：瞟一眼屏幕，歪头「嗯？」，点头「嗯嗯」');
+    act('idle_hum', '待机：踩着拍子哼歌，点脚尖');
+    act('idle_stretch', '待机：伸个懒腰、打哈欠，松下来晃晃肩膀');
+    act('idle_wave', '待机：发现你在看她，眨一只眼挥手');
+    act('idle_breathe', '待机：呼吸，重心在两只脚之间换，偶尔看你一眼');
+    act('idle_doze', '待机：站着打瞌睡，头一栽惊醒，左右看看，害羞地挠头');
+  }
 
   // 4. 有活了：戴头盔干活
   cap = '有活了：戴上头盔开工';
@@ -329,6 +375,7 @@ function buildFlow(SEQ, mode) {
   // 游戏里摘头盔那段收尾短两帧：控制器的 working_pst 第 36 帧起栏杆不再画在她前面，要在那之前切回待机
   const OFFN = game ? 6 : 8;
   const helmetOff = () => { van('working_pst', 0, 26, f => ({ bg: f < 22 ? 'working' : 'off' })); seg(OFFN, (i, n, gi) => pose({ base: 1 - ramp(i + 1, 0, OFFN) })); };
+  act('notice', '来活了：「！」一下精神起来，握拳打气'); cap = '有活了：戴上头盔开工';
   tag = 'helmet_on'; helmetOn();
   tag = 'loop_1'; van('working_loop_1', 0, 63);
   if (game) { tag = 'loop_2'; van('working_loop_2', 0, 84); }
@@ -336,6 +383,7 @@ function buildFlow(SEQ, mode) {
   if (game) { tag = 'loop_4'; van('working_loop_4', 0, 56); tag = 'loop_5'; van('working_loop_5', 0, 60); }
   cap = '到点吃米团：做完手上这件，摘头盔';
   tag = 'helmet_off'; helmetOff();
+  act('fluff', '摘了头盔：甩甩头把头发抖开');
 
   // 5. 吃米团。节奏照原版小人在餐桌吃东西的三段（拿起来 43 帧、嚼 28 帧一轮、咽下去收尾 27 帧），
   // 但身体不用原版的帧（原版嚼的时候整个身子一伸一缩，放在她身上像波浪）：她站稳了吃，只有呼吸、凑过去咬、嚼的时候点头。
@@ -367,7 +415,22 @@ function buildFlow(SEQ, mode) {
     };
     const turned = i => i >= 2 && i < EATN - 4;
     const turnXf = i => turned(i) ? { x: HIP.x, y: 0, sx: -1, sy: 1 } : null;
-    const base = (i, o) => { const b = body(i), sk = pose(Object.assign({ bob: b.bob, hop: b.hop, tilt: b.tilt, front: turned(i) }, o)); sk.head.P.x += b.hx; sk.head.P.y += b.hy; return sk; };
+    // 嚼的时候开心地左右轻轻晃；第一口托着脸颊「好吃～」，第二口身后翘起一只脚
+    const chewSway = i => bump(i, 40, 47, 104, 112) * Math.sin((i - 40) * 2 * Math.PI / 28);
+    const cheek = i => ease(bump(i, 41, 48, 63, 70));
+    const kick = i => ease(bump(i, 81, 88, 110, 117));
+    const rigOf = i => {
+      const sw = chewSway(i), kk = kick(i), wig = kk * Math.sin((i - 81) * 2 * Math.PI / 14);
+      let sq = 1; for (const t of [2, EATN - 4]) sq *= [0.97, 0.95, 1.05, 1.02, 1][i - t + 2] || 1;
+      return { x: 2.4 * sw, lean: -1.6 * sw, sq, hd: { tilt: 2.4 * sw }, legs: [{ x: -15 * kk + 2 * wig, y: -25 * kk - 2 * wig, foot: 32 * kk + 6 * wig }, {}] };
+    };
+    const base = (i, o) => {
+      const b = body(i), ck = cheek(i);
+      const arms = ck > 0 ? [sk => { const p = ap(headXf(sk, 0), -24, 6); return { x: p.x - sk.hips.x, y: p.y - sk.hips.y, ang: 196, frame: 1, l1: 46, l2: 38, w: ck }; }, null] : undefined;
+      const sk = pose(Object.assign({ bob: b.bob, hop: b.hop, tilt: b.tilt, front: turned(i), body: rigOf(i), arms }, o));
+      if (ck > 0.5) armToFront(sk, 0);
+      sk.head.P.x += b.hx; sk.head.P.y += b.hy; return sk;
+    };
     const rel = (sk, p) => ({ x: p.x - sk.hips.x, y: p.y - sk.hips.y });
     const mouthAt = i => { const sk = base(i); return rel(sk, ap(headXf(sk, 0), MOUTH.x, MOUTH.y)); };
     const PG = { x: 100, y: -88, th: 0 }, PA = { x: 84, y: -104, th: -0.12 }, PC = { x: 68, y: -80, th: -0.1 };
@@ -420,6 +483,9 @@ function buildFlow(SEQ, mode) {
         for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + 0.3, rr = 22 + 42 * t; star4(ctx, x + Math.cos(a) * rr, y + Math.sin(a) * rr, 8 * (1 - t) + 2, k % 2 ? '#fff6a8' : '#ffffff'); }
         ctx.restore();
       } });
+      if (pf >= 2 && pf < 26) props.push({ layer: 'top', draw: ctx => {
+        for (let k = 0; k < 3; k++) { const t = (pf - 2 - k * 4) / 16; if (t <= 0 || t >= 1) continue; drawHeart(ctx, HIP.x + [70, 96, 40][k] + Math.sin(t * 6 + k) * 5, HIP.y - 232 - t * 46 - k * 8, 0.8 + 0.35 * EASE.back(clamp(t * 3, 0, 1)), Math.sin(t * Math.PI)); }
+      } });
       if (pf >= 13 && pf < 24) props.push({ layer: 'top', draw: ctx => {
         const t = (pf - 13) / 11;
         ctx.save(); ctx.globalAlpha = Math.sin(t * Math.PI);
@@ -436,25 +502,30 @@ function buildFlow(SEQ, mode) {
 
   // 6. 吃完再开工
   if (!game) {
-    cap = '吃完再戴头盔开工'; tag = '';
+    act('notice', '吃完再开工', ''); cap = '吃完再戴头盔开工';
     helmetOn();
     van('working_loop_5', 0, 60);
     cap = '磁盘用完：做完手上这件，摘头盔';
     helmetOff();
+    act('fluff', '摘了头盔：甩甩头把头发抖开', '');
   }
 
-  // 7. 退场：挥挥手，化成蓝光回屏幕
-  cap = '退场：挥挥手，化成蓝光回到屏幕里'; tag = 'bye';
-  seg(40, (i, n, gi) => {
-    const aw = ramp(i, 0, 8), wv = Math.sin((i - 8) * Math.PI / 5.5);
-    return pose({ bob: breathe(i), aw, tilt: 3 * aw, expr: { eyes: i > 6 ? 'happy' : 'open', mouth: 'open' },
-      arms: [null, { x: 118 + 5 * wv, y: -138, ang: 180 + 20 * wv, frame: 0, l1: 54, l2: 42 }] });
+  // 7. 退场：提着裙边行个屈膝礼，挥挥手，从头往下化成光点，光点飞回屏幕
+  cap = '退场：提裙行个屈膝礼，挥挥手，从头往下化成光'; tag = 'bye';
+  seg(70, i => {
+    const aw = track([[0, 0], [9, 1, 'io'], [31, 1], [40, 0, 'io']])(i);
+    const dip = track([[0, 0], [8, 0], [18, 1, 'io'], [29, 1], [38, 0, 'io']])(i);
+    const ww = track([[0, 0], [38, 0], [46, 1, 'back'], [64, 1], [70, 0.85]])(i), wv = Math.sin((i - 46) * Math.PI / 5.5) * hump(i, 44, 48, 70, 80);
+    return pose({ body: { y: 6 * dip, lean: 5 * dip, hd: { tilt: 12 * dip - 4 * ww + wv, y: 3 * dip }, legs: [{ x: -12 * dip, foot: 8 * dip }, {}] },
+      arms: [{ x: -54, y: -14, ang: 28, frame: 2, w: aw }, ww > 0 ? { x: 112 + 5 * wv, y: -142, ang: 180 + 22 * wv, frame: 0, l1: 54, l2: 42, w: ww } : { x: 60, y: -12, ang: -28, frame: 2, w: aw }],
+      expr: { eyes: (i >= 12 && i < 34) || i >= 46 ? 'happy' : 'open', mouth: i >= 44 ? 'open' : 'smile', blush: 0.25 * Math.max(dip, ww) } });
   });
   tag = 'exit';
-  seg(20, (i, n, gi) => {
-    const d = (i + 1) / 20, wv = Math.sin((i + 32) * Math.PI / 5.5);
-    return pose({ bob: breathe(i + 40), tilt: 3, fx: holoFx(d), expr: { eyes: 'happy', mouth: 'open' }, arms: [null, { x: 118 + 5 * wv, y: -138, ang: 180 + 20 * wv, frame: 0, l1: 54, l2: 42 }],
-      scene: { top: ctx => drawOrb(ctx, CHEST.x, CHEST.y, 13 * ramp(d, 0.55, 1), 1) } });
+  seg(26, i => {
+    const r = 1 - EASE.io(clamp((i - 4) / 20, 0, 1)), wv = Math.sin((i + 24) * Math.PI / 5.5);
+    return pose({ fx: { holo: EASE.o(clamp(i / 5, 0, 1)), reveal: r, scan: 1, glitch: 2 }, expr: { eyes: 'happy', mouth: 'open' },
+      arms: [null, { x: 112 + 5 * wv, y: -142, ang: 180 + 22 * wv, frame: 0, l1: 54, l2: 42, w: 0.85 }],
+      scene: { top: ctx => drawOrb(ctx, CHEST.x, CHEST.y, 13 * EASE.o(ramp(i, 14, 25)), 1) } });
   });
   seg(14, (i, n, gi) => none({ mon: { lit: lerp(0, 1, ramp(i, 4, 13)), flash: i === 13 ? 0.9 : 0 }, top: orbFlight(1 - ramp(i, 0, 13), gi, -1) }));
   cap = '没有磁盘：屏幕上留一只睡着的小鲸鱼'; tag = 'settle';

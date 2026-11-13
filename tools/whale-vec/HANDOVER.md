@@ -90,3 +90,13 @@ Lucian 看过常驻流程 v4 说「这个动画基本上挺完善了」，让把
 - 我替 Lucian 定的两处默认（他还没拍板）：退场 = 挥手后化成蓝光回屏幕；吃米团不额外扣磁盘。
 - 还没验证的：游戏里的层级、头盔替换、和控制器动画的同步；换 controller 时会不会闪一帧。
 
+
+## 常驻流程 v5：全面加「活气」（2026-11-14，讨论串「继续优化啾啾动画」，分支 `claude/project-thread-3xp42m`）
+Lucian：「目前啾啾的动画还是太简陋了，而且看起来很呆，一点都不灵动，而且很多地方都很别扭……给我全方位的优化一下」。
+- 呆的原因：v4 自己摆的姿势只有「放松站姿 + 上下起伏 + 歪头」，身体是一整块，胯、膝盖、脚不动，全部用 smoothstep 线性过渡，没有预备动作、过冲和跟随；待机只有一段循环。
+- 新的一层 `life.js`：关键帧曲线 `track`（缓动 io/o/i/back 过冲/el 弹簧落定）；`rigBody` 让上身绕胯转、伸缩、重心左右换，头在上身之外再动，腿用两段骨骼重新算膝盖（脚踩在原地，可以踮脚、点脚尖、往后翘），手臂可整条绕肩摆；`armToFront` 把一只手挪到最前面画；小道具（感叹号、汗滴、爱心、鼻涕泡、Z、闪光）。
+- `head.js`：眼神（`gaze`，只挪虹膜那几层，裁在眼白和原来虹膜的范围里）、单眼眨（`wink`）、新嘴型 `tiny`、`yawn`、`cat`（ω）、`wavy`、`flat`。
+- `acts.js`：每段都从放松站姿开始、回到放松站姿结束，游戏里能任意顺序接：待机 `idle_breathe`（90 帧）、`idle_look`、`idle_hum`、`idle_stretch`、`idle_wave`、`idle_doze`；接活前 `notice`；摘头盔后 `fluff`。
+- `flow.js`：登场改成光点落到台面、光环、从脚往上扫描成形（`drawCharFx` 的 `reveal`、`scan`）、上色、睁眼「锵锵」；吃米团加左右晃、第一口托腮、第二口翘脚、咽下去冒爱心、转身时蹲一下再弹起；退场改成屈膝礼（手在栏杆后面看不到，主要是低头和屈膝）、挥手、从头往下化成光。操作时面罩下的嘴型按段落换（`rig.js` 的 `expression`）。
+- 预览：`docs/art-preview/vec/whale-resident-flow-v5.mp4`、`whale-resident-flow-v5-stills.png`；共享盘 `/mnt/project-files/multidock-controller/vec/flow-v5/`。等 Lucian 看。
+- 进游戏还要做（他点头以后）：`pack_kanim.py` 的 `GROUPS` 加新段（待机六段可能要拆成两三个 kanim）；`WhaleGirlView` 待机改成「breathe 播一两遍再随机挑一段别的」、加 notice（控制器停在台子那一帧）、helmet_off 之后接 fluff；`Clips` 帧数全部按新导出的对一遍。
