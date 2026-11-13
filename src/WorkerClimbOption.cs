@@ -151,6 +151,25 @@ namespace MultiDockController
             }
         }
 
+        /// <summary>#37：设备（按它的操作位置）在不在坞的 25×25 方框里。</summary>
+        public static bool InDockRange(RemoteWorkerDock dock, IRemoteDockWorkTarget provider)
+        {
+            IApproachable approachable = provider?.Approachable;
+            if (dock == null || approachable == null)
+            {
+                return false;
+            }
+            int dockCell = Grid.PosToCell(dock);
+            int targetCell = approachable.GetCell();
+            if (!Grid.IsValidCell(dockCell) || !Grid.IsValidCell(targetCell))
+            {
+                return false;
+            }
+            Grid.CellToXY(dockCell, out int x, out int y);
+            Grid.CellToXY(targetCell, out int x2, out int y2);
+            return System.Math.Abs(x - x2) <= Range && System.Math.Abs(y - y2) <= Range;
+        }
+
         /// <summary>作业坞的范围显示：25×25 的方框；哪些格子亮由 <see cref="ReachableRangeView"/> 按可达性决定。</summary>
         public static void AdjustVisualizer(GameObject prefab)
         {
