@@ -349,6 +349,8 @@ function drawForearm(ctx, arm) {
 // 手：手型和原版一一对应（hands_g7.js，键 = 原版 hand_paint 的帧号），直接套原版这一帧的变换 arm.hm。
 // skinOnly = 只填肤色那几块：先画整只手，再画小臂，最后只填一遍肤色，小臂的描边就不会横在手上，手腕处是连着的。
 function drawHand(ctx, arm, skinOnly) {
+  // 特制的手（比如托米团的手，跟着米团的坐标画）
+  if (arm.custom) { arm.custom(ctx, skinOnly); return; }
   const m = arm.hm, layers = G7_HANDS[arm.handFrame] || G7_HANDS[0];
   ctx.save(); ctx.transform(m.a, m.b, m.c, m.d, m.tx, m.ty);
   for (const it of layers) {

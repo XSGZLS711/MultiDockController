@@ -134,6 +134,40 @@ function drawRiceBall(ctx, bites = 0, s = 1) {
   ctx.restore();
   ctx.restore();
 }
+// 托着米团的手（米团自己的坐标，未乘 BS）：手掌在米团底下托着，四根手指从米团后面绕上去、在右边沿露出指尖，
+// 大拇指压在菠菜叶前面。小臂接在手掌左下角 GRIP_L。
+// part：'back' 手掌和手指（画在米团后面，先墨线后填色）、'skin' 只填手掌的肤色（盖住小臂两条边线在手掌里的那段，手腕就是连着的）、
+// 'front' 大拇指（画在米团前面）
+const GRIP_L = { x: -4, y: 25.5 };
+const GRIP_PALM = { x: 3, y: 24.5, rx: 18.5, ry: 9.6, rot: -0.12 };
+const GRIP_TIPS = [[22.5, -1.5, 4.4], [25.8, 5.8, 4.4], [28.2, 13, 4.3]];
+function riceTri(ctx) { ctx.beginPath(); ctx.moveTo(-9, -19); ctx.arcTo(0, -31, 9, -19, 9.5); ctx.arcTo(31, 20, 12, 20, 9.5); ctx.arcTo(-31, 20, -22, 5, 9.5); ctx.closePath(); }
+function drawGrip(ctx, part, bs) {
+  const lw = LW / bs, P = GRIP_PALM;
+  const palm = (shrink = 0) => { ctx.beginPath(); ctx.ellipse(P.x, P.y, P.rx - shrink, P.ry - shrink, P.rot, 0, Math.PI * 2); };
+  const band = () => { ctx.beginPath(); capsulePath(ctx, { x: 13, y: 18 }, { x: 21, y: 1 }, 7.5); };
+  const tips = () => { ctx.beginPath(); for (const [x, y, r] of GRIP_TIPS) { ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, Math.PI * 2); } };
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  if (part === 'back') {
+    ctx.strokeStyle = C.ink; ctx.lineWidth = lw * 2;
+    for (const f of [palm, band, tips]) { f(); ctx.stroke(); }
+    ctx.fillStyle = C.skin;
+    for (const f of [palm, band, tips]) { f(); ctx.fill(); }
+    // 指缝：指尖之间两道短线
+    ctx.strokeStyle = C.ink; ctx.lineWidth = LW2 / bs;
+    ctx.beginPath(); ctx.moveTo(21.5, 2.8); ctx.lineTo(24.6, 2.0); ctx.moveTo(24.4, 10); ctx.lineTo(27.4, 9.4); ctx.stroke();
+  } else if (part === 'skin') {
+    palm(lw); ctx.fillStyle = C.skin; ctx.fill();
+  } else {
+    const th = () => { ctx.beginPath(); ctx.moveTo(-12, 25); ctx.quadraticCurveTo(-11.8, 17, -6.2, 12); };
+    th(); ctx.lineWidth = 9.4 + lw * 2; ctx.strokeStyle = C.ink; ctx.stroke();
+    th(); ctx.lineWidth = 9.4; ctx.strokeStyle = C.skin; ctx.stroke();
+    // 拇指根和手掌连着：米团下面露出来的那块手掌重新填一遍肤色，盖掉拇指根上的描边
+    ctx.save(); ctx.beginPath(); ctx.rect(-80, -80, 160, 160); riceTri(ctx); ctx.clip('evenodd');
+    palm(lw); ctx.fillStyle = C.skin; ctx.fill(); ctx.restore();
+  }
+  ctx.restore();
+}
 function drawNote(ctx, x, y, s, a) {
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.globalAlpha = a; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   const p = () => { ctx.beginPath(); ctx.ellipse(-3, 8, 5, 3.8, -0.4, 0, Math.PI * 2); ctx.moveTo(1.2, 7); ctx.lineTo(1.2, -9); ctx.quadraticCurveTo(7, -7, 8, -1); };
@@ -415,7 +449,7 @@ function buildFlow(SEQ, mode) {
   // 整个人连脚一起转向左边（整体左右翻面）。下面的坐标都是翻面之前的（脸朝右，x 正方向是她的前方）。
   cap = '吃米团：转过身，站稳了小口吃'; tag = 'eat';
   {
-    const BS = 1.15, GRIP = { x: 1, y: 45 }, TOP = [25, 15, 4];   // 米团大小；手腕在米团正下方；咬过 k 口以后剩下的最高点
+    const BS = 1.15, TOP = [25, 15, 4];   // 米团大小；咬过 k 口以后剩下的最高点（手腕位置见 GRIP_L）
     const PRE = 43, LOOP = 28, PST = 27, BITE = [36, 76, 116], PST0 = PRE + 3 * LOOP + 24, EATN = PST0 + PST, GRAB = 18;
     const bump = (i, a, b, c, d) => ramp(i, a, b) * (1 - ramp(i, c, d));
     const ease = t => t * t * (3 - 2 * t);
@@ -471,17 +505,9 @@ function buildFlow(SEQ, mode) {
         for (let sub = 0; sub < 4; sub++) for (const c of ['x', 'y', 'th']) { v[c] += (kk * (T[c] - cur[c]) - cd * v[c]) / 120; cur[c] += v[c] / 120; }
         TB.push(Object.assign({}, cur));
       } }
-    // 大拇指：从米团底下的手掌伸上来，压在菠菜叶前面（米团自己的坐标）
-    const thumb = ctx => {
-      const p = () => { ctx.beginPath(); ctx.moveTo(-7.5, 33); ctx.quadraticCurveTo(-11.5, 27, -10.5, 19.5); };
-      ctx.lineCap = 'round';
-      p(); ctx.lineWidth = 9 + LW * 2 / BS; ctx.strokeStyle = C.ink; ctx.stroke();
-      p(); ctx.lineWidth = 9; ctx.strokeStyle = C.skin; ctx.stroke();
-      ctx.beginPath(); ctx.arc(-6, 34.5, 4.4, 0, Math.PI * 2); ctx.fillStyle = C.skin; ctx.fill();
-    };
     seg(EATN, (i, n, gi) => {
       const B = TB[i], pf = i - PST0;
-      const bites = i >= BITE[2] ? 3 : i >= BITE[1] ? 2 : i >= BITE[0] ? 1 : 0;
+      const bites = i >= BITE[2] ? 3 : i >= BITE[1] ? 2 : i >= BITE[0] ? 1 : 0, grip = bites < 3;
       // 表情
       let mouth = 'smile', eyes = 'open', blush = 0, blink = 0;
       if (i >= 6 && i < 17) eyes = 'wide';
@@ -498,7 +524,7 @@ function buildFlow(SEQ, mode) {
       if (i >= 11 && bites < 3) props.push({ layer: 'hand', arm: 1, draw: ctx => at(ctx, () => {
         ctx.rotate(c.th); ctx.scale(BS, BS);
         ctx.save(); ctx.scale(-1, 1); drawRiceBall(ctx, bites, i < 16 ? lerp(1.3, 1, ramp(i, 11, 16)) : 1); ctx.restore();
-        if (i >= GRAB) thumb(ctx);
+        if (sk.lr[1].handFrame === 'grip') drawGrip(ctx, 'front', BS);
       }) });
       if (i >= 9 && i < 18) props.push({ layer: 'top', draw: ctx => {
         const t = (i - 9) / 9, x = HIP.x + c.x, y = HIP.y + c.y;
@@ -518,9 +544,12 @@ function buildFlow(SEQ, mode) {
         ctx.restore();
       } });
       const sk = base(i, { expr: { eyes, mouth, blush, blink }, props, xf: turnXf(i) });
-      // 拿米团的手：手掌在米团底下托着（画在米团后面），手指朝上
+      // 拿米团的手：手掌在米团底下托着，手指从后面绕上去，大拇指压在叶子前面（drawGrip，跟着米团的坐标画）；
+      // 伸手去拿的时候是张开的手；最后一口吃掉以后握着空拳放下
       const wf = ease(ramp(i, 11, 17)) * (1 - ease(ramp(i, BITE[2] + 10, BITE[2] + 24))), cs = Math.cos(c.th), sn = Math.sin(c.th);
-      armPose(sk, 1, { x: c.x + GRIP.x * cs - GRIP.y * sn, y: c.y + GRIP.x * sn + GRIP.y * cs, ang: 180 + c.th * 57.3, frame: i < GRAB - 1 ? 0 : 10, elbow: 'down', l1: 40, l2: 30 }, wf);
+      const G = { x: GRIP_L.x * BS, y: GRIP_L.y * BS };
+      armPose(sk, 1, { x: c.x + G.x * cs - G.y * sn, y: c.y + G.x * sn + G.y * cs, ang: 180 + c.th * 57.3, frame: i < GRAB - 1 ? 0 : grip ? 'grip' : 10, elbow: 'down', l1: 40, l2: 30 }, wf);
+      if (sk.lr[1].handFrame === 'grip') sk.lr[1].custom = (ctx, skinOnly) => at(ctx, () => { ctx.rotate(c.th); ctx.scale(BS, BS); drawGrip(ctx, skinOnly ? 'skin' : 'back', BS); });
       return sk;
     });
   }
