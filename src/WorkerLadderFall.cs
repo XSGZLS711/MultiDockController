@@ -57,6 +57,25 @@ namespace MultiDockController
         }
     }
 
+    /// <summary>#41：作业机不挂 Pickupable 的掉落器（原版 Pickupable 只在这里加掉落器）。</summary>
+    [HarmonyPatch(typeof(Pickupable), "AddFaller")]
+    internal static class Pickupable_AddFaller_Patch
+    {
+        private static bool Prefix(Pickupable __instance)
+        {
+            if (!WorkerClimbOption.Enabled || __instance == null || __instance.GetComponent<RemoteWorkerSM>() == null)
+            {
+                return true;
+            }
+            // 万一之前（老存档、补丁生效前）已经挂上了，摘掉。
+            if (GameComps.Fallers.Has(__instance.gameObject))
+            {
+                GameComps.Fallers.Remove(__instance.gameObject);
+            }
+            return false;
+        }
+    }
+
     [HarmonyPatch(typeof(CreatureFallMonitor.Instance), nameof(CreatureFallMonitor.Instance.ShouldFall))]
     internal static class CreatureFallMonitor_ShouldFall_Patch
     {
