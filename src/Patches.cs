@@ -11,6 +11,7 @@ namespace MultiDockController
         private static void Postfix(GameObject go)
         {
             go.AddOrGet<MultiDockControllerComponent>();
+            HologramOperator.ConfigurePrefab(go);
             DataDiskOption.StripFromPrefab(go);
         }
     }
@@ -152,6 +153,86 @@ namespace MultiDockController
             }
             __result = false;
             return false;
+        }
+    }
+}
+
+namespace MultiDockController
+{
+    /// <summary>P12（#9）：全息操作时，机器人的属性表取全息的（原版取坐在控制器前的复制人，没人时是 null）。</summary>
+    [HarmonyPatch(typeof(RemoteWorker), nameof(RemoteWorker.GetAttributes))]
+    internal static class RemoteWorker_GetAttributes_Patch
+    {
+        private static void Postfix(RemoteWorker __instance, ref Klei.AI.Attributes __result)
+        {
+            if (__result == null && HologramRegistry.ContainsRobot(__instance.gameObject))
+            {
+                __result = HologramAbility.GetAttributes(__instance.gameObject);
+            }
+        }
+    }
+
+    /// <summary>P13（#9）：同上，属性换算（工作速度）取全息的。</summary>
+    [HarmonyPatch(typeof(RemoteWorker), nameof(RemoteWorker.GetAttributeConverter))]
+    internal static class RemoteWorker_GetAttributeConverter_Patch
+    {
+        private static void Postfix(RemoteWorker __instance, string id, ref Klei.AI.AttributeConverterInstance __result)
+        {
+            if (__result == null && HologramRegistry.ContainsRobot(__instance.gameObject))
+            {
+                __result = HologramAbility.GetAttributeConverter(__instance.gameObject, id);
+            }
+        }
+    }
+
+    /// <summary>
+    /// P14（#9）：「需要技能」前置条件也认全息的技能。
+    /// 任务创建时会把前置条件（结构体，连同检查函数）复制进去，所以要在 ChorePreconditions 建好时就换掉检查函数；
+    /// 每局游戏会重新建一次，所以挂在构造函数上。只对 HologramRegistry 里的机器人放宽，其它照原版。
+    /// </summary>
+    [HarmonyPatch(typeof(ChorePreconditions), MethodType.Constructor)]
+    internal static class ChorePreconditions_Ctor_Patch
+    {
+        private static void Postfix(ChorePreconditions __instance)
+        {
+            Chore.PreconditionFn original = __instance.HasSkillPerk.fn;
+            __instance.HasSkillPerk.fn = (ref Chore.Precondition.Context context, object data) =>
+            {
+                if (original(ref context, data))
+                {
+                    return true;
+                }
+                if (!HologramRegistry.Contains(context.consumerState.consumer))
+                {
+                    return false;
+                }
+                switch (data)
+                {
+                    case Database.SkillPerk perk: return HologramAbility.HasPerk(new HashedString(perk.Id));
+                    case HashedString id: return HologramAbility.HasPerk(id);
+                    case string s: return HologramAbility.HasPerk(new HashedString(s));
+                    default: return false;
+                }
+            };
+        }
+    }
+}
+
+namespace MultiDockController
+{
+    /// <summary>
+    /// P15（#9）：控制器由全息接管（有磁盘）时，复制人收集不到它的远程任务，也就不会走过来。
+    /// 已经领了、正在走过来或者坐着的复制人不受影响，做完这一单。
+    /// </summary>
+    [HarmonyPatch(typeof(RemoteChore), nameof(RemoteChore.CollectChores))]
+    internal static class RemoteChore_CollectChores_Patch
+    {
+        private static readonly AccessTools.FieldRef<RemoteChore, RemoteWorkTerminal> Terminal =
+            AccessTools.FieldRefAccess<RemoteChore, RemoteWorkTerminal>("terminal");
+
+        private static bool Prefix(RemoteChore __instance)
+        {
+            return !HologramRegistry.IsControlled(Terminal(__instance));
         }
     }
 }

@@ -1,0 +1,9 @@
+The attached picture is a game puppet standing in its normal pose: its whole body is turned about 25 degrees towards the viewer's RIGHT (three-quarter front view), not facing the viewer straight on. Use it ONLY as the reference for the body angle and stance; do not copy its look.
+
+Draw a sheet for our whale-girl maid in exactly that three-quarter front angle, matching the three-quarter head you just drew. Same clean style (flat cel colours, uniform thick dark navy outline, no soft shading), flat pure green (#00FF00) background, clear green gaps, no piece touching another, no text, landscape image. Pieces from left to right:
+1. The WHOLE character standing in that three-quarter pose (head, long hair, dress, arms hanging slightly away from the body, legs, shoes), as the guide for how the pieces fit.
+2. TORSO piece alone, upright, three-quarter view: her navy maid dress from the white collar down to the skirt hem with the white frill; the apron bib, whale emblem and blue bow are shifted towards the viewer's right and we see more of the dress side on the viewer's left; no head, no arms, no sleeves, no legs.
+3. The same torso piece leaning slightly forward to the right.
+4. The same torso piece leaning further and twisted a little.
+5. Her LONG BACK HAIR alone as seen in this three-quarter view: one big wavy mass that hangs behind the head and body, from shoulder height down to the blue wavy tips at calf level, shifted towards the viewer's LEFT (because the back of the head is on the left), completely filled, no head, no bangs.
+Pieces 2-5 must be at the same scale as figure 1.

@@ -83,6 +83,8 @@ namespace MultiDockController
             public static LocString DOCK_EMITS_GUNK_TOOLTIP = "On (vanilla): workers produce gunk, which the dock outputs through a liquid pipe.\nOff: no gunk, the output port and the draining step are removed.\nRequires a game restart.";
             public static LocString TERMINAL_USES_DATABANKS = "Controller consumes Data Banks";
             public static LocString TERMINAL_USES_DATABANKS_TOOLTIP = "On (vanilla): the controller needs Data Banks delivered to run.\nOff: it runs without Data Banks.\nRequires a game restart.";
+            public static LocString HOLOGRAM_OPERATOR = "Hologram operates the controller";
+            public static LocString HOLOGRAM_OPERATOR_TOOLTIP = "On: while a Remote Controller has Data Banks, a hologram operates it instead of Duplicants (fixed mid-level attributes and basic skills) and uses up 8 Data Banks per cycle of work. Without Data Banks, Duplicants operate it as usual.\nOff: vanilla.\nRequires a game restart.";
             public static LocString INHERIT_ATTRIBUTES = "Worker inherits the operator's attributes";
             public static LocString INHERIT_ATTRIBUTES_TOOLTIP = "On: the remote worker moves at the operating Duplicant's movement speed (work speed and skills already come from the operator in vanilla).\nOff: vanilla.\nRequires a game restart.";
             public static LocString WORKER_CLIMBS = "Worker moves like a Duplicant";
@@ -100,9 +102,20 @@ namespace MultiDockController
             public static LocString DESC = "Operate Remote Worker Docks from a single controller.";
         }
 
+        public static class HOLOGRAM
+        {
+            public static LocString RUNNING = "Big Fat Fish: operating";
+            public static LocString RUNNING_TOOLTIP = "A hologram is operating this controller in place of a Duplicant.\nIt uses up Data Banks while it works.\n{Disks} Data Banks left.";
+            public static LocString READY = "Big Fat Fish: standing by";
+            public static LocString READY_TOOLTIP = "While this controller has Data Banks, the hologram operates it and Duplicants don't need to come.\n{Disks} Data Banks left.";
+            public static LocString NO_DISKS = "Big Fat Fish: out of rice";
+            public static LocString NO_DISKS_TOOLTIP = "Without Data Banks the hologram can't work; Duplicants operate this controller as usual.";
+        }
+
         public static class DOCK_STATUS
         {
-            public static LocString NAME = "Remote Controller: {Controller}";
+            public static LocString NAME = "Operated by: {Controller}";
+            public static LocString NAME_STANDBY = "Picked by: {Controller}";
             public static LocString TOOLTIP_ACTIVE = "{Controller} is operating this dock right now.";
             public static LocString TOOLTIP_STANDBY = "{Controller} has picked this dock for its next task.";
         }
@@ -175,7 +188,16 @@ namespace MultiDockController
             ["OPTIONS.MORE_DEVICES_TOOLTIP"] = "开：除了原版那些，作业机还能操作研究站、超级计算机、虚拟天象仪、材料研究终端、任务控制站、地热调谐器、电力控制站和农业站（只做零件）、香料研磨器、孵化器（唱摇篮曲）、医务站和病诊站和分诊床（只算给病人治疗）、三种小动物陷阱（布置）。望远镜不在内。\n设备要在作业坞的范围内，操作的复制人也要有对应的技能。\n关：原版。\n需要重启游戏。",
             ["TECH.NAME"] = "远程控制",
             ["TECH.DESC"] = "在一台控制器前操作远处的远程作业坞。",
-            ["DOCK_STATUS.NAME"] = "远程控制器：{Controller}",
+            ["OPTIONS.HOLOGRAM_OPERATOR"] = "全息投影代替复制人操作",
+            ["OPTIONS.HOLOGRAM_OPERATOR_TOOLTIP"] = "开：远程控制器里有数据磁盘时，由全息投影代替复制人操作（固定中等属性和基础技能），操作时每周期消耗 8 张磁盘；没有磁盘时复制人照常操作。\n关：原版。\n需要重启游戏。",
+            ["HOLOGRAM.RUNNING"] = "大肥鱼：操作中",
+            ["HOLOGRAM.RUNNING_TOOLTIP"] = "全息投影正在代替复制人操作这台控制器，操作时消耗数据磁盘。\n控制器里还有 {Disks} 张。",
+            ["HOLOGRAM.READY"] = "大肥鱼：待命",
+            ["HOLOGRAM.READY_TOOLTIP"] = "控制器里有数据磁盘时，由全息投影操作，复制人不用过来。\n控制器里还有 {Disks} 张。",
+            ["HOLOGRAM.NO_DISKS"] = "大肥鱼：缺少大白饭",
+            ["HOLOGRAM.NO_DISKS_TOOLTIP"] = "没有数据磁盘时全息投影不工作，复制人照常来操作这台控制器。",
+            ["DOCK_STATUS.NAME"] = "正被操控：{Controller}",
+            ["DOCK_STATUS.NAME_STANDBY"] = "已被选用：{Controller}",
             ["DOCK_STATUS.TOOLTIP_ACTIVE"] = "{Controller} 正在操作这个作业坞。",
             ["DOCK_STATUS.TOOLTIP_STANDBY"] = "{Controller} 已选中这个作业坞，准备做下一项任务。",
         };
@@ -223,6 +245,7 @@ namespace MultiDockController
             Apply(typeof(UI), "UI.");
             Apply(typeof(CONTROLLER_STATUS), "CONTROLLER_STATUS.");
             Apply(typeof(OPTIONS), "OPTIONS.");
+            Apply(typeof(HOLOGRAM), "HOLOGRAM.");
             Apply(typeof(DOCK_STATUS), "DOCK_STATUS.");
             Apply(typeof(TECH), "TECH.");
         }

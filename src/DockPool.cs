@@ -190,7 +190,7 @@ namespace MultiDockController
         /// 以坞里机器人的身份，用原版的收集方法找它能做的、优先级最高的那件活。
         /// 主线程调用，所有前置条件都会完整跑一遍；比较规则和复制人挑活相同（Context.CompareTo）。
         /// </summary>
-        private static bool TryFindBest(RemoteWorkerDock dock, out Chore.Precondition.Context best)
+        public static bool TryFindBest(RemoteWorkerDock dock, out Chore.Precondition.Context best)
         {
             best = default;
             RemoteWorkerSM robot = dock.RemoteWorker;

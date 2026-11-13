@@ -7,6 +7,7 @@ namespace MultiDockController
     /// 原版控制器靠三样东西吃磁盘：手动送货（ManualDeliveryKG）、元素转换器（每秒 1/75 个）、
     /// 「转换器有料才算能运行」的条件（ElementConverterOperationalRequirement）。加载时把这三样从建筑上去掉。
     /// 存储格保留（旧存档里的磁盘读进来有地方放），进游戏时把里面的磁盘掉到地上。
+    /// 例外：全息投影（#9）打开时，磁盘格和送磁盘都保留，磁盘只给全息用。
     /// </summary>
     internal static class DataDiskOption
     {
@@ -19,11 +20,16 @@ namespace MultiDockController
             {
                 return;
             }
-            DestroyIfPresent<ManualDeliveryKG>(go);
+            // 全息投影（#9）要用磁盘当代币：磁盘格和送磁盘留着，只去掉原版的消耗和「有磁盘才运行」条件，
+            // 这样复制人操作免费、不受磁盘限制，只有全息操作才扣。
+            if (!HologramOperator.Enabled)
+            {
+                DestroyIfPresent<ManualDeliveryKG>(go);
+            }
             DestroyIfPresent<ElementConverterOperationalRequirement>(go);
             DestroyIfPresent<ElementConverter>(go);
             Storage storage = go.GetComponent<Storage>();
-            if (storage != null)
+            if (storage != null && !HologramOperator.Enabled)
             {
                 storage.showInUI = false;
             }
@@ -32,7 +38,7 @@ namespace MultiDockController
         /// <summary>控制器生成时调用：旧存档里存着的数据磁盘掉到地上。</summary>
         public static void DropStoredDisks(GameObject terminal)
         {
-            if (!Disabled)
+            if (!Disabled || HologramOperator.Enabled)
             {
                 return;
             }

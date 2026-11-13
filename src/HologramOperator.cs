@@ -1,0 +1,275 @@
+using System;
+using KSerialization;
+using UnityEngine;
+
+namespace MultiDockController
+{
+    /// <summary>
+    /// #9 全息投影：控制器里有数据磁盘时，没有复制人操作就由全息代替复制人操作作业坞。
+    /// 全息操作时按固定速度消耗控制器里（原版那个格）的数据磁盘，当作它的「代币」。
+    ///
+    /// 怎么当操作者：
+    /// - 原版一次「远程会话」= 复制人坐在控制器前 → 坞 StartWorking（机器人受控）→ 坞 SetNextChore（把一件活交给机器人）
+    ///   → 每帧 OnRemoteWorkTick 看机器人做完没有 → StopWorking。这里由本组件每秒做同样的几步。
+    /// - 选哪个坞、哪件活：用调度器已经选好的 CurrentDock，再按全息的能力（HologramAbility）重新挑一次最该做的活。
+    /// - 属性和技能：机器人在 HologramRegistry 里时，RemoteWorker 的属性取 HologramAbility（补丁），技能前置条件也认全息的技能（补丁）。
+    ///
+    /// 有磁盘时全息优先：控制器里有磁盘时，复制人不会来领这台控制器的远程任务（HologramRegistry.ControlledTerminals + RemoteChore 补丁），
+    /// 由全息操作。没有磁盘（或开关关着）时，复制人按原版来操作。
+    /// 磁盘送到时如果已经有复制人坐在控制器前（或正在走过来），让他把这一单做完，然后全息接手。
+    /// 磁盘用完：手上这件活做完再停，控制器回到原版「等复制人」的状态。
+    ///
+    /// 和 #7「控制器消耗数据磁盘」的关系：
+    /// - #7 开（原版）：复制人操作时原版照常消耗；全息操作时先暂停原版的磁盘转换器（SetAllConsumedActive(false)），
+    ///   由全息按自己的速度扣，收工后恢复，所以不会扣两次。
+    /// - #7 关：原版的转换器和「有磁盘才运行」条件都去掉（复制人操作免费、不受磁盘限制），
+    ///   但磁盘格和送磁盘保留（DataDiskOption），只有全息操作才扣。
+    /// </summary>
+    [SerializationConfig(MemberSerialization.OptIn)]
+    public sealed class HologramOperator : KMonoBehaviour, ISim1000ms
+    {
+        /// <summary>全息操作时每周期消耗几张数据磁盘。默认 8 张，和原版控制器被复制人操作时一样（每 75 秒 1 张）。只改这里。</summary>
+        public const float DisksPerCycle = 8f;
+
+        private const float DisksPerSecond = DisksPerCycle / 600f;
+
+        /// <summary>开工至少要有这么多磁盘（kg，1 张 = 1 kg）。</summary>
+        private const float MinDisksToStart = 1f;
+
+        public static bool Enabled => PlusOptions.Instance.HologramOperator;
+
+#pragma warning disable CS0649 // 由游戏注入
+        [MyCmpReq]
+        private RemoteWorkTerminal terminal;
+
+        [MyCmpGet]
+        private KSelectable selectable;
+
+        [MyCmpGet]
+        private Operational operational;
+#pragma warning restore CS0649
+
+        private Storage diskStorage;
+        private WhaleGirlView girl;
+        private ElementConverter vanillaConverter;
+        private RemoteWorkerDock activeDock;
+        private Guid statusHandle;
+        private StatusItem shownStatus;
+
+        public bool Active => activeDock != null;
+
+        private bool HasDisks => diskStorage != null && diskStorage.GetMassAvailable(DatabankHelper.TAG) >= MinDisksToStart;
+
+        /// <summary>控制器里还有几张数据磁盘（向下取整）。</summary>
+        public int DiskCount => diskStorage != null ? Mathf.FloorToInt(diskStorage.GetMassAvailable(DatabankHelper.TAG) + 0.001f) : 0;
+
+        /// <summary>在 RemoteWorkTerminalConfig.DoPostConfigureComplete 之后调用。组件一直挂，开关关着时什么都不做。</summary>
+        public static void ConfigurePrefab(GameObject go)
+        {
+            go.AddOrGet<HologramOperator>();
+        }
+
+        protected override void OnSpawn()
+        {
+            base.OnSpawn();
+            // 原版控制器只有一个 Storage，就是放数据磁盘的那个。
+            diskStorage = GetComponent<Storage>();
+            vanillaConverter = GetComponent<ElementConverter>();
+            girl = new WhaleGirlView(terminal);
+        }
+
+        protected override void OnCleanUp()
+        {
+            if (activeDock != null)
+            {
+                EndSession(stopDock: true);
+            }
+            SetStatus(null);
+            HologramRegistry.SetControlled(terminal, false);
+            girl?.Destroy();
+            base.OnCleanUp();
+        }
+
+        public void Sim1000ms(float dt)
+        {
+            if (!Enabled || diskStorage == null)
+            {
+                return;
+            }
+            // 有磁盘就由全息接管：告诉 RemoteChore 补丁，复制人不用来了。
+            HologramRegistry.SetControlled(terminal, HasDisks);
+            if (activeDock != null)
+            {
+                TickSession(dt);
+            }
+            else
+            {
+                TryStartSession(dt);
+            }
+            UpdateStatus();
+            UpdateGirl();
+        }
+
+        /// <summary>
+        /// #18：有磁盘、控制器能运行、没有复制人在操作时啾啾常驻在控制器上（没活就待机）；全息在干活时她戴着头盔操作。
+        /// 磁盘用完或者断电，她做完手上这件就退场。
+        /// </summary>
+        private void UpdateGirl()
+        {
+            bool usable = operational == null || operational.IsOperational;
+            girl?.Tick(Active || (HasDisks && usable && terminal.worker == null), Active);
+        }
+
+        // ---- 会话 ----
+
+        private void TickSession(float dt)
+        {
+            if (terminal.worker != null)
+            {
+                // 复制人坐下来了：会话交给他（同一个控制器、同一把坞锁），全息退出，不收工。
+                EndSession(stopDock: false);
+                return;
+            }
+            RemoteWorkerDock dock = activeDock;
+            if (dock == null || dock.RemoteWorker == null)
+            {
+                EndSession(stopDock: dock != null);
+                return;
+            }
+            ConsumeDisks(dt);
+            if (dock.OnRemoteWorkTick(dt))
+            {
+                // 这件活做完了（机器人没在干、也没有排着的活）。
+                EndSession(stopDock: true);
+            }
+        }
+
+        private void TryStartSession(float dt)
+        {
+            if (terminal.worker != null || DockPool.IsSessionActive(terminal))
+            {
+                // 复制人正坐着或者正走过来：让他做完这一单。
+                return;
+            }
+            if (girl != null && girl.HoldsNewJobs)
+            {
+                // #18：啾啾到点吃米团，吃完再接活（十来秒）。
+                return;
+            }
+            RemoteWorkerDock dock = terminal.CurrentDock;
+            RemoteWorkerSM robot = dock != null ? dock.RemoteWorker : null;
+            if (robot == null || !dock.IsOperational || !dock.AvailableForWorkBy(terminal)
+                || !robot.Available || robot.RequiresMaintnence || !HasDisks)
+            {
+                return;
+            }
+
+            ChoreConsumer consumer = robot.GetComponent<ChoreConsumer>();
+            HologramRegistry.Add(consumer);
+            // 用全息自己的技能挑活：清掉上一个复制人留在机器人身上的履历。
+            robot.ConsumerState.resume = null;
+            if (!DockPool.TryFindBest(dock, out Chore.Precondition.Context best))
+            {
+                HologramRegistry.Remove(consumer);
+                return;
+            }
+            dock.SetNextChore(terminal, best);
+            dock.StartWorking(terminal);
+            activeDock = dock;
+            SetVanillaConsumption(false);
+            Debug.Log($"[RemoteControllerPlus] hologram: {terminal.GetProperName()} -> {dock.GetProperName()} : {DockPool.TaskName(best.chore)}");
+        }
+
+        private void EndSession(bool stopDock)
+        {
+            RemoteWorkerDock dock = activeDock;
+            activeDock = null;
+            SetVanillaConsumption(true);
+            if (dock == null)
+            {
+                return;
+            }
+            RemoteWorkerSM robot = dock.RemoteWorker;
+            if (robot != null)
+            {
+                HologramRegistry.Remove(robot.GetComponent<ChoreConsumer>());
+            }
+            if (stopDock)
+            {
+                dock.StopWorking(terminal);
+            }
+        }
+
+        /// <summary>全息操作时按固定速度扣磁盘；扣完了也让手上这件活做完。</summary>
+        private void ConsumeDisks(float dt)
+        {
+            float amount = Mathf.Min(DisksPerSecond * dt, diskStorage.GetMassAvailable(DatabankHelper.TAG));
+            if (amount > 0f)
+            {
+                diskStorage.ConsumeIgnoringDisease(DatabankHelper.TAG, amount);
+            }
+        }
+
+        /// <summary>全息操作期间暂停原版的磁盘转换器（#7 关时转换器已经被去掉，这里什么都不做）。</summary>
+        private void SetVanillaConsumption(bool active)
+        {
+            if (vanillaConverter != null)
+            {
+                vanillaConverter.SetAllConsumedActive(active);
+            }
+        }
+
+        // ---- 状态栏 ----
+
+        private void UpdateStatus()
+        {
+            SetStatus(Active ? HologramStatus.Running : HasDisks ? HologramStatus.Ready : HologramStatus.NoDisks);
+        }
+
+        private void SetStatus(StatusItem item)
+        {
+            if (selectable == null || item == shownStatus)
+            {
+                return;
+            }
+            if (statusHandle != Guid.Empty)
+            {
+                selectable.RemoveStatusItem(statusHandle);
+                statusHandle = Guid.Empty;
+            }
+            shownStatus = item;
+            if (item != null)
+            {
+                statusHandle = selectable.AddStatusItem(item, this);
+            }
+        }
+    }
+
+    /// <summary>控制器状态栏里的全息提示（中性信息，不是警告）。</summary>
+    internal static class HologramStatus
+    {
+        private static StatusItem running;
+        private static StatusItem ready;
+        private static StatusItem noDisks;
+
+        public static StatusItem Running => running ?? (running = Make("Running", MdcStrings.HOLOGRAM.RUNNING, MdcStrings.HOLOGRAM.RUNNING_TOOLTIP));
+        public static StatusItem Ready => ready ?? (ready = Make("Ready", MdcStrings.HOLOGRAM.READY, MdcStrings.HOLOGRAM.READY_TOOLTIP));
+        public static StatusItem NoDisks => noDisks ?? (noDisks = Make("NoDisks", MdcStrings.HOLOGRAM.NO_DISKS, MdcStrings.HOLOGRAM.NO_DISKS_TOOLTIP));
+
+        private static StatusItem Make(string id, string name, string tooltip)
+        {
+            MdcStrings.EnsureLanguage();
+            StatusItem item = new StatusItem("RCPlus_Hologram" + id, name, tooltip, "", StatusItem.IconType.Info,
+                NotificationType.Neutral, false, OverlayModes.None.ID);
+            item.resolveStringCallback = (str, data) => Fill(str, data);
+            item.resolveTooltipCallback = (str, data) => Fill(str, data);
+            return item;
+        }
+
+        private static string Fill(string text, object data)
+        {
+            HologramOperator op = data as HologramOperator;
+            return text.Replace("{Disks}", (op != null ? op.DiskCount : 0).ToString());
+        }
+    }
+}
