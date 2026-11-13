@@ -1,0 +1,326 @@
+using System.Collections.Generic;
+using Klei.AI;
+using UnityEngine;
+
+namespace MultiDockController
+{
+    /// <summary>
+    /// #20「作业机像复制人一样走」。
+    ///
+    /// 原版作业机用的是小动物幼崽的寻路网格 WalkerBabyNavGrid，只有左右平走一种走法；
+    /// 范围靠 Navigator 的探测窗口卡（左右 12、上下 1，以作业机自己为中心）。
+    ///
+    /// 开关打开时：
+    /// 1. 另建一张网格：从复制人的 MinionNavGrid 里筛出地面 / 梯子 / 滑竿之间的走法
+    ///    （上下一格、爬两格、跨一格空隙、往下跳、上下梯子、滑竿）。不含运输管道、游泳、喷气背包。
+    ///    动画名和复制人一样（floor_floor_1_2 之类），作业机本来就加载了 anim_loco_new_kanim，
+    ///    这里再补上滑竿的 anim_loco_firepole_kanim。
+    /// 2. 寻路能力换成 <see cref="WorkerClimbAbilities"/>：范围是以坞为中心的正方形；
+    ///    滑竿只能往下；关着的门过不去（和原版一样）。
+    /// 3. 爬比走费电：见 <see cref="WorkerClimbLayer"/>。
+    /// 4. 作业坞的范围显示改成同样的方框。
+    /// </summary>
+    internal static class WorkerClimbOption
+    {
+        public static bool Enabled => PlusOptions.Instance.WorkerClimbs;
+
+        public const string GridId = "RcPlusRemoteWorkerNavGrid";
+
+        /// <summary>活动范围：以坞为中心，上下左右各这么多格（12 = 25×25）。</summary>
+        public const int Range = 12;
+
+        /// <summary>
+        /// 每个 cell 最多存多少条走法。原版机器人网格（地面 + 梯子）是 22；
+        /// 滑竿和梯子不会在同一格，走法条数和梯子对称，这里留了余量。
+        /// 不够时原版会在日志里报「Out of nav links on grid」，照它说的数字调大。
+        /// </summary>
+        private const int MaxLinksPerCell = 32;
+
+        /// <summary>除了平地走路和顺滑竿下滑，每做一次爬 / 跳额外扣的电（焦）。原版平时每秒扣 0.1，电池 60。</summary>
+        public const float ClimbEnergy = 0.1f;
+
+        /// <summary>复制人的速度比例：地面 3.325，梯子 2.5，滑竿下滑 15。作业机按自己的地面速度等比换算。</summary>
+        public const float LadderSpeedFactor = 2.5f / 3.325f;
+
+        public const float PoleSlideSpeedFactor = 15f / 3.325f;
+
+        /// <summary>我们这张网格里，按走法编号查：是不是「顺着滑竿往上」。</summary>
+        private static bool[] poleUp = new bool[0];
+
+        public static bool IsPoleUp(int transitionId)
+        {
+            bool[] table = poleUp;
+            return transitionId >= 0 && transitionId < table.Length && table[transitionId];
+        }
+
+        private static bool Allowed(NavType type)
+        {
+            return type == NavType.Floor || type == NavType.Ladder || type == NavType.Pole;
+        }
+
+        /// <summary>GameNavGrids 构造完之后调用：建我们的网格并登记。</summary>
+        public static void CreateGrid(GameNavGrids grids, Pathfinding pathfinding)
+        {
+            if (!Enabled || grids == null || grids.DuplicantGrid == null || pathfinding == null)
+            {
+                return;
+            }
+            List<NavGrid.Transition> picked = new List<NavGrid.Transition>();
+            foreach (NavGrid.Transition transition in grids.DuplicantGrid.transitions)
+            {
+                if (Allowed(transition.start) && Allowed(transition.end))
+                {
+                    picked.Add(transition);
+                }
+            }
+            NavGrid.Transition[] transitions = picked.ToArray();
+            // 占位和原版作业机一样是 1 格（原版 WalkerBabyNavGrid 也是 1×1），原来能走的地方现在都还能走。
+            CellOffset[] bounding = { new CellOffset(0, 0) };
+            NavGrid grid = new NavGrid(GridId, transitions, grids.DuplicantGrid.navTypeData, bounding, new NavTableValidator[]
+            {
+                new GameNavGrids.FloorValidator(is_dupe: true),
+                new GameNavGrids.LadderValidator(),
+                new GameNavGrids.PoleValidator()
+            }, 2, 3, MaxLinksPerCell);
+            grid.updateEveryFrame = true;
+            pathfinding.AddNavGrid(grid);
+
+            bool[] table = new bool[grid.transitions.Length];
+            for (int i = 0; i < grid.transitions.Length; i++)
+            {
+                NavGrid.Transition t = grid.transitions[i];
+                table[i] = t.y > 0 && (t.start == NavType.Pole || t.end == NavType.Pole);
+            }
+            poleUp = table;
+            Debug.Log($"[RemoteControllerPlus] worker nav grid: {transitions.Length} transitions");
+        }
+
+        /// <summary>作业机 prefab：换网格、放大探测窗口、补滑竿动画。</summary>
+        public static void AdjustPrefab(GameObject prefab)
+        {
+            if (!Enabled || prefab == null)
+            {
+                return;
+            }
+            Navigator navigator = prefab.GetComponent<Navigator>();
+            if (navigator != null)
+            {
+                navigator.NavGridName = GridId;
+                // 探测窗口以作业机自己为中心；它站在方框一角时要能看到对角，所以是范围的两倍。
+                // 真正的范围由 WorkerClimbAbilities 按坞的位置卡。
+                navigator.maxProbeRadiusX = Range * 2;
+                navigator.maxProbeRadiusY = Range * 2;
+            }
+            KBatchedAnimController controller = prefab.GetComponent<KBatchedAnimController>();
+            KAnimFile firepole = Assets.GetAnim("anim_loco_firepole_kanim");
+            if (controller != null && firepole != null)
+            {
+                List<KAnimFile> files = new List<KAnimFile>(controller.AnimFiles);
+                if (!files.Contains(firepole))
+                {
+                    files.Add(firepole);
+                    controller.AnimFiles = files.ToArray();
+                }
+            }
+        }
+
+        public static void SetAbilities(GameObject go)
+        {
+            if (!Enabled || go == null)
+            {
+                return;
+            }
+            Navigator navigator = go.GetComponent<Navigator>();
+            if (navigator != null)
+            {
+                navigator.SetAbilities(new WorkerClimbAbilities(navigator));
+            }
+        }
+
+        public static void AddTransitionLayer(GameObject go)
+        {
+            if (!Enabled || go == null)
+            {
+                return;
+            }
+            Navigator navigator = go.GetComponent<Navigator>();
+            if (navigator != null && navigator.transitionDriver != null)
+            {
+                navigator.transitionDriver.overrideLayers.Add(new WorkerClimbLayer(navigator));
+            }
+        }
+
+        /// <summary>作业坞的范围显示：25×25 的方框，整块都亮。</summary>
+        public static void AdjustVisualizer(GameObject prefab)
+        {
+            if (!Enabled || prefab == null)
+            {
+                return;
+            }
+            RangeVisualizer visualizer = prefab.GetComponent<RangeVisualizer>();
+            if (visualizer == null)
+            {
+                return;
+            }
+            visualizer.RangeMin.x = -Range;
+            visualizer.RangeMin.y = -Range;
+            visualizer.RangeMax.x = Range;
+            visualizer.RangeMax.y = Range;
+            visualizer.TestLineOfSight = false;
+        }
+    }
+
+    /// <summary>
+    /// 作业机的寻路能力。寻路可能在别的线程上跑，所以用到的东西都在 Refresh（主线程）里先取好。
+    /// </summary>
+    internal sealed class WorkerClimbAbilities : PathFinderAbilities
+    {
+        private bool canTraverseSubmerged;
+
+        private bool hasDock;
+
+        private int dockX;
+
+        private int dockY;
+
+        private bool ownGrid;
+
+        public WorkerClimbAbilities(Navigator navigator)
+            : base(navigator)
+        {
+        }
+
+        protected override void Refresh(Navigator navigator)
+        {
+            // 水下：和原版作业机用的 CreaturePathFinderAbilities 一样。
+            if (PathFinder.IsSubmerged(navigator.cachedCell))
+            {
+                canTraverseSubmerged = true;
+            }
+            else
+            {
+                AttributeInstance attribute = Db.Get().Attributes.MaxUnderwaterTravelCost.Lookup(navigator);
+                canTraverseSubmerged = attribute == null;
+            }
+            ownGrid = navigator.NavGrid != null && navigator.NavGrid.id == WorkerClimbOption.GridId;
+            hasDock = false;
+            RemoteWorkerSM worker = navigator.GetComponent<RemoteWorkerSM>();
+            RemoteWorkerDock dock = worker != null ? worker.HomeDepot : null;
+            if (dock != null)
+            {
+                int cell = Grid.PosToCell(dock);
+                if (Grid.IsValidCell(cell))
+                {
+                    Grid.CellToXY(cell, out dockX, out dockY);
+                    hasDock = true;
+                }
+            }
+        }
+
+        public override bool TraversePath(ref PathFinder.PotentialPath path, int from_cell, NavType from_nav_type, int cost, int transition_id, bool submerged)
+        {
+            if (submerged && !canTraverseSubmerged)
+            {
+                return false;
+            }
+            if (hasDock)
+            {
+                Grid.CellToXY(path.cell, out int x, out int y);
+                if (x < dockX - WorkerClimbOption.Range || x > dockX + WorkerClimbOption.Range
+                    || y < dockY - WorkerClimbOption.Range || y > dockY + WorkerClimbOption.Range)
+                {
+                    return false;
+                }
+            }
+            if (!ownGrid)
+            {
+                return true;
+            }
+            if (WorkerClimbOption.IsPoleUp(transition_id))
+            {
+                return false;
+            }
+            // 复制人的网格把「关着但能开的门」算作能走；作业机不会开门，所以这种格子不走也不跳过去。
+            if (Grid.Solid[path.cell])
+            {
+                return false;
+            }
+            CellOffset[] voidOffsets = navigator.NavGrid.transitions[transition_id].voidOffsets;
+            for (int i = 0; i < voidOffsets.Length; i++)
+            {
+                int cell = Grid.OffsetCell(from_cell, voidOffsets[i]);
+                if (Grid.IsValidCell(cell) && Grid.Solid[cell])
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        public override PathFinderAbilities Clone()
+        {
+            return new WorkerClimbAbilities(navigator)
+            {
+                prefabInstanceID = prefabInstanceID,
+                canTraverseSubmerged = canTraverseSubmerged,
+                hasDock = hasDock,
+                dockX = dockX,
+                dockY = dockY,
+                ownGrid = ownGrid
+            };
+        }
+
+        public override void RecycleClone()
+        {
+        }
+    }
+
+    /// <summary>
+    /// 作业机每走一步时：梯子、滑竿上的速度按复制人的比例换算；爬 / 跳额外扣电。
+    /// </summary>
+    internal sealed class WorkerClimbLayer : TransitionDriver.OverrideLayer
+    {
+        private readonly RemoteWorkerCapacitor power;
+
+        public WorkerClimbLayer(Navigator navigator)
+            : base(navigator)
+        {
+            power = navigator.GetComponent<RemoteWorkerCapacitor>();
+        }
+
+        public override void BeginTransition(Navigator navigator, Navigator.ActiveTransition transition)
+        {
+            base.BeginTransition(navigator, transition);
+            bool onPole = transition.start == NavType.Pole || transition.end == NavType.Pole;
+            bool slide = onPole && transition.y < 0 && transition.x == 0;
+            bool vertical = transition.x == 0 && transition.start == transition.end
+                && (transition.start == NavType.Ladder || transition.start == NavType.Pole);
+            if (vertical)
+            {
+                if (slide)
+                {
+                    transition.speed *= WorkerClimbOption.PoleSlideSpeedFactor;
+                }
+                else
+                {
+                    transition.speed *= WorkerClimbOption.LadderSpeedFactor;
+                    // 塑料梯子之类的快慢倍率，和复制人一样吃。
+                    GameObject building = Grid.Objects[Grid.PosToCell(navigator), 1];
+                    Ladder ladder = building != null ? building.GetComponent<Ladder>() : null;
+                    if (ladder != null)
+                    {
+                        float multiplier = transition.y < 0 ? ladder.downwardsMovementSpeedMultiplier : ladder.upwardsMovementSpeedMultiplier;
+                        transition.speed *= multiplier;
+                        transition.animSpeed *= multiplier;
+                    }
+                }
+            }
+            bool plainWalk = transition.start == NavType.Floor && transition.end == NavType.Floor && transition.y == 0
+                && (transition.x == 1 || transition.x == -1);
+            if (!plainWalk && !slide && power != null)
+            {
+                power.ApplyDeltaEnergy(-WorkerClimbOption.ClimbEnergy);
+            }
+        }
+    }
+}

@@ -39,6 +39,11 @@ namespace MultiDockController
         [JsonProperty]
         public bool InheritOperatorAttributes { get; set; } = false;
 
+        /// <summary>#20：作业机像复制人一样走（爬梯子、滑竿、翻两格、跨空隙），范围 25×25。</summary>
+        [Option(Key + "WORKER_CLIMBS", Key + "WORKER_CLIMBS_TOOLTIP", Key + "CATEGORY_WORKER")]
+        [JsonProperty]
+        public bool WorkerClimbs { get; set; } = false;
+
         private static PlusOptions instance;
 
         /// <summary>当前生效的设置（游戏启动时读一次；改了要重启才生效）。</summary>

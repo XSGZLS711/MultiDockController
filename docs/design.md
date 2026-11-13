@@ -139,6 +139,17 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 | P3 | `RemoteWorkTerminalSidescreen.GetTitle` 前缀 | 标题改成「远程控制器 · 作业坞」 |
 | P4 | `RemoteWorkTerminalSM.States.HasAssignedDock` 后缀 | 本 mod 管的控制器一律算「有坞」：空闲时 `CurrentDock` 为 null 也保持在线，不出原版红色「没有作业坞」警告 |
 
+「作业机像复制人一样走」（#20，开关关着时这些补丁都不改任何东西）另有 6 个：
+
+| # | 补丁 | 作用 |
+|---|---|---|
+| P20a | `GameNavGrids` 构造函数后缀 | 从复制人的 `MinionNavGrid` 里筛出地面 / 梯子 / 滑竿之间的走法，另建一张 `RcPlusRemoteWorkerNavGrid` |
+| P20b | `RemoteWorkerConfig.CreatePrefab` 后缀 | 作业机改用这张网格，探测窗口放大到 ±24，动画列表补上 `anim_loco_firepole_kanim` |
+| P20c | `RemoteWorkerConfig.OnPrefabInit` 后缀 | 寻路能力换成 `WorkerClimbAbilities`：以坞为中心 25×25 的方框、滑竿只能往下、不过关着的门 |
+| P20d | `RemoteWorkerConfig.OnSpawn` 后缀 | 加 `WorkerClimbLayer`：爬 / 跳额外扣电，梯子和滑竿上的速度按复制人的比例 |
+| P20e | `RemoteWorkerDockConfig.AddVisualizer` 后缀（私有方法，按名字找） | 范围显示改成 25×25 |
+| P20f | `RemoteWorkerDockConfig.DockPathBlockingCB` 前缀 | 范围显示整块都亮 |
+
 其余功能都不靠补丁（右下角模式按钮也不靠补丁，是组件自己订阅 `RefreshUserMenu` 加的）：
 - 调度用 `ISim1000ms`。
 - 会话结束用 `OnWorkableEventCB`。
@@ -152,7 +163,7 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 - 不打断正在进行的任务。高优先级的活要等当前这一单结束。
 - 只要高优先级的活源源不断，低优先级的就一直等，和复制人自己挑活一样。
 - 控制器比坞多时，多出来的控制器没有坞，会显示原版的「没有作业坞」。
-- 只在同一个星球内调度。每个坞仍然只能做自己同一行、左右 12 格以内的活。
+- 只在同一个星球内调度。每个坞仍然只能做自己同一行、左右 12 格以内的活（打开 #20 的开关后是以坞为中心 25×25 的方框内、机器人走得到的活）。
 - 第 3 步是每秒一次的选择，复制人去领活的那一刻，池子可能已经有变化。最坏的结果是这次领的不是全局最高的那件，或者这一秒没派出活，下一秒会自己纠正。
 
 ---

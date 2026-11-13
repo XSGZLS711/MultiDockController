@@ -104,4 +104,54 @@ namespace MultiDockController
             }
         }
     }
+
+    /// <summary>#20：登记作业机自己的寻路网格（从复制人的网格里筛出地面 / 梯子 / 滑竿的走法）。</summary>
+    [HarmonyPatch(typeof(GameNavGrids), MethodType.Constructor, typeof(Pathfinding))]
+    internal static class GameNavGrids_Ctor_Patch
+    {
+        private static void Postfix(GameNavGrids __instance, Pathfinding pathfinding) => WorkerClimbOption.CreateGrid(__instance, pathfinding);
+    }
+
+    /// <summary>#20：作业机 prefab 换寻路网格、放大探测窗口、补滑竿动画。</summary>
+    [HarmonyPatch(typeof(RemoteWorkerConfig), nameof(RemoteWorkerConfig.CreatePrefab))]
+    internal static class RemoteWorkerConfig_CreatePrefab_Patch
+    {
+        private static void Postfix(GameObject __result) => WorkerClimbOption.AdjustPrefab(__result);
+    }
+
+    /// <summary>#20：作业机的寻路能力（方框范围、滑竿只能往下、不过关着的门）。</summary>
+    [HarmonyPatch(typeof(RemoteWorkerConfig), nameof(RemoteWorkerConfig.OnPrefabInit))]
+    internal static class RemoteWorkerConfig_OnPrefabInit_Patch
+    {
+        private static void Postfix(GameObject go) => WorkerClimbOption.SetAbilities(go);
+    }
+
+    /// <summary>#20：作业机爬 / 跳时额外扣电，梯子和滑竿上的速度按复制人的比例。</summary>
+    [HarmonyPatch(typeof(RemoteWorkerConfig), nameof(RemoteWorkerConfig.OnSpawn))]
+    internal static class RemoteWorkerConfig_OnSpawn_Patch
+    {
+        private static void Postfix(GameObject go) => WorkerClimbOption.AddTransitionLayer(go);
+    }
+
+    /// <summary>#20：作业坞的范围显示改成 25×25 的方框（建造预览、施工中、建成后都走这个方法）。</summary>
+    [HarmonyPatch(typeof(RemoteWorkerDockConfig), "AddVisualizer")]
+    internal static class RemoteWorkerDockConfig_AddVisualizer_Patch
+    {
+        private static void Postfix(GameObject prefab) => WorkerClimbOption.AdjustVisualizer(prefab);
+    }
+
+    /// <summary>#20：原版只亮「坞那一行里站得住的格子」；方框范围下整块都亮。</summary>
+    [HarmonyPatch(typeof(RemoteWorkerDockConfig), nameof(RemoteWorkerDockConfig.DockPathBlockingCB))]
+    internal static class RemoteWorkerDockConfig_DockPathBlockingCB_Patch
+    {
+        private static bool Prefix(ref bool __result)
+        {
+            if (!WorkerClimbOption.Enabled)
+            {
+                return true;
+            }
+            __result = false;
+            return false;
+        }
+    }
 }
