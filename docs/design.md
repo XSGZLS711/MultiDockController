@@ -292,6 +292,17 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   - P22a `GeneratedBuildings.LoadGeneratedBuildings` 后缀：给名单里的设备 prefab 挂组件（开关关着不挂）。
   - P22b `StandardChoreBase` 所有构造函数后缀：活建好后按类型和所在物体找组件记下来。开关关着时第一行就返回。
 
+### 7.3.1 #57 作业机收获农作物
+
+- **原版**：`Harvestable` 成熟后（或玩家标记收获）建 `WorkChore<Harvestable>(ChoreTypes.Harvest)`，无技能要求、10 秒；`OnCompleteWork` 记 `completed_by` 后触发 1272413801，`Crop` 在植物位置生成收获物（掉地上，由搬运工搬走，复制人也一样）。
+- **做法**：沿用 7.3：`EntityConfigManager.LoadGeneratedEntities` 之后给所有带 `Harvestable` 的 prefab 挂 `RemoteOperableDevice`（活类型 `Harvest`）。植物还有 `Uprootable` 等别的 Workable，所以 `RemoteOperableDevice.Approachable` 有 `Harvestable` 时用它。
+- **原版空引用**（收获者是作业机时）：`PlantFiberProducer.OnHarvest` 取 `completed_by.GetComponent<MinionResume>()`；`SeedProducer.CropPickedInternal` 取 `worker.GetComponent<AttributeConverters>()`。作业机两个都没有。
+- **新增补丁**：
+  - P57a `EntityConfigManager.LoadGeneratedEntities` 后缀：给能收获的植物挂组件。
+  - P57b `PlantFiberProducer.OnHarvest` 前缀：收获者是作业机时，技能按大肥鱼（`HologramAbility.HasPerk`）或控制器上的复制人（`HomeDepot.GetActiveTerminalWorker()` 的 `MinionResume`）判断。
+  - P57c `SeedProducer.CropPickedInternal` 前缀：收获者是作业机时，照原版逻辑重算，属性用 `RemoteWorker.GetAttributeConverter`（已按大肥鱼 / 操作者给）。
+- 只做收获，不做照料作物（Lucian 选定）。
+
 ### 7.4 #24 作业机戴技能帽
 
 - **要哪个技能**：先看 `Workable.requiredSkillPerk`，空的话再看作业机当前这件活的 `HasSkillPerk` 前置条件的参数（电控站、农业站是这样加的）。
