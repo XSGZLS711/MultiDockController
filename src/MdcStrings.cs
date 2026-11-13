@@ -91,13 +91,13 @@ namespace MultiDockController
 
         public static class HOLOGRAM
         {
-            public static LocString RUNNING = "Big Fat Fish: operating";
-            public static LocString RUNNING_TOOLTIP = "A hologram is operating this controller in place of a Duplicant.\nIt has every skill any Duplicant has (including bionic boosters), and each attribute equals the best Duplicant's.\nIt eats three meals a day (breakfast, lunch, dinner), 4 Data Banks each; a meal keeps it working until the next one.\n{Disks} Data Banks left.";
-            public static LocString BEST_ATTRIBUTE = "Big Fat Fish (best Duplicant)";
-            public static LocString READY = "Big Fat Fish: standing by";
-            public static LocString READY_TOOLTIP = "While this controller has Data Banks, the hologram operates it and Duplicants don't need to come.\nIt eats three meals a day, 4 Data Banks each.\n{Disks} Data Banks left.";
-            public static LocString NO_DISKS = "Big Fat Fish: out of rice";
-            public static LocString NO_DISKS_TOOLTIP = "No Data Banks left for the next meal, so the hologram can't work; Duplicants operate this controller as usual.\nIt eats three meals a day, 4 Data Banks each.";
+            public static LocString RUNNING = "Agent: operating";
+            public static LocString RUNNING_TOOLTIP = "A hologram Agent is operating this controller in place of a Duplicant.\nIt has every skill any Duplicant has (including bionic boosters), and each attribute equals the best Duplicant's.\nIt refills its tokens three times a day (morning, noon, evening), 4 Data Banks each; one refill keeps it working until the next.\n{Disks} Data Banks left.";
+            public static LocString BEST_ATTRIBUTE = "Agent (best Duplicant)";
+            public static LocString READY = "Agent: standing by";
+            public static LocString READY_TOOLTIP = "While this controller has Data Banks, the hologram Agent operates it and Duplicants don't need to come.\nIt refills its tokens three times a day, 4 Data Banks each.\n{Disks} Data Banks left.";
+            public static LocString NO_DISKS = "Agent: out of tokens";
+            public static LocString NO_DISKS_TOOLTIP = "No Data Banks left for the next token refill, so the Agent can't work; Duplicants operate this controller as usual.\nIt refills its tokens three times a day, 4 Data Banks each.";
         }
 
         public static class DOCK_STATUS
