@@ -8,8 +8,12 @@ namespace MultiDockController
 {
     public sealed class Mod : UserMod2
     {
+        /// <summary>有些补丁要等游戏加载完语言之后再打（见 DoorPermission.PatchSideScreen），所以把 Harmony 留着。</summary>
+        internal static Harmony HarmonyInstance { get; private set; }
+
         public override void OnLoad(Harmony harmony)
         {
+            HarmonyInstance = harmony;
             MdcStrings.Register();
             PUtil.InitLibrary();
             new POptions().RegisterOptions(this, typeof(PlusOptions));

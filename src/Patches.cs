@@ -120,14 +120,14 @@ namespace MultiDockController
         private static void Postfix(GameObject __result) => WorkerClimbOption.AdjustPrefab(__result);
     }
 
-    /// <summary>#20：作业机的寻路能力（方框范围、滑竿只能往下、不过关着的门）。</summary>
+    /// <summary>#20：作业机的寻路能力（方框范围、滑竿只能往下、锁住的门不过）。</summary>
     [HarmonyPatch(typeof(RemoteWorkerConfig), nameof(RemoteWorkerConfig.OnPrefabInit))]
     internal static class RemoteWorkerConfig_OnPrefabInit_Patch
     {
         private static void Postfix(GameObject go) => WorkerClimbOption.SetAbilities(go);
     }
 
-    /// <summary>#20：作业机爬 / 跳时额外扣电，梯子和滑竿上的速度按复制人的比例。</summary>
+    /// <summary>#20：作业机爬 / 跳时额外扣电，梯子和滑竿上的速度按复制人的比例；#40：会开门。</summary>
     [HarmonyPatch(typeof(RemoteWorkerConfig), nameof(RemoteWorkerConfig.OnSpawn))]
     internal static class RemoteWorkerConfig_OnSpawn_Patch
     {

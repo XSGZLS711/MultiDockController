@@ -12,7 +12,7 @@ namespace MultiDockController
     ///
     /// 这里不另画一套，只换掉这个回调的判断：从坞所在的格子出发，沿作业机自己那张寻路网格
     /// （<see cref="WorkerClimbOption.GridId"/>）的走法做一次广度优先搜索，规则和
-    /// <see cref="WorkerClimbAbilities.TraversePath"/> 一样（25×25 方框、滑竿只下不上、关着的门不过），
+    /// <see cref="WorkerClimbAbilities.TraversePath"/> 一样（25×25 方框、滑竿只下不上、锁住的门不过、门的访问权限），
     /// 走得到的格子亮，其余不亮。
     ///
     /// 原点和 RangeVisualizerEffect 取法一样：先看选中的东西，再看建造预览。
@@ -107,6 +107,12 @@ namespace MultiDockController
                     {
                         continue;
                     }
+                    // #40：门的访问权限也算进去，和寻路（WorkerClimbAbilities.TraversePath）查的一样。
+                    if (!DoorPermission.IsAccessPermitted(link.link, fromCell, fromType)
+                        || !DoorPermission.AreVoidCellsPermitted(grid, fromCell, link.transitionId, fromType))
+                    {
+                        continue;
+                    }
                     Enqueue(link.link, link.endNavType, grid);
                 }
             }
@@ -118,7 +124,7 @@ namespace MultiDockController
             {
                 return;
             }
-            if (Grid.Solid[cell])
+            if (WorkerClimbAbilities.IsWall(cell))
             {
                 return;
             }

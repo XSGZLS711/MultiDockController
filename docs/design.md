@@ -145,8 +145,8 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 |---|---|---|
 | P20a | `GameNavGrids` 构造函数后缀 | 从复制人的 `MinionNavGrid` 里筛出地面 / 梯子 / 滑竿之间的走法，另建一张 `RcPlusRemoteWorkerNavGrid` |
 | P20b | `RemoteWorkerConfig.CreatePrefab` 后缀 | 作业机改用这张网格，探测窗口放大到 ±24，动画列表补上 `anim_loco_firepole_kanim` |
-| P20c | `RemoteWorkerConfig.OnPrefabInit` 后缀 | 寻路能力换成 `WorkerClimbAbilities`：以坞为中心 25×25 的方框、滑竿只能往下、不过关着的门 |
-| P20d | `RemoteWorkerConfig.OnSpawn` 后缀 | 加 `WorkerClimbLayer`：爬 / 跳额外扣电，梯子和滑竿上的速度按复制人的比例 |
+| P20c | `RemoteWorkerConfig.OnPrefabInit` 后缀 | 寻路能力换成 `WorkerClimbAbilities`：以坞为中心 25×25 的方框、滑竿只能往下、会开门（#40），锁住的门不过 |
+| P20d | `RemoteWorkerConfig.OnSpawn` 后缀 | 加 `WorkerClimbLayer`：爬 / 跳额外扣电，梯子和滑竿上的速度按复制人的比例；#40 起再加原版的 `DoorTransitionLayer`（走到门前先开门） |
 | P20e | `RemoteWorkerDockConfig.AddVisualizer` 后缀（私有方法，按名字找） | 范围显示改成 25×25 |
 | P20f | `RemoteWorkerDockConfig.DockPathBlockingCB` 前缀 | 范围显示只亮作业机从坞出发真能走到的格子（#31，`ReachableRangeView`，和寻路共用 `WorkerClimbAbilities.CanStep`） |
 
@@ -154,8 +154,8 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 
 | # | 补丁 | 作用 |
 |---|---|---|
-| P35a | `GridRestrictionSerializer.OnPrefabInit` 后缀 | 门禁编号表（私有字段 `tagToId`）里给 `GameTags.Robots.Models.RemoteWorker` 登记编号 -711（存档里存的就是这个数，不能改）；原版已登记过就不动 |
-| P35b | `AccessControlSideScreen.PopulateRows` 后缀（私有方法） | DLC3 开着时，「机器人」分组在原版三行后面多列一行作业机，调原版私有的 `ConfigureRow(object)` 生成 |
+| P35a | `GridRestrictionSerializer.OnPrefabInit` 后缀 | 门禁编号表（私有字段 `tagToId`）里给 `GameTags.Robots.Models.RemoteWorker` 登记编号 -711，并在这里调 `DoorPermission.PatchSideScreen()` 打 P35b（存档里存的就是这个数，不能改）；原版已登记过就不动 |
+| P35b | `AccessControlSideScreen.PopulateRows` 后缀（私有方法）；**不用特性，进存档时手动 `harmony.Patch`，只打一次**（#40） | DLC3 开着时，「机器人」分组在原版三行后面多列一行作业机，调原版私有的 `ConfigureRow(object)` 生成，再把图标换成作业机的头（`head_swap_kanim` 的 `headshape_006`；作业机自己的动画里没有 `ui` 图）。不能在 mod 加载时打：这个类的静态字段 `categoryNames` 初始化时把分组名拷成字符串，打补丁会触发静态初始化，而那时语言还没加载（`Localization.Initialize` 比 `OnAllModsLoaded` 还晚），表头就成了英文 |
 | P35c | `RemoteWorkerConfig.OnPrefabInit` 后缀（低优先级） | 没开「像复制人一样走」时，寻路能力从 `CreaturePathFinderAbilities` 换成原版机器人的 `RobotPathFinderAbilities`（会查门禁） |
 
 其余功能都不靠补丁（右下角模式按钮也不靠补丁，是组件自己订阅 `RefreshUserMenu` 加的）：

@@ -48,6 +48,56 @@ namespace MultiDockController
             table.Add(new KeyValuePair<Tag, int>(WorkerTag, RemoteWorkerId));
         }
 
+        private static Sprite workerIcon;
+
+        /// <summary>
+        /// 权限面板里作业机那一行的图标：作业机的头（原版贴图 head_swap_kanim 里的 headshape_006，作业机本体用的就是它）。
+        /// 作业机自己的动画里没有 ui 图，原版的 Def.GetUISprite 取不到。取不到头时退回作业坞的图标。
+        /// 只传动画名不传 symbol 名：原版的图标缓存不看 symbol 名，这样缓存的键才是唯一的。
+        /// </summary>
+        public static Sprite WorkerIcon()
+        {
+            if (workerIcon != null)
+            {
+                return workerIcon;
+            }
+            Sprite unknown = Assets.GetSprite("unknown");
+            KAnimFile heads = Assets.GetAnim("head_swap_kanim");
+            Sprite sprite = heads != null ? Def.GetUISpriteFromMultiObjectAnim(heads, "headshape_006") : null;
+            if (sprite == null || sprite == unknown)
+            {
+                GameObject dock = Assets.GetPrefab(RemoteWorkerDockConfig.ID);
+                sprite = dock != null ? Def.GetUISprite(dock)?.first : null;
+            }
+            if (sprite != null && sprite != unknown)
+            {
+                workerIcon = sprite;
+            }
+            return sprite;
+        }
+
+        private static bool sideScreenPatched;
+
+        /// <summary>
+        /// 给门的权限面板打补丁。进存档时才调用（这时语言已经加载完），只打一次。
+        /// 为什么不在 mod 加载时打，见 <see cref="AccessControlSideScreen_PopulateRows_Patch"/>。
+        /// </summary>
+        public static void PatchSideScreen()
+        {
+            if (sideScreenPatched || Mod.HarmonyInstance == null)
+            {
+                return;
+            }
+            sideScreenPatched = true;
+            System.Reflection.MethodInfo target = AccessTools.Method(typeof(AccessControlSideScreen), "PopulateRows");
+            if (target == null)
+            {
+                Debug.LogWarning("[RemoteControllerPlus] door permission: AccessControlSideScreen.PopulateRows not found");
+                return;
+            }
+            Mod.HarmonyInstance.Patch(target, postfix: new HarmonyMethod(typeof(AccessControlSideScreen_PopulateRows_Patch), nameof(AccessControlSideScreen_PopulateRows_Patch.Postfix)));
+        }
+
         /// <summary>从 from_cell 走到 cell，门禁放不放作业机过去。</summary>
         public static bool IsAccessPermitted(int cell, int from_cell, NavType from_nav_type)
         {
@@ -83,23 +133,51 @@ namespace MultiDockController
     [HarmonyPatch(typeof(GridRestrictionSerializer), "OnPrefabInit")]
     internal static class GridRestrictionSerializer_OnPrefabInit_Patch
     {
-        private static void Postfix(GridRestrictionSerializer __instance) => DoorPermission.Register(__instance);
+        private static void Postfix(GridRestrictionSerializer __instance)
+        {
+            DoorPermission.Register(__instance);
+            DoorPermission.PatchSideScreen();
+        }
     }
 
-    /// <summary>#35：门的权限面板「机器人」分组里，在原版三种机器人后面多列一行作业机（作业机是 DLC3 的东西，和原版一样按 DLC 判断）。</summary>
-    [HarmonyPatch(typeof(AccessControlSideScreen), "PopulateRows")]
+    /// <summary>
+    /// #35：门的权限面板「机器人」分组里，在原版三种机器人后面多列一行作业机（作业机是 DLC3 的东西，和原版一样按 DLC 判断）。
+    ///
+    /// #40：这个补丁不能用 [HarmonyPatch] 特性在 mod 加载时打。AccessControlSideScreen 有个静态字段
+    /// categoryNames，初始化时把分组名（LocString）拷成字符串；给这个类打补丁会触发它的静态初始化，
+    /// 而 mod 加载时游戏还没加载语言，分组表头就永远是英文。所以等进了存档（语言早就加载完）再手动打，
+    /// 见 <see cref="DoorPermission.PatchSideScreen"/>。
+    /// </summary>
     internal static class AccessControlSideScreen_PopulateRows_Patch
     {
         private static readonly System.Reflection.MethodInfo ConfigureRow =
             AccessTools.Method(typeof(AccessControlSideScreen), "ConfigureRow", new[] { typeof(object) });
 
-        private static void Postfix(AccessControlSideScreen __instance)
+        private static readonly System.Reflection.FieldInfo RobotRows =
+            AccessTools.Field(typeof(AccessControlSideScreen), "robotRows");
+
+        internal static void Postfix(AccessControlSideScreen __instance)
         {
             if (ConfigureRow == null || !Game.IsDlcActiveForCurrentSave(DlcManager.DLC3_ID))
             {
                 return;
             }
-            ConfigureRow.Invoke(__instance, new object[] { GameTags.Robots.Models.RemoteWorker });
+            Tag tag = GameTags.Robots.Models.RemoteWorker;
+            ConfigureRow.Invoke(__instance, new object[] { tag });
+            // 原版按 Def.GetUISprite(tag) 取图标，作业机没有 ui 图，取到的是空的；换成我们挑的图。
+            Sprite icon = DoorPermission.WorkerIcon();
+            if (icon == null || !(RobotRows?.GetValue(__instance) is Dictionary<Tag, GameObject> rows)
+                || !rows.TryGetValue(tag, out GameObject row) || row == null)
+            {
+                return;
+            }
+            HierarchyReferences refs = row.GetComponent<HierarchyReferences>();
+            RectTransform slot = refs != null ? refs.GetReference<RectTransform>("Icon") : null;
+            UnityEngine.UI.Image image = slot != null ? slot.GetComponent<UnityEngine.UI.Image>() : null;
+            if (image != null)
+            {
+                image.sprite = icon;
+            }
         }
     }
 
