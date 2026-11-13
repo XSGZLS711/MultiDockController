@@ -92,12 +92,12 @@ namespace MultiDockController
         public static class HOLOGRAM
         {
             public static LocString RUNNING = "Agent: operating";
-            public static LocString RUNNING_TOOLTIP = "The Agent is operating this controller instead of a Duplicant. It eats 12 Data Banks a day as tokens; {Disks} left."
+            public static LocString RUNNING_TOOLTIP = "The Agent is operating this controller instead of a Duplicant. It eats 12 Data Banks a day as tokens; {Disks} left.";
             public static LocString BEST_ATTRIBUTE = "Agent (best Duplicant)";
             public static LocString READY = "Agent: standing by";
-            public static LocString READY_TOOLTIP = "While there are Data Banks, the Agent operates this controller and Duplicants stay away. {Disks} left."
+            public static LocString READY_TOOLTIP = "While there are Data Banks, the Agent operates this controller and Duplicants stay away. {Disks} left.";
             public static LocString NO_DISKS = "Agent: out of tokens";
-            public static LocString NO_DISKS_TOOLTIP = "Out of Data Banks, so Duplicants operate this controller as usual."
+            public static LocString NO_DISKS_TOOLTIP = "Out of Data Banks, so Duplicants operate this controller as usual.";
         }
 
         public static class DOCK_STATUS
