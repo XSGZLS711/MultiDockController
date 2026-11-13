@@ -75,8 +75,11 @@ namespace MultiDockController
                 }
             }
             NavGrid.Transition[] transitions = picked.ToArray();
-            // 占位和原版作业机一样是 1 格（原版 WalkerBabyNavGrid 也是 1×1），原来能走的地方现在都还能走。
-            CellOffset[] bounding = { new CellOffset(0, 0) };
+            // 占位和复制人一样是 1×2（#53）：作业机的身体本来就和复制人一样高（原版 KBoxCollider2D 1×2），
+            // 原版 WalkerBabyNavGrid 是 1×1，只会平走时问题不大；会爬会跳以后，1×1 让它能站进只有一格高的地方，
+            // 头卡进上面的砖里（窗户砖透明，看着像穿过去），也能钻进地板里的通风口这种一格高的坑。
+            // 复制人的这些走法本来就是按 1×2 的身体配的（跳跃时头顶那格不在 voidOffsets 里，靠占位挡）。
+            CellOffset[] bounding = { new CellOffset(0, 0), new CellOffset(0, 1) };
             NavGrid grid = new NavGrid(GridId, transitions, grids.DuplicantGrid.navTypeData, bounding, new NavTableValidator[]
             {
                 new GameNavGrids.FloorValidator(is_dupe: true),
