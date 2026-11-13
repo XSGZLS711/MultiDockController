@@ -4,7 +4,7 @@ using UnityEngine;
 namespace MultiDockController
 {
     /// <summary>
-    /// #18 啾啾常驻控制器：有数据磁盘时她一直待在控制器上，没活就摘了头盔待机，有活戴上头盔操作，每半个周期吃一个米团，
+    /// #18 啾啾常驻控制器：有数据磁盘时她一直待在控制器上，没活就摘了头盔待机，有活戴上头盔操作，一天吃三顿米团（#46），
     /// 磁盘用完挥挥手化成蓝光回到屏幕里，屏幕上留一只睡着的小鲸鱼。
     ///
     /// 画面：全部是 tools/whale-vec 用代码画好、导出的逐帧动画（mod 自带的 rcplus_jiujiu_*_kanim，一个 kanim 一张图集），
@@ -14,7 +14,7 @@ namespace MultiDockController
     /// 状态（都是播完一段动画再决定下一段，所以衔接处的姿势都对得上）：
     ///   不在 → 屏幕里的小鲸鱼醒来(wake) → 蓝光飞到台子上展开成她(enter) → 待机(idle_a/b/c/d 轮着播)
     ///   待机 → 有活：戴头盔(helmet_on) → 操作(loop_1..5 随机) → 没活了再多待几秒 → 摘头盔(helmet_off) → 待机
-    ///   待机 → 到点：吃米团(eat) → 待机。吃的时候不接新活（HoldsNewJobs），手上有活就做完再吃。
+    ///   待机 → 到饭点：吃米团(eat) → 待机。吃的时候不接新活（HoldsNewJobs），手上有活就做完再吃。
     ///   待机 → 没磁盘了：挥手(bye) → 化成蓝光(exit) → 飞回屏幕(exit_orb) → 不在，屏幕上是睡着的小鲸鱼(settle → mon_sleep)
     ///
     /// 控制器自己的动画由这里带着播（她的动画是按原版每一帧对好位置的）：
@@ -23,7 +23,8 @@ namespace MultiDockController
     ///
     /// 复制人来接手：马上把她撤掉，控制器交还给原版。
     /// 不存档：读档后从「不在」开始，有磁盘就重新登场一次。
-    /// 吃米团只是演出，不额外扣磁盘；按游戏时钟每半个周期一次（每台控制器错开几十秒），她不在的时候错过的不补。
+    /// #46 一日三餐：每顿就是吃一个米团，开吃时由 HologramOperator.EatMeal 扣这一顿的磁盘（饭点见 Meals）。
+    /// 吃到第几顿记在 HologramOperator 里（存档）。错过的顿不补，但这一顿还没吃时她一回来就先吃。
     /// </summary>
     internal sealed class WhaleGirlView
     {
@@ -46,8 +47,6 @@ namespace MultiDockController
 
         /// <summary>活干完以后头盔再戴这么多秒，接连有活时不用反复摘戴。</summary>
         private const float LingerSeconds = 6f;
-        /// <summary>每隔这么多秒（游戏时间）吃一次：半个周期。</summary>
-        private const float EatInterval = 300f;
         /// <summary>为了让她吃米团最多把新活压这么多秒，超过就不吃了（正常十来秒就吃完）。</summary>
         private const float MaxHoldSeconds = 25f;
 
@@ -94,6 +93,7 @@ namespace MultiDockController
         private enum State { Absent, Waking, Entering, Idle, HelmetOn, Working, HelmetOff, Eating, Bye, Exiting, ExitOrb }
 
         private readonly RemoteWorkTerminal terminal;
+        private readonly HologramOperator owner;
         private readonly KBatchedAnimController building;
         private readonly Dictionary<string, KBatchedAnimController> controllers = new Dictionary<string, KBatchedAnimController>();
         private readonly HashSet<KBatchedAnimController> helmetReady = new HashSet<KBatchedAnimController>();
@@ -113,27 +113,34 @@ namespace MultiDockController
         private bool wantPresent;
         private bool wantWork;
         private float lastWorkTime = float.NegativeInfinity;
-        private int lastEatSlot;
+        /// <summary>这一顿等太久没吃上（比如她正在退场）：不再为它压新活，等她下次空下来再吃。</summary>
+        private int holdSkippedSlot = int.MinValue;
         private float holdSince = -1f;
         /// <summary>控制器的动画现在归这里管（复制人接手后交还）。</summary>
         private bool ownsBuilding;
         /// <summary>正在自己切动画：这时候收到的「播完了」是被打断的那一段，不算。</summary>
         private bool switching;
 
-        public WhaleGirlView(RemoteWorkTerminal terminal)
+        public WhaleGirlView(RemoteWorkTerminal terminal, HologramOperator owner)
         {
             this.terminal = terminal;
+            this.owner = owner;
             building = terminal != null ? terminal.GetComponent<KBatchedAnimController>() : null;
             available = building != null && AssetsPresent();
-            eatOffset = terminal != null ? Mathf.Abs(Grid.PosToCell(terminal.transform.GetPosition())) % 37 : 0f;
-            lastEatSlot = EatSlot(Now());
+            eatOffset = Meals.Offset(terminal);
+        }
+
+        /// <summary>她的动画素材都在、能播。</summary>
+        public bool Available => available;
+
+        /// <summary>#46：这一顿还没吃。</summary>
+        private bool Hungry(float now)
+        {
+            return owner != null && EatSlot(now) != owner.LastMealSlot;
         }
 
         /// <summary>为了让她吃米团，先别接新活：正在吃，或者到点了、手上没活。</summary>
         public bool HoldsNewJobs { get; private set; }
-
-        /// <summary>#44：到吃米团的点了（她在控制器上）。全息在两单之间原地等时看这个，到点就收工让她去吃。</summary>
-        public bool WantsToEat => available && state != State.Absent && EatSlot(Now()) != lastEatSlot;
 
         /// <summary>每秒调一次。present：该不该在控制器上；working：全息现在是不是在干活。</summary>
         public void Tick(bool present, bool working)
@@ -159,8 +166,7 @@ namespace MultiDockController
             switch (state)
             {
                 case State.Absent:
-                    // 她不在的时候错过的米团不补。
-                    lastEatSlot = EatSlot(now);
+                    // #46：她不在的时候错过的顿不补；回来时这一顿还没吃就先吃（Decide）。
                     if (present || working)
                     {
                         StartWaking();
@@ -290,10 +296,15 @@ namespace MultiDockController
                 PlayClip("helmet_on");
                 return;
             }
-            int slot = EatSlot(now);
-            if (slot != lastEatSlot)
+            if (Hungry(now))
             {
-                lastEatSlot = slot;
+                if (!owner.EatMeal(EatSlot(now)))
+                {
+                    // 刚好一张都不剩了（磁盘被拿走）：这一顿吃不上，退场。
+                    state = State.Bye;
+                    PlayClip("bye");
+                    return;
+                }
                 state = State.Eating;
                 PlayClip("eat");
                 return;
@@ -345,7 +356,7 @@ namespace MultiDockController
             }
             float now = Now();
             // 没磁盘了、或者该吃米团了：手上这件做完就摘头盔，不再多待。
-            return wantPresent && EatSlot(now) == lastEatSlot && now - lastWorkTime < LingerSeconds;
+            return wantPresent && !Hungry(now) && now - lastWorkTime < LingerSeconds;
         }
 
         private void PlayLoop()
@@ -384,7 +395,7 @@ namespace MultiDockController
         private void UpdateHold(float now)
         {
             bool hold = state == State.Eating
-                || (state != State.Absent && !wantWork && wantPresent && EatSlot(now) != lastEatSlot);
+                || (state != State.Absent && !wantWork && wantPresent && Hungry(now) && EatSlot(now) != holdSkippedSlot);
             if (hold)
             {
                 if (holdSince < 0f)
@@ -393,8 +404,8 @@ namespace MultiDockController
                 }
                 else if (now - holdSince > MaxHoldSeconds)
                 {
-                    // 等太久了（比如她正在退场）：这一顿不吃了，别耽误干活。
-                    lastEatSlot = EatSlot(now);
+                    // 等太久了（比如她正在退场）：先不为这一顿压活，别耽误干活；她下次空下来还会去吃。
+                    holdSkippedSlot = EatSlot(now);
                     hold = false;
                     holdSince = -1f;
                 }
@@ -632,12 +643,12 @@ namespace MultiDockController
 
         private int EatSlot(float now)
         {
-            return Mathf.FloorToInt((now - eatOffset) / EatInterval);
+            return Meals.Slot(now, eatOffset);
         }
 
         private static float Now()
         {
-            return GameClock.Instance != null ? GameClock.Instance.GetTime() : Time.time;
+            return Meals.Now();
         }
     }
 }
