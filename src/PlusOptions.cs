@@ -24,11 +24,6 @@ namespace MultiDockController
         [JsonProperty]
         public bool DockEmitsGunk { get; set; } = true;
 
-        /// <summary>#6：研究提前一级解锁。</summary>
-        [Option(Key + "EARLY_TECH", Key + "EARLY_TECH_TOOLTIP", Key + "CATEGORY_TERMINAL")]
-        [JsonProperty]
-        public bool EarlyTech { get; set; } = false;
-
         /// <summary>#7：控制器消耗数据磁盘。</summary>
         [Option(Key + "TERMINAL_USES_DATABANKS", Key + "TERMINAL_USES_DATABANKS_TOOLTIP", Key + "CATEGORY_TERMINAL")]
         [JsonProperty]
@@ -43,6 +38,21 @@ namespace MultiDockController
         [Option(Key + "WORKER_CLIMBS", Key + "WORKER_CLIMBS_TOOLTIP", Key + "CATEGORY_WORKER")]
         [JsonProperty]
         public bool WorkerClimbs { get; set; } = false;
+
+        /// <summary>#22：作业机能操作研究站等更多设备。</summary>
+        [Option(Key + "MORE_DEVICES", Key + "MORE_DEVICES_TOOLTIP", Key + "CATEGORY_WORKER")]
+        [JsonProperty]
+        public bool WorkerOperatesMoreDevices { get; set; } = false;
+
+        /// <summary>#24：作业机做需要技能的活时戴上那个技能的帽子。</summary>
+        [Option(Key + "SKILL_HAT", Key + "SKILL_HAT_TOOLTIP", Key + "CATEGORY_WORKER")]
+        [JsonProperty]
+        public bool WorkerWearsSkillHat { get; set; } = false;
+
+        /// <summary>#9：全息投影代替复制人操作。</summary>
+        [Option(Key + "HOLOGRAM_OPERATOR", Key + "HOLOGRAM_OPERATOR_TOOLTIP", Key + "CATEGORY_TERMINAL")]
+        [JsonProperty]
+        public bool HologramOperator { get; set; } = false;
 
         private static PlusOptions instance;
 

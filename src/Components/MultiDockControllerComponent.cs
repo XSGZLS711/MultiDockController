@@ -84,7 +84,6 @@ namespace MultiDockController.Components
         {
             base.OnSpawn();
             MdcStrings.EnsureLanguage();
-            TechProbe.LogOnce();
             Migrate();
             DataDiskOption.DropStoredDisks(gameObject);
             All.Add(this);
@@ -394,7 +393,7 @@ namespace MultiDockController.Components
             }
         }
 
-        // ---- 作业坞上的「远程控制器：xxx」状态条 ----
+        // ---- 作业坞上的「正被操控 / 已被选用：xxx」状态条 ----
 
         private void UpdateDockStatus()
         {

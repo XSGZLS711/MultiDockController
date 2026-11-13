@@ -81,19 +81,41 @@ namespace MultiDockController
             public static LocString DOCK_USES_LUBRICANT_TOOLTIP = "On (vanilla): the dock has a liquid input and workers consume gear oil.\nOff: no lubricant needed, the input port and the oil-filling step are removed.\nRequires a game restart.";
             public static LocString DOCK_EMITS_GUNK = "Dock outputs gunk";
             public static LocString DOCK_EMITS_GUNK_TOOLTIP = "On (vanilla): workers produce gunk, which the dock outputs through a liquid pipe.\nOff: no gunk, the output port and the draining step are removed.\nRequires a game restart.";
-            public static LocString EARLY_TECH = "Unlock one research tier earlier";
-            public static LocString EARLY_TECH_TOOLTIP = "On: the Remote Controller and Remote Worker Dock are unlocked by a tier-3 research instead of the vanilla one.\nOff: vanilla.\nRequires a game restart.";
             public static LocString TERMINAL_USES_DATABANKS = "Controller consumes Data Banks";
             public static LocString TERMINAL_USES_DATABANKS_TOOLTIP = "On (vanilla): the controller needs Data Banks delivered to run.\nOff: it runs without Data Banks.\nRequires a game restart.";
+            public static LocString HOLOGRAM_OPERATOR = "Hologram operates the controller";
+            public static LocString HOLOGRAM_OPERATOR_TOOLTIP = "On: while a Remote Controller has Data Banks, a hologram operates it instead of Duplicants (fixed mid-level attributes and basic skills) and uses up 8 Data Banks per cycle of work. Without Data Banks, Duplicants operate it as usual.\nOff: vanilla.\nRequires a game restart.";
             public static LocString INHERIT_ATTRIBUTES = "Worker inherits the operator's attributes";
             public static LocString INHERIT_ATTRIBUTES_TOOLTIP = "On: the remote worker moves at the operating Duplicant's movement speed (work speed and skills already come from the operator in vanilla).\nOff: vanilla.\nRequires a game restart.";
             public static LocString WORKER_CLIMBS = "Worker moves like a Duplicant";
             public static LocString WORKER_CLIMBS_TOOLTIP = "On: the remote worker can step and climb up to 2 tiles, jump 1-tile gaps, use ladders and slide down fire poles (it cannot climb poles, use transit tubes or open doors). Its range becomes a 25x25 square centered on its dock. Climbing and jumping drain extra battery.\nOff: vanilla (flat ground only, 12 tiles left and right of the dock).\nRequires a game restart.";
+            public static LocString MORE_DEVICES = "Worker operates more devices";
+            public static LocString SKILL_HAT = "Worker wears the skill hat";
+            public static LocString SKILL_HAT_TOOLTIP = "On: when the remote worker does a job that needs a skill, it wears the hat of that skill, and takes it off when the job ends. Looks only.\nOff: vanilla (no hat).\nRequires a game restart.";
+            public static LocString MORE_DEVICES_TOOLTIP = "On: besides the vanilla list, the remote worker can also operate Research Stations, Super Computers, Virtual Planetariums, the Materials Study Terminal, Mission Control, the Geotuner, the Power Control Station and Farm Station (making kits only), the Spice Grinder, Egg Incubators (lullabies), the Sick Bay, Disease Clinic and Triage Cot (treating patients only), and critter traps (arming). Telescopes are not included.\nThe device must be in the dock's range, and the operator still needs the required skill.\nOff: vanilla.\nRequires a game restart.";
+        }
+
+        /// <summary>新科技「远程控制」（挂在 STRINGS.RESEARCH.TECHS 下的名字由 RemoteControlTech 登记）。</summary>
+        public static class TECH
+        {
+            public static LocString NAME = "Remote Control";
+            public static LocString DESC = "Operate Remote Worker Docks from a single controller.";
+        }
+
+        public static class HOLOGRAM
+        {
+            public static LocString RUNNING = "Big Fat Fish: operating";
+            public static LocString RUNNING_TOOLTIP = "A hologram is operating this controller in place of a Duplicant.\nIt uses up Data Banks while it works.\n{Disks} Data Banks left.";
+            public static LocString READY = "Big Fat Fish: standing by";
+            public static LocString READY_TOOLTIP = "While this controller has Data Banks, the hologram operates it and Duplicants don't need to come.\n{Disks} Data Banks left.";
+            public static LocString NO_DISKS = "Big Fat Fish: out of rice";
+            public static LocString NO_DISKS_TOOLTIP = "Without Data Banks the hologram can't work; Duplicants operate this controller as usual.";
         }
 
         public static class DOCK_STATUS
         {
-            public static LocString NAME = "Remote Controller: {Controller}";
+            public static LocString NAME = "Operated by: {Controller}";
+            public static LocString NAME_STANDBY = "Picked by: {Controller}";
             public static LocString TOOLTIP_ACTIVE = "{Controller} is operating this dock right now.";
             public static LocString TOOLTIP_STANDBY = "{Controller} has picked this dock for its next task.";
         }
@@ -154,15 +176,28 @@ namespace MultiDockController
             ["OPTIONS.DOCK_USES_LUBRICANT_TOOLTIP"] = "开（原版）：作业坞有液体进口，机器人消耗齿轮油。\n关：不需要润滑油，去掉进口和加油这一步。\n需要重启游戏。",
             ["OPTIONS.DOCK_EMITS_GUNK"] = "作业坞排放粘渣油",
             ["OPTIONS.DOCK_EMITS_GUNK_TOOLTIP"] = "开（原版）：机器人产生粘渣油，由作业坞的液体出口排出。\n关：不产生粘渣油，去掉出口和排渣这一步。\n需要重启游戏。",
-            ["OPTIONS.EARLY_TECH"] = "研究提前一级解锁",
-            ["OPTIONS.EARLY_TECH_TOOLTIP"] = "开：远程控制器和远程作业坞改由第 3 级的科技解锁。\n关：原版。\n需要重启游戏。",
             ["OPTIONS.TERMINAL_USES_DATABANKS"] = "控制器消耗数据磁盘",
             ["OPTIONS.TERMINAL_USES_DATABANKS_TOOLTIP"] = "开（原版）：控制器要有人送数据磁盘才能运行。\n关：不需要数据磁盘也能运行。\n需要重启游戏。",
             ["OPTIONS.INHERIT_ATTRIBUTES"] = "作业机继承操作者属性",
             ["OPTIONS.INHERIT_ATTRIBUTES_TOOLTIP"] = "开：机器人按正在操作的复制人的运动属性移动（工作速度和技能原版就取自操作者）。\n关：原版。\n需要重启游戏。",
             ["OPTIONS.WORKER_CLIMBS"] = "作业机像复制人一样走",
             ["OPTIONS.WORKER_CLIMBS_TOOLTIP"] = "开：机器人能上下一格、爬两格高的障碍、跨一格宽的空隙、爬梯子、顺消防滑竿往下滑（不能顺滑竿往上爬，不进运输管道，不会开门）。活动范围改成以作业坞为中心 25×25 的方框。爬和跳会额外耗电。\n关：原版（只能在平地上走，范围是作业坞左右各 12 格）。\n需要重启游戏。",
-            ["DOCK_STATUS.NAME"] = "远程控制器：{Controller}",
+            ["OPTIONS.MORE_DEVICES"] = "作业机能操作更多设备",
+            ["OPTIONS.SKILL_HAT"] = "作业机戴技能帽",
+            ["OPTIONS.SKILL_HAT_TOOLTIP"] = "开：作业机做需要技能的活时，戴上那个技能的帽子，干完摘掉。只影响外观。\n关：原版（不戴帽子）。\n需要重启游戏。",
+            ["OPTIONS.MORE_DEVICES_TOOLTIP"] = "开：除了原版那些，作业机还能操作研究站、超级计算机、虚拟天象仪、材料研究终端、任务控制站、地热调谐器、电力控制站和农业站（只做零件）、香料研磨器、孵化器（唱摇篮曲）、医务站和病诊站和分诊床（只算给病人治疗）、三种小动物陷阱（布置）。望远镜不在内。\n设备要在作业坞的范围内，操作的复制人也要有对应的技能。\n关：原版。\n需要重启游戏。",
+            ["TECH.NAME"] = "远程控制",
+            ["TECH.DESC"] = "在一台控制器前操作远处的远程作业坞。",
+            ["OPTIONS.HOLOGRAM_OPERATOR"] = "全息投影代替复制人操作",
+            ["OPTIONS.HOLOGRAM_OPERATOR_TOOLTIP"] = "开：远程控制器里有数据磁盘时，由全息投影代替复制人操作（固定中等属性和基础技能），操作时每周期消耗 8 张磁盘；没有磁盘时复制人照常操作。\n关：原版。\n需要重启游戏。",
+            ["HOLOGRAM.RUNNING"] = "大肥鱼：操作中",
+            ["HOLOGRAM.RUNNING_TOOLTIP"] = "全息投影正在代替复制人操作这台控制器，操作时消耗数据磁盘。\n控制器里还有 {Disks} 张。",
+            ["HOLOGRAM.READY"] = "大肥鱼：待命",
+            ["HOLOGRAM.READY_TOOLTIP"] = "控制器里有数据磁盘时，由全息投影操作，复制人不用过来。\n控制器里还有 {Disks} 张。",
+            ["HOLOGRAM.NO_DISKS"] = "大肥鱼：缺少大白饭",
+            ["HOLOGRAM.NO_DISKS_TOOLTIP"] = "没有数据磁盘时全息投影不工作，复制人照常来操作这台控制器。",
+            ["DOCK_STATUS.NAME"] = "正被操控：{Controller}",
+            ["DOCK_STATUS.NAME_STANDBY"] = "已被选用：{Controller}",
             ["DOCK_STATUS.TOOLTIP_ACTIVE"] = "{Controller} 正在操作这个作业坞。",
             ["DOCK_STATUS.TOOLTIP_STANDBY"] = "{Controller} 已选中这个作业坞，准备做下一项任务。",
         };
@@ -210,7 +245,9 @@ namespace MultiDockController
             Apply(typeof(UI), "UI.");
             Apply(typeof(CONTROLLER_STATUS), "CONTROLLER_STATUS.");
             Apply(typeof(OPTIONS), "OPTIONS.");
+            Apply(typeof(HOLOGRAM), "HOLOGRAM.");
             Apply(typeof(DOCK_STATUS), "DOCK_STATUS.");
+            Apply(typeof(TECH), "TECH.");
         }
 
         private static void Apply(System.Type type, string prefix)
