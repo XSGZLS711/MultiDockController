@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using HarmonyLib;
+using Klei.AI;
 using UnityEngine;
 
 namespace MultiDockController
