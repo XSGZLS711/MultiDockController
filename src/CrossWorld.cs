@@ -317,6 +317,11 @@ namespace MultiDockController
         /// <summary>建筑名字在建 BuildingDef 时就读，所以在 LoadGeneratedBuildings 之前登记，顺便加进建造菜单。</summary>
         public static void Register()
         {
+            if (!DlcManager.IsExpansion1Active())
+            {
+                // 基础版没有这个建筑，建造菜单里也不放。
+                return;
+            }
             MdcStrings.EnsureLanguage();
             string root = "STRINGS.BUILDINGS.PREFABS." + ID.ToUpperInvariant() + ".";
             Strings.Add(root + "NAME", STRINGS.UI.FormatAsLink(MdcStrings.RELAY.NAME, ID));
