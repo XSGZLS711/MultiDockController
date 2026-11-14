@@ -16,10 +16,9 @@ namespace MultiDockController
     ///   ┌ 状态区（两种模式都有，不可点）────────┐
     ///   │ 正在使用：炼钢1                       │
     ///   │ 挖掘 · 优先级 7                       │
-    ///   │ 模式：自动 · 本星球 5 个作业坞        │
     ///   └──────────────────────────────────────┘
-    ///   本星球的作业坞（勾选要使用的）          ← 仅指定模式
-    ///   [√] 炼钢1   空闲                        ← 彩色状态标签，实时更新
+    ///   本星球的作业坞（2 / 5）                 ← 指定模式：勾了几个 / 一共几个；自动模式只写总数
+    ///   ☑ 炼钢1   空闲                          ← 彩色状态标签，实时更新
     ///
     /// 模式切换不在这里，在详情面板右下角的建筑按钮（MultiDockControllerComponent.OnRefreshUserMenu）。
     /// </summary>
@@ -68,12 +67,11 @@ namespace MultiDockController
             lastRendered = terminal;
 
             string statusText = "<b>" + snap.StatusTitle + "</b>"
-                + (string.IsNullOrEmpty(snap.StatusDetail) ? "" : "\n" + snap.StatusDetail)
-                + (string.IsNullOrEmpty(snap.ModeLine) ? "" : "\n<color=" + ColorDim + "><size=85%>" + snap.ModeLine + "</size></color>");
+                + (string.IsNullOrEmpty(snap.StatusDetail) ? "" : "\n" + snap.StatusDetail);
             // 悬停提示里放完整文字（名字被截断时也能看全）。
             string statusTooltip = snap.StatusTitleFull
                 + (string.IsNullOrEmpty(snap.StatusDetailFull) ? "" : "\n" + snap.StatusDetailFull)
-                + (string.IsNullOrEmpty(snap.ModeLine) ? "" : "\n" + snap.ModeLine) + "\n\n" + MdcStrings.CONTROLLER_STATUS.TOOLTIP;
+                + "\n\n" + MdcStrings.CONTROLLER_STATUS.TOOLTIP;
             // 状态区图标：正在用的坞的图标；没在用坞时用控制器图标。
             Sprite terminalIcon = terminal.CurrentDock != null
                 ? Def.GetUISprite(terminal.CurrentDock.gameObject)?.first
@@ -120,10 +118,20 @@ namespace MultiDockController
                     captionBlock.gameObject.SetActive(true);
                 }
                 bool multi = snap.Links.Count > 0;
-                string captionText = "<b>" + (owner.restrictToSelected
-                    ? (string)(multi ? MdcStrings.UI.LIST_HEADER_ALL : MdcStrings.UI.LIST_HEADER)
-                    : ((string)(multi ? MdcStrings.UI.LIST_HEADER_AUTO_ALL : MdcStrings.UI.LIST_HEADER_AUTO))
-                        .Replace("{Count}", snap.Entries.Count.ToString())) + "</b>";
+                // 指定模式：标题后面是「勾了几个 / 一共几个」（以前这个数写在上面状态区的最后一行）。
+                int checkedCount = 0;
+                foreach (DockPool.Entry e in snap.Entries)
+                {
+                    if (e.Checked)
+                    {
+                        checkedCount++;
+                    }
+                }
+                string captionText = "<b>" + ((string)(owner.restrictToSelected
+                        ? (multi ? MdcStrings.UI.LIST_HEADER_ALL : MdcStrings.UI.LIST_HEADER)
+                        : (multi ? MdcStrings.UI.LIST_HEADER_AUTO_ALL : MdcStrings.UI.LIST_HEADER_AUTO)))
+                    .Replace("{Checked}", checkedCount.ToString())
+                    .Replace("{Count}", snap.Entries.Count.ToString()) + "</b>";
                 if (caption.text != captionText)
                 {
                     caption.text = captionText;

@@ -33,9 +33,9 @@ namespace MultiDockController
             public static LocString PRIORITY_EMERGENCY = "!";
 
             // 指定模式列表
-            public static LocString LIST_HEADER = "Docks on this planetoid (check the ones to use)";
+            public static LocString LIST_HEADER = "Docks on this planetoid ({Checked} / {Count})";
             public static LocString LIST_HEADER_AUTO = "Docks on this planetoid ({Count})";
-            public static LocString LIST_HEADER_ALL = "Docks (check the ones to use)";
+            public static LocString LIST_HEADER_ALL = "Docks ({Checked} / {Count})";
             public static LocString LIST_HEADER_AUTO_ALL = "Docks ({Count})";
             public static LocString NO_TASK = "No task";
             public static LocString ROW_TASK = "{Task} {Priority}";
@@ -152,7 +152,7 @@ namespace MultiDockController
             ["UI.MODE_LINE_AUTO"] = "自动",
             ["UI.MODE_LINE_RESTRICT"] = "已勾选 {Checked} / {Count}",
             ["UI.PRIORITY_EMERGENCY"] = "!",
-            ["UI.LIST_HEADER"] = "本星球的作业坞（勾选要使用的）",
+            ["UI.LIST_HEADER"] = "本星球的作业坞（{Checked} / {Count}）",
             ["UI.LIST_HEADER_AUTO"] = "本星球的作业坞（{Count}）",
             ["UI.NO_TASK"] = "无任务",
             ["UI.ROW_TASK"] = "{Task} {Priority}",
@@ -197,7 +197,7 @@ namespace MultiDockController
             ["RELAY.NAME"] = "远程信号中继器",
             ["RELAY.DESC"] = "让附近星球上的远程控制器能用这里的远程作业坞。",
             ["RELAY.EFFECT"] = "星图上 5 格以内的星球上的远程控制器，可以使用这颗星球上的远程作业坞。\n\n需要通电，头顶要能看见太空（火箭舱内永远算看得见）。",
-            ["UI.LIST_HEADER_ALL"] = "作业坞（勾选要使用的）",
+            ["UI.LIST_HEADER_ALL"] = "作业坞（{Checked} / {Count}）",
             ["UI.LIST_HEADER_AUTO_ALL"] = "作业坞（{Count}）",
             ["UI.GROUP_HOME"] = "{World}",
             ["UI.GROUP_REMOTE"] = "{World}",
