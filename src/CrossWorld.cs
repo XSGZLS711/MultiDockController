@@ -132,6 +132,14 @@ namespace MultiDockController
             return entity != null ? entity.Location : AxialI.ZERO;
         }
 
+        /// <summary>星球（或火箭）的小图标，就是右上角星球列表里那张（原版 WorldSelector 的取法）。</summary>
+        public static Sprite WorldIcon(int worldId)
+        {
+            WorldContainer world = ClusterManager.Instance != null ? ClusterManager.Instance.GetWorld(worldId) : null;
+            ClusterGridEntity entity = world != null ? world.GetComponent<ClusterGridEntity>() : null;
+            return entity != null ? entity.GetUISprite() : null;
+        }
+
         /// <summary>星球（或火箭舱）的名字，面板分组标题用。</summary>
         public static string WorldName(int worldId)
         {

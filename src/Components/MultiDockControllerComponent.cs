@@ -416,6 +416,29 @@ namespace MultiDockController.Components
             ReevaluateNow();
         }
 
+        /// <summary>#65：一次勾上 / 取消一批坞（整颗星球）。</summary>
+        public void SetChecked(IEnumerable<RemoteWorkerDock> docks, bool on)
+        {
+            foreach (RemoteWorkerDock dock in docks)
+            {
+                if (dock == null)
+                {
+                    continue;
+                }
+                int cell = Grid.PosToCell(dock);
+                bool has = pairedDockCells.Contains(cell);
+                if (on && !has)
+                {
+                    pairedDockCells.Add(cell);
+                }
+                else if (!on && has)
+                {
+                    pairedDockCells.Remove(cell);
+                }
+            }
+            ReevaluateNow();
+        }
+
         /// <summary>侧边栏打开或设置变了时，立刻算一次，不等下一秒。</summary>
         public void ReevaluateNow()
         {

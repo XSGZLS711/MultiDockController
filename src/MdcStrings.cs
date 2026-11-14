@@ -59,10 +59,11 @@ namespace MultiDockController
             public static LocString BUTTON_AUTO_TOOLTIP = "Currently uses every Remote Worker Dock on this planetoid.\nClick to switch to Selected: only use the docks you check.";
             public static LocString BUTTON_RESTRICT = "Docks: Selected";
             // #65 跨星球：分组标题
-            public static LocString GROUP_HOME = "This planetoid: {World}";
-            public static LocString GROUP_REMOTE = "{World} (via relay)";
+            public static LocString GROUP_HOME = "{World}";
+            public static LocString GROUP_REMOTE = "{World}";
             public static LocString GROUP_SUMMARY = "{Count} docks, {Working} working";
             public static LocString TIP_GROUP_CLICK = "Click to collapse / expand.";
+            public static LocString TIP_GROUP_CHECK = "Click the checkbox to check / uncheck every dock on this planetoid.";
             public static LocString LINK_ONLINE = "Relay online";
             public static LocString LINK_OFFLINE = "Relay offline";
             public static LocString LINK_NO_SKY = "Relay can't see space";
@@ -195,10 +196,11 @@ namespace MultiDockController
             ["RELAY.EFFECT"] = "星图上 5 格以内的星球上的远程控制器，可以使用这颗星球上的远程作业坞。\n\n需要通电，头顶要能看见太空（火箭舱内永远算看得见）。",
             ["UI.LIST_HEADER_ALL"] = "作业坞（勾选要使用的）",
             ["UI.LIST_HEADER_AUTO_ALL"] = "作业坞（{Count}）",
-            ["UI.GROUP_HOME"] = "本星球：{World}",
-            ["UI.GROUP_REMOTE"] = "{World}（经中继器）",
+            ["UI.GROUP_HOME"] = "{World}",
+            ["UI.GROUP_REMOTE"] = "{World}",
             ["UI.GROUP_SUMMARY"] = "{Count} 个作业坞，{Working} 个在工作",
             ["UI.TIP_GROUP_CLICK"] = "点击折叠 / 展开。",
+            ["UI.TIP_GROUP_CHECK"] = "点勾选框可以把这颗星球的作业坞全部勾上 / 取消。",
             ["UI.LINK_ONLINE"] = "中继器在线",
             ["UI.LINK_OFFLINE"] = "中继器离线",
             ["UI.LINK_NO_SKY"] = "中继器看不见太空",
