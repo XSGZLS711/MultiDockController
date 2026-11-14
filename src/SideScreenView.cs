@@ -86,18 +86,29 @@ namespace MultiDockController
             {
                 // 正在用某个坞时，点状态区就把镜头移到那个坞。
                 RemoteWorkerDock currentDock = terminal.CurrentDock;
-                FillRow(card, statusText, terminalIcon, false,
-                    currentDock != null ? statusTooltip + "\n" + MdcStrings.UI.TIP_STATUS_CLICK : statusTooltip,
-                    currentDock != null ? (System.Action)(() => Focus(currentDock)) : null, null);
-                FitStatusCard(screen, card);
+                SetRow(screen, card, new RowSpec
+                {
+                    Text = statusText,
+                    Icon = terminalIcon,
+                    Tooltip = currentDock != null ? statusTooltip + "\n" + MdcStrings.UI.TIP_STATUS_CLICK : statusTooltip,
+                    OnClick = currentDock != null ? (System.Action)(() => Focus(currentDock)) : null,
+                    Chrome = StatusCardChrome,
+                    MinHeight = StatusCardMinHeight,
+                });
                 UpdateProgressBar(screen, card, snap.Progress);
             }
             else
             {
                 // 找不到放状态区的位置时退回：状态作为列表第一行。
                 GameObject statusRow = GetRow(screen, idx++);
-                FillRow(statusRow, statusText, terminalIcon, false, statusTooltip, null, null);
-                FitStatusCard(screen, statusRow);
+                SetRow(screen, statusRow, new RowSpec
+                {
+                    Text = statusText,
+                    Icon = terminalIcon,
+                    Tooltip = statusTooltip,
+                    Chrome = StatusCardChrome,
+                    MinHeight = StatusCardMinHeight,
+                });
             }
 
             if (caption != null)
@@ -109,10 +120,14 @@ namespace MultiDockController
                     captionBlock.gameObject.SetActive(true);
                 }
                 bool multi = snap.Links.Count > 0;
-                caption.text = "<b>" + (owner.restrictToSelected
+                string captionText = "<b>" + (owner.restrictToSelected
                     ? (string)(multi ? MdcStrings.UI.LIST_HEADER_ALL : MdcStrings.UI.LIST_HEADER)
                     : ((string)(multi ? MdcStrings.UI.LIST_HEADER_AUTO_ALL : MdcStrings.UI.LIST_HEADER_AUTO))
                         .Replace("{Count}", snap.Entries.Count.ToString())) + "</b>";
+                if (caption.text != captionText)
+                {
+                    caption.text = captionText;
+                }
             }
 
             // 两种模式都列出所有作业坞。#65：造了中继器的外星存在时按星球分组，每组前面一行标题（本星球在最前）。
@@ -159,14 +174,20 @@ namespace MultiDockController
                 System.Action onClick = restrict
                     ? (System.Action)(() => owner.ToggleChecked(dock))
                     : () => Focus(dock);
-                GameObject row = GetRow(screen, idx++);
-                // 本控制器正在用的那一行高亮。
-                FillRow(row, label, Def.GetUISprite(dock.gameObject)?.first, entry.IsCurrent, tooltip, onClick,
-                    () => { Focus(dock); return true; });
-                // 指定模式：最左边一个勾选框（整行都能点，框只是显示）。
-                RowDecor.Apply(row, restrict ? (entry.Checked ? RowDecor.Check.Checked : RowDecor.Check.Empty) : RowDecor.Check.None,
-                    null, RowDecor.Arrow.None, false);
-                FitHeight(screen, row, DockRowChrome + (restrict ? RowDecor.CheckChrome : 0f), DockRowMinHeight);
+                SetRow(screen, GetRow(screen, idx++), new RowSpec
+                {
+                    Text = label,
+                    Icon = Def.GetUISprite(dock.gameObject)?.first,
+                    // 本控制器正在用的那一行高亮。
+                    Selected = entry.IsCurrent,
+                    Tooltip = tooltip,
+                    OnClick = onClick,
+                    OnDoubleClick = () => { Focus(dock); return true; },
+                    // 指定模式：最左边一个勾选框（整行都能点，框只是显示）。
+                    Check = restrict ? (entry.Checked ? RowDecor.Check.Checked : RowDecor.Check.Empty) : RowDecor.Check.None,
+                    Chrome = DockRowChrome + (restrict ? RowDecor.CheckChrome : 0f),
+                    MinHeight = DockRowMinHeight,
+                });
             }
 
             if (grouped)
@@ -183,7 +204,11 @@ namespace MultiDockController
 
             for (int i = idx; i < screen.rowContainer.childCount; i++)
             {
-                screen.rowContainer.GetChild(i).gameObject.SetActive(false);
+                GameObject extra = screen.rowContainer.GetChild(i).gameObject;
+                if (extra.activeSelf)
+                {
+                    extra.SetActive(false);
+                }
             }
             if (keepScroll && scrollY > 1f)
             {
@@ -353,11 +378,20 @@ namespace MultiDockController
                 }
             }
 
-            GameObject row = GetRow(screen, idx);
-            FillRow(row, text, CrossWorld.WorldIcon(worldId), false, tooltip, () => owner.ToggleCollapsed(worldId), null, GroupIconSize);
-            RowDecor.Apply(row, check, onCheck, collapsed ? RowDecor.Arrow.Right : RowDecor.Arrow.Down, true);
-            FitHeight(screen, row, GroupRowChrome + RowDecor.ArrowChrome + (check != RowDecor.Check.None ? RowDecor.CheckChrome : 0f),
-                GroupRowMinHeight);
+            SetRow(screen, GetRow(screen, idx), new RowSpec
+            {
+                Text = text,
+                Icon = CrossWorld.WorldIcon(worldId),
+                IconSize = GroupIconSize,
+                Tooltip = tooltip,
+                OnClick = () => owner.ToggleCollapsed(worldId),
+                Check = check,
+                OnCheckClick = onCheck,
+                Arrow = collapsed ? RowDecor.Arrow.Right : RowDecor.Arrow.Down,
+                Shade = true,
+                Chrome = GroupRowChrome + RowDecor.ArrowChrome + (check != RowDecor.Check.None ? RowDecor.CheckChrome : 0f),
+                MinHeight = GroupRowMinHeight,
+            });
         }
 
         private static string LinkBadge(CrossWorld.LinkState state)
@@ -426,27 +460,16 @@ namespace MultiDockController
         }
 
         /// <summary>
-        /// 状态区文字自动换行、不出框：文字列吃满剩余宽度，按换行后的实际高度撑高整块。
+        /// 文字栏吃满剩余宽度并换行，整行按文字高度撑开（不低于 minHeight）。
         /// （原版行 prefab 的文字列固定 150 宽、整行固定 50 高，长文字会溢出边框。）
         /// </summary>
-        private static void FitStatusCard(RemoteWorkTerminalSidescreen screen, GameObject card)
-        {
-            FitHeight(screen, card, StatusCardChrome, StatusCardMinHeight);
-        }
-
-        /// <summary>文字栏吃满剩余宽度并换行，整行按文字高度撑开（不低于 minHeight）。</summary>
-        private static void FitHeight(RemoteWorkTerminalSidescreen screen, GameObject card, float chrome, float minHeight)
+        private static void FitHeight(GameObject card, float panelWidth, float chrome, float minHeight)
         {
             LocText label = card.GetComponent<HierarchyReferences>().GetReference<LocText>("label");
             label.textWrappingMode = TextWrappingModes.Normal;
             label.overflowMode = TextOverflowModes.Overflow;
             LayoutElement labelLayout = label.GetComponent<LayoutElement>();
 
-            float panelWidth = ((RectTransform)screen.transform).rect.width;
-            if (panelWidth <= 1f)
-            {
-                panelWidth = FallbackPanelWidth;
-            }
             float textWidth = Mathf.Max(80f, panelWidth - chrome);
             float textHeight = label.GetPreferredValues(label.text, textWidth, 0f).y;
 
@@ -511,57 +534,111 @@ namespace MultiDockController
                 : container.GetChild(idx).gameObject;
         }
 
-        /// <summary>照原版 RemoteWorkTerminalSidescreen.SetRow 的写法填一行。</summary>
-        private static void FillRow(GameObject row, string text, Sprite icon, bool selected, string tooltip,
-            System.Action onClick, Func<bool> onDoubleClick, float iconSize = RowIconSize)
+        /// <summary>一行要显示成什么样。</summary>
+        private struct RowSpec
         {
-            HierarchyReferences refs = row.GetComponent<HierarchyReferences>();
-            LocText label = refs.GetReference<LocText>("label");
-            label.text = text;
-            label.ApplySettings();
-            Image image = refs.GetReference<Image>("icon");
-            if (image != null)
+            public string Text;
+            public Sprite Icon;
+            /// <summary>0 = 原版大小（40）。</summary>
+            public float IconSize;
+            public bool Selected;
+            public string Tooltip;
+            /// <summary>空 = 这一行不能点（状态区没在用坞时）。</summary>
+            public System.Action OnClick;
+            public Func<bool> OnDoubleClick;
+            public RowDecor.Check Check;
+            /// <summary>不为空时勾选框自己能点（整颗星球勾选）。</summary>
+            public System.Action OnCheckClick;
+            public RowDecor.Arrow Arrow;
+            public bool Shade;
+            /// <summary>这一行里文字以外占掉的宽度。</summary>
+            public float Chrome;
+            public float MinHeight;
+        }
+
+        /// <summary>记在行上的「上次画成了什么样」。</summary>
+        private sealed class RowState : MonoBehaviour
+        {
+            public string Key;
+        }
+
+        /// <summary>
+        /// 照原版 RemoteWorkTerminalSidescreen.SetRow 的写法填一行。
+        /// 样子和上次一样的行不碰（只换点击回调）：不碰就不会触发重新排版，列表不会抖、也不会跳回顶上。
+        /// </summary>
+        private static void SetRow(RemoteWorkTerminalSidescreen screen, GameObject row, RowSpec spec)
+        {
+            float iconSize = spec.IconSize > 0f ? spec.IconSize : RowIconSize;
+            float panelWidth = ((RectTransform)screen.transform).rect.width;
+            if (panelWidth <= 1f)
             {
-                // 分组标题没有图标（#65）。
-                image.gameObject.SetActive(icon != null);
-                image.sprite = icon;
-                image.preserveAspect = true;
-                LayoutElement iconLayout = image.GetComponent<LayoutElement>();
-                if (iconLayout != null)
-                {
-                    iconLayout.minWidth = iconSize;
-                    iconLayout.preferredWidth = iconSize;
-                    iconLayout.minHeight = iconSize;
-                    iconLayout.preferredHeight = iconSize;
-                }
-                image.color = UnityEngine.Color.white;
+                panelWidth = FallbackPanelWidth;
             }
-
-            ToolTip tip = row.GetComponentsInChildren<ToolTip>(true).FirstOrDefault();
-            if (tip != null)
-            {
-                tip.SetSimpleTooltip(tooltip);
-                tip.enabled = !string.IsNullOrEmpty(tooltip);
-            }
-
-            // 行是复用的：先把勾选框、箭头、底色清掉，要的行自己再设。
-            RowDecor.Apply(row, RowDecor.Check.None, null, RowDecor.Arrow.None, false);
-
+            string key = new StringBuilder(spec.Text).Append('\u0001').Append(spec.Tooltip)
+                .Append('\u0001').Append(spec.Icon != null ? spec.Icon.GetInstanceID() : 0)
+                .Append('|').Append(iconSize).Append('|').Append(spec.Selected ? 1 : 0)
+                .Append('|').Append(spec.OnClick != null ? 1 : 0)
+                .Append('|').Append((int)spec.Check).Append(spec.OnCheckClick != null ? 'c' : '-')
+                .Append('|').Append((int)spec.Arrow).Append(spec.Shade ? 's' : '-')
+                .Append('|').Append(spec.Chrome).Append('|').Append(spec.MinHeight).Append('|').Append((int)panelWidth)
+                .ToString();
+            RowState state = row.GetComponent<RowState>() ?? row.AddComponent<RowState>();
             MultiToggle toggle = row.GetComponent<MultiToggle>();
+            if (state.Key != key || !row.activeSelf)
+            {
+                state.Key = key;
+                HierarchyReferences refs = row.GetComponent<HierarchyReferences>();
+                LocText label = refs.GetReference<LocText>("label");
+                label.text = spec.Text;
+                label.ApplySettings();
+                Image image = refs.GetReference<Image>("icon");
+                if (image != null)
+                {
+                    image.gameObject.SetActive(spec.Icon != null);
+                    image.sprite = spec.Icon;
+                    image.preserveAspect = true;
+                    LayoutElement iconLayout = image.GetComponent<LayoutElement>();
+                    if (iconLayout != null)
+                    {
+                        iconLayout.minWidth = iconSize;
+                        iconLayout.preferredWidth = iconSize;
+                        iconLayout.minHeight = iconSize;
+                        iconLayout.preferredHeight = iconSize;
+                    }
+                    image.color = UnityEngine.Color.white;
+                }
+
+                ToolTip tip = row.GetComponentsInChildren<ToolTip>(true).FirstOrDefault();
+                if (tip != null)
+                {
+                    tip.SetSimpleTooltip(spec.Tooltip);
+                    tip.enabled = !string.IsNullOrEmpty(spec.Tooltip);
+                }
+
+                // 行是复用的：勾选框、箭头、底色每次都按这一行要的重新设（不要的隐藏）。
+                RowDecor.Apply(row, spec.Check, spec.OnCheckClick != null, spec.Arrow, spec.Shade);
+
+                if (toggle != null)
+                {
+                    // 不能点的行不响应悬停和点击。
+                    toggle.enabled = spec.OnClick != null;
+                    toggle.ChangeState(spec.Selected ? 1 : 0);
+                    toggle.play_sound_on_click = spec.OnClick != null;
+                }
+                if (!row.activeSelf)
+                {
+                    row.SetActive(true);
+                }
+                FitHeight(row, panelWidth, spec.Chrome, spec.MinHeight);
+            }
+
+            // 回调每次都换：同样的文字也可能对应另一个坞。
             if (toggle != null)
             {
-                // 不能点的行（状态区、分组标题）不响应悬停和点击；行是复用的，所以每次都设。
-                toggle.enabled = onClick != null;
-                toggle.ChangeState(selected ? 1 : 0);
-                toggle.onClick = onClick ?? (() => { });
-                toggle.onDoubleClick = onDoubleClick;
-                toggle.play_sound_on_click = onClick != null;
+                toggle.onClick = spec.OnClick ?? (() => { });
+                toggle.onDoubleClick = spec.OnDoubleClick;
             }
-
-            if (!row.activeSelf)
-            {
-                row.SetActive(true);
-            }
+            RowDecor.SetCheckClick(row, spec.OnCheckClick);
         }
 
         private static void Focus(RemoteWorkerDock dock)
@@ -621,13 +698,25 @@ namespace MultiDockController
                 rt.offsetMax = Vector2.zero;
                 bar = go.transform;
             }
-            bar.SetSiblingIndex(card.transform.GetSiblingIndex() + 1);
+            // 进度每秒都在变：只动进度条自己，位置和显隐没变就不碰（碰了会让整个面板重新排版）。
+            int at = card.transform.GetSiblingIndex() + 1;
+            if (bar.GetSiblingIndex() != at)
+            {
+                bar.SetSiblingIndex(at);
+            }
             bool show = progress >= 0f;
-            bar.gameObject.SetActive(show);
+            if (bar.gameObject.activeSelf != show)
+            {
+                bar.gameObject.SetActive(show);
+            }
             if (show)
             {
                 RectTransform fillRect = (RectTransform)bar.Find("Fill");
-                fillRect.anchorMax = new Vector2(Mathf.Clamp01(progress), 1f);
+                Vector2 max = new Vector2(Mathf.Clamp01(progress), 1f);
+                if (fillRect.anchorMax != max)
+                {
+                    fillRect.anchorMax = max;
+                }
             }
         }
 

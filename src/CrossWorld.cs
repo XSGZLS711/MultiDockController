@@ -92,12 +92,19 @@ namespace MultiDockController
         /// </summary>
         public static List<Link> Links(RemoteWorkTerminal terminal)
         {
-            List<Link> links = new List<Link>();
-            if (!Enabled)
+            if (!Enabled || RemoteSignalRelay.All.Count == 0)
             {
-                return links;
+                return NoLinks;
             }
+            // 同一颗星球上的控制器结果都一样，而且一秒里要问好几遍（调度、面板、大肥鱼）：算一次大家共用半秒。
+            // 返回的表是共用的，只读，不要改。
             int home = terminal.GetMyWorldId();
+            float now = Time.unscaledTime;
+            if (LinkCache.TryGetValue(home, out CachedLinks cached) && now >= cached.Time && now - cached.Time < LinkCacheSeconds)
+            {
+                return cached.Links;
+            }
+            List<Link> links = new List<Link>();
             AxialI homeLocation = WorldLocation(home);
             foreach (RemoteSignalRelay relay in RemoteSignalRelay.All)
             {
@@ -122,8 +129,22 @@ namespace MultiDockController
                 }
             }
             links.Sort((a, b) => a.WorldId.CompareTo(b.WorldId));
+            LinkCache[home] = new CachedLinks { Time = now, Links = links };
             return links;
         }
+
+        private struct CachedLinks
+        {
+            public float Time;
+            public List<Link> Links;
+        }
+
+        private const float LinkCacheSeconds = 0.5f;
+        private static readonly List<Link> NoLinks = new List<Link>();
+        private static readonly Dictionary<int, CachedLinks> LinkCache = new Dictionary<int, CachedLinks>();
+
+        /// <summary>中继器造好 / 拆掉 / 开关了：下次问就重新算。</summary>
+        public static void InvalidateLinks() => LinkCache.Clear();
 
         public static AxialI WorldLocation(int worldId)
         {
@@ -183,6 +204,7 @@ namespace MultiDockController
         {
             base.OnSpawn();
             All.Add(this);
+            CrossWorld.InvalidateLinks();
             Subscribe((int)GameHashes.OperationalChanged, OnOperationalChanged);
             UpdateSky();
             wasOperational = !operational.IsOperational;
@@ -192,6 +214,7 @@ namespace MultiDockController
         protected override void OnCleanUp()
         {
             All.Remove(this);
+            CrossWorld.InvalidateLinks();
             base.OnCleanUp();
         }
 
@@ -246,6 +269,7 @@ namespace MultiDockController
 
         private void OnOperationalChanged(object _)
         {
+            CrossWorld.InvalidateLinks();
             if (operational.IsOperational)
             {
                 if (!wasOperational)

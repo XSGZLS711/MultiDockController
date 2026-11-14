@@ -62,6 +62,8 @@ namespace MultiDockController
             public string StatusTitleFull = "";
             public string StatusDetailFull = "";
             public string ModeLine = "";
+            /// <summary>侧边栏的文字和进度算过没有。面板没开时不算（每秒拼几行没人看的字），打开时再补。</summary>
+            public bool PanelBuilt;
 
             public string Signature()
             {
@@ -128,7 +130,10 @@ namespace MultiDockController
                 snap.Entries.Add(e);
             }
             snap.StatusText = BuildStatus(terminal, snap);
-            BuildPanel(terminal, snap);
+            if (owner.UiOpen)
+            {
+                BuildPanel(terminal, snap);
+            }
             return snap;
         }
 
@@ -314,7 +319,7 @@ namespace MultiDockController
         }
 
         /// <summary>选坞之后重新算一遍状态文字（选坞会改 CurrentDock）。</summary>
-        public static void RefreshStatus(RemoteWorkTerminal terminal, Snapshot snap)
+        public static void RefreshStatus(RemoteWorkTerminal terminal, Snapshot snap, bool panel)
         {
             snap.SessionActive = IsSessionActive(terminal);
             foreach (Entry e in snap.Entries)
@@ -322,7 +327,10 @@ namespace MultiDockController
                 e.IsCurrent = e.Dock == terminal.CurrentDock;
             }
             snap.StatusText = BuildStatus(terminal, snap);
-            BuildPanel(terminal, snap);
+            if (panel)
+            {
+                BuildPanel(terminal, snap);
+            }
         }
 
         public static string PriorityText(PrioritySetting p)
@@ -335,8 +343,9 @@ namespace MultiDockController
         public static string TaskName(Chore chore) => chore?.choreType?.Name ?? "?";
 
         /// <summary>侧边栏状态区的三行文字：一份名字完整（悬停提示用），一份名字截断（面板里显示）。</summary>
-        private static void BuildPanel(RemoteWorkTerminal terminal, Snapshot snap)
+        public static void BuildPanel(RemoteWorkTerminal terminal, Snapshot snap)
         {
+            snap.PanelBuilt = true;
             BuildPanelTexts(terminal, snap, s => s);
             snap.StatusTitleFull = snap.StatusTitle;
             snap.StatusDetailFull = snap.StatusDetail;

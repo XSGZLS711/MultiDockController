@@ -27,7 +27,7 @@ namespace MultiDockController
     ///
     /// 复制人来接手：马上把她撤掉，控制器交还给原版。
     /// 不存档：读档后从「不在」开始，有磁盘就重新登场一次。
-    /// #46 一日三餐：每顿就是吃一个米团，开吃时由 HologramOperator.EatMeal 扣这一顿的磁盘（饭点见 Meals）。
+    /// #46 一日三餐：每顿就是吃一个米团，开吃时由 HologramOperator.EatMeal 扣这一顿的磁盘（#65 起不按钟点，饿了且有活才吃，见 HologramOperator）。
     /// 吃到第几顿记在 HologramOperator 里（存档）。错过的顿不补，但这一顿还没吃时她一回来就先吃。
     /// </summary>
     internal sealed class WhaleGirlView
@@ -699,7 +699,7 @@ namespace MultiDockController
 
         private static float Now()
         {
-            return Meals.Now();
+            return GameClock.Instance != null ? GameClock.Instance.GetTime() : Time.time;
         }
     }
 }
