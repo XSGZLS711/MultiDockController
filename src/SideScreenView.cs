@@ -60,11 +60,13 @@ namespace MultiDockController
             MdcStrings.EnsureLanguage();
             LogHierarchyOnce(screen);
             DockPool.Snapshot snap = owner.SnapshotForUi();
-            // 同一台控制器重画时接着守住现在的滚动位置；换了一台控制器就从顶上开始（见 GuardScroll）。
-            ScrollRect scroll = screen.rowContainer.GetComponentInParent<ScrollRect>();
-            bool keepScroll = scroll != null && scroll.content != null && lastRendered == terminal;
-            float scrollY = keepScroll ? scroll.content.anchoredPosition.y : 0f;
-            lastRendered = terminal;
+            ScrollRect scroll = FixScrollContent(screen);
+            if (lastRendered != terminal)
+            {
+                // 换了一台控制器：列表从最上面开始看。同一台控制器重画时不碰滚动位置。
+                lastRendered = terminal;
+                ScrollToTop(scroll);
+            }
 
             string statusText = "<b>" + snap.StatusTitle + "</b>"
                 + (string.IsNullOrEmpty(snap.StatusDetail) ? "" : "\n" + snap.StatusDetail);
@@ -218,7 +220,6 @@ namespace MultiDockController
                     extra.SetActive(false);
                 }
             }
-            GuardScroll(scroll, keepScroll ? scrollY : 0f);
             return true;
         }
 
@@ -235,67 +236,103 @@ namespace MultiDockController
             return Render(openScreen);
         }
 
-        // ---- 保持滚动位置 ----
-        // 原版这个列表有个毛病：面板里任何东西重新排版（某一行的字变了、高度变了），列表都会被摆回最上面。
-        // 所以侧边栏开着时每帧在画面出来之前（排版已经做完）看一眼：位置从下面一下子跳到了最顶上、
-        // 而玩家这时并没有在滚（没转滚轮、没拖、没按着鼠标），那就是被排版摆回去的，原样放回上一帧的位置。
-        // 这一帧还没画出来，所以看不到闪。玩家自己滚到顶上不受影响。
+        // ---- 列表的滚动结构 ----
+        // 原版这块界面是这样搭的（层级见 EnsureStatusCard 上面的注释）：
+        //   ContentScrollRect [KScrollRect]            ← 滚动框
+        //     RowContainer    [VerticalLayoutGroup]    ← 竖排布局
+        //       Rows          [VerticalLayoutGroup]    ← 一行行作业坞；滚动框滚的就是它（content）
+        // 滚动 = 改 Rows 的位置。可 Rows 同时归 RowContainer 的竖排布局管，而竖排布局每次排版都会把自己的
+        // 子节点重新摆一遍（LayoutGroup.SetChildAlongAxisWithScale 里直接写 anchoredPosition），摆的位置永远是
+        // 「最上面」。所以列表里任何一行变了（字、图标、高度、显隐）或列表区域的高度变了，Unity 一排版，
+        // 滚动位置就被冲回顶上。两个组件在抢同一个位置，这是结构问题，补位置补不干净。
+        //
+        // 改成 Unity 滚动列表的标准搭法：滚动框改滚 RowContainer，RowContainer 用 ContentSizeFitter 让自己
+        // 跟内容一样高。RowContainer 的上一级是滚动框，滚动框不摆子节点的位置；ContentSizeFitter 只改高度不改
+        // 位置。Rows 还是由 RowContainer 排在它里面，但 Rows 的位置已经和滚动无关了。这样排版和滚动各管各的，
+        // 再怎么重新排版也动不到滚动位置。每个侧边栏只改一次。
 
-        private static readonly AccessTools.FieldRef<KScrollRect, float> ScrollVelocity =
-            AccessTools.FieldRefAccess<KScrollRect, float>("scrollVelocity");
-
-        private static ScrollRect guardedScroll;
-        private static float guardedY;
-        private static bool guardHooked;
-        /// <summary>离顶上不到这么多像素时不管：本来就在顶上附近，跳一下也看不出来，还可能是玩家自己滚上去的。</summary>
-        private const float GuardMinY = 12f;
-
-        private static void GuardScroll(ScrollRect scroll, float y)
+        /// <summary>把列表改成「滚动的那一层不归布局管」的结构（只做一次），返回滚动框。</summary>
+        private static ScrollRect FixScrollContent(RemoteWorkTerminalSidescreen screen)
         {
-            guardedScroll = scroll;
-            guardedY = y;
-            if (!guardHooked)
+            ScrollRect scroll = screen.rowContainer.GetComponentInParent<ScrollRect>();
+            if (scroll == null || scroll.content == null)
             {
-                guardHooked = true;
-                // 排版也挂在这个事件上，而且挂得比我们早，所以轮到这里时已经排完了。
-                Canvas.willRenderCanvases += HoldScroll;
+                return scroll;
             }
+            RectTransform content = scroll.content;
+            RectTransform holder = content.parent as RectTransform;
+            LayoutGroup group = holder != null ? holder.GetComponent<LayoutGroup>() : null;
+            if (group == null)
+            {
+                // 滚动的那一层上面没有布局在管它：结构本来就是对的（或者已经改过了）。
+                return scroll;
+            }
+            RectTransform outer = holder.parent as RectTransform;
+            if (outer == null || outer.GetComponent<LayoutGroup>() != null || !holder.IsChildOf(scroll.transform))
+            {
+                // 和上面注释里的层级对不上（游戏更新改了界面？）：不乱动，记一笔。
+                Debug.LogWarning("[MultiDockController] list scroll: unexpected layout, left as is. " + Describe(scroll, content, holder, group));
+                return scroll;
+            }
+            string before = Describe(scroll, content, holder, group);
+
+            // RowContainer 顶边贴着滚动框的顶边，往下长（横向的设置原样不动）。
+            Vector2 v = holder.anchorMin;
+            v.y = 1f;
+            holder.anchorMin = v;
+            v = holder.anchorMax;
+            v.y = 1f;
+            holder.anchorMax = v;
+            v = holder.pivot;
+            v.y = 1f;
+            holder.pivot = v;
+            v = holder.anchoredPosition;
+            v.y = 0f;
+            holder.anchoredPosition = v;
+            // 它身上原有的 LayoutElement 以前没人读（上一级不是布局组）；现在 ContentSizeFitter 会读，
+            // 所以高度交回给竖排布局按内容算，不让写死的数盖过去。
+            LayoutElement holderLayout = holder.GetComponent<LayoutElement>();
+            if (holderLayout != null)
+            {
+                holderLayout.minHeight = -1f;
+                holderLayout.preferredHeight = -1f;
+            }
+            ContentSizeFitter fitter = holder.GetComponent<ContentSizeFitter>() ?? holder.gameObject.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            scroll.content = holder;
+            scroll.velocity = Vector2.zero;
+            LayoutRebuilder.MarkLayoutForRebuild(holder);
+            Debug.Log("[MultiDockController] list scroll: " + before + " -> content=" + holder.name + " + ContentSizeFitter");
+            return scroll;
         }
 
-        private static void HoldScroll()
+        private static string Describe(ScrollRect scroll, RectTransform content, RectTransform holder, LayoutGroup group)
         {
-            ScrollRect scroll = guardedScroll;
-            if (scroll == null || scroll.content == null || !scroll.isActiveAndEnabled)
+            HorizontalOrVerticalLayoutGroup hv = group as HorizontalOrVerticalLayoutGroup;
+            LayoutElement le = holder.GetComponent<LayoutElement>();
+            return "content=" + content.name + " under " + holder.name + " [" + group.GetType().Name
+                + (hv != null ? " controlH=" + hv.childControlHeight + " expandH=" + hv.childForceExpandHeight : "")
+                + " padding=" + group.padding.top + "/" + group.padding.bottom + "]"
+                + " holder anchors=" + holder.anchorMin + ".." + holder.anchorMax + " pivot=" + holder.pivot
+                + " pos=" + holder.anchoredPosition + " sizeDelta=" + holder.sizeDelta
+                + (le != null ? " le=" + le.minHeight + "/" + le.preferredHeight + "/" + le.flexibleHeight : "")
+                + " viewport=" + (scroll.viewport != null ? scroll.viewport.name : "(self)")
+                + " movement=" + scroll.movementType;
+        }
+
+        private static void ScrollToTop(ScrollRect scroll)
+        {
+            if (scroll == null || scroll.content == null)
             {
-                return;
-            }
-            float y = scroll.content.anchoredPosition.y;
-            if (y >= 1f || guardedY < GuardMinY || UserScrolling(scroll))
-            {
-                guardedY = y;
-                return;
-            }
-            RectTransform viewport = scroll.viewport != null ? scroll.viewport : (RectTransform)scroll.transform;
-            if (scroll.content.rect.height <= viewport.rect.height + 1f)
-            {
-                // 内容真的变短到不用滚了（比如折叠了星球）：顶上就是对的位置。
-                guardedY = y;
                 return;
             }
             Vector2 p = scroll.content.anchoredPosition;
-            p.y = guardedY;
-            scroll.content.anchoredPosition = p;
-            scroll.velocity = Vector2.zero;
-        }
-
-        private static bool UserScrolling(ScrollRect scroll)
-        {
-            if (Input.GetMouseButton(0) || Input.GetMouseButton(1) || Input.GetMouseButton(2))
+            if (p.y != 0f)
             {
-                return true;
+                p.y = 0f;
+                scroll.content.anchoredPosition = p;
             }
-            KScrollRect k = scroll as KScrollRect;
-            return k != null && (k.isDragging || Mathf.Abs(ScrollVelocity(k)) > 0.001f);
+            scroll.velocity = Vector2.zero;
         }
 
         // ---- #65 星球分组标题 ----
@@ -568,7 +605,7 @@ namespace MultiDockController
 
         /// <summary>
         /// 照原版 RemoteWorkTerminalSidescreen.SetRow 的写法填一行。
-        /// 样子和上次一样的行不碰（只换点击回调）：不碰就不会触发重新排版，列表不会抖、也不会跳回顶上。
+        /// 样子和上次一样的行不碰（只换点击回调）：不碰就不用重新排版，列表不会抖。
         /// </summary>
         private static void SetRow(RemoteWorkTerminalSidescreen screen, GameObject row, RowSpec spec)
         {
