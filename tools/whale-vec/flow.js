@@ -59,6 +59,7 @@ function armPose(sk, k, o, w) {
   const hm = { a: m * Math.cos(th), b: m * Math.sin(th), c: -Math.sin(th), d: Math.cos(th), tx: 0, ty: 0 };
   const wr = WRIST[fr] || [0, 0], q = ap(hm, wr[0], wr[1]); hm.tx = W.x - q.x; hm.ty = W.y - q.y;
   arm.E = E; arm.W = W; arm.hm = hm; arm.handFrame = fr;
+  if (wl > 0.5) arm.fold = !!o.fold;
   // 举到头旁边的手臂整条画在最前面（不然上臂和泡泡袖压在头发下面，看着像手从头发里长出来）
   if (o.front && wl > 0.2) armToFront(sk, k, true);
 }

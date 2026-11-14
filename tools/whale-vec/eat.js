@@ -5,15 +5,15 @@
 //   第一口：举到嘴边张小口咬下去，掉几粒米，抱回胸口鼓着腮帮子嚼，咽下去眼睛一亮「好吃！」浑身一抖 →
 //   第二口：嚼的时候左右晃、身后翘起一只脚 →
 //   最后一口：剩下那块整个塞进嘴里，两只手捂着鼓鼓的脸颊幸福地晃，冒爱心 → 咽下去，双手合十鞠个躬「谢谢款待」→ 放下手转回来。
-// 手：捧着米团时用原版的握拳手型（11 号，手指弯着）贴在米团两个下角，小臂很短（朝着镜头），准备接的时候是 2 号手型（手心朝里虚拢着），
-// 捂脸颊和合十用 1 号（平摊的手）。米团画在远侧那只手的小臂前面（'prehand'），两只手都压在米团上面。
+// 手（v9）：照着真人双手拿饭团的样子——两只手从两侧包住米团下半截（海苔那一段），四根手指并拢搭在米团朝外的这一面、指尖朝着对面那只手，
+// 拇指在米团背面看不见，米饭尖从两手上面露出来。用原版 1 号手型（手背朝外、能看见指缝的平手），捂脸颊和合十也是它，中间不用换手型。
+// 等磁盘变米团的时候两只手张开（0 号手型）拢在磁盘两边，米团一出来就合上去包住。
+// 米团画在远侧那只手的小臂前面（'prehand'），两只手都压在米团上面。
 // 坐标都是翻面之前的（她脸朝右，x 正方向是她的前方），相对胯。
 
 function makeEat() {
   const S = 1.15;                         // 米团大小
   const TOP = [25, 15, 4];                // 咬过 k 口以后米团剩下的最高点（米团坐标，未乘 S）
-  // 两只手托着米团两个下角：手腕在米团坐标里的位置（托着 / 张开准备接）
-  const GRIP = { x: 38, y: 15 }, READY = { x: 45, y: 20 };
   const FLIP = 2, RISE = [4, 14], POP = 22, CATCH = 25, JOY = [28, 46], BOW = [47, 60];
   const BITE = [70, 124, 172], OISHII = [98, 112], CHEEK = [174, 184], GULP = 210;
   const GASSHO = [218, 228], BOW2 = [229, 243], RELAX = [245, 257], N = 262;
@@ -102,14 +102,27 @@ function makeEat() {
   }
 
   // ---- 手臂 ----
-  // 胳膊用正常长度（远侧那条略短一点，在后面），手肘自然朝外朝下
-  const SH = [{ l1: 54, l2: 38 }, { l1: 50, l2: 36 }];
-  // 两只手托着米团两个下角：原版 2 号手型（侧面看、手指弯成 C）转成 C 口朝上，手掌在角下面，手指从角的正面弯上来。
-  // c = 米团中心和倾斜，spread = 0 托着 .. 1 张开准备接
-  const holdArms = (c, spread) => [-1, 1].map((sd, k) => {
-    const cs = Math.cos(c.th), sn = Math.sin(c.th), lx = sd * lerp(GRIP.x, READY.x, spread) * S, ly = lerp(GRIP.y, READY.y, spread) * S;
-    return Object.assign({ x: c.x + lx * cs - ly * sn, y: c.y + lx * sn + ly * cs, ang: (k ? 120 : -120) + c.th * 57.3, frame: 2 }, SH[k]);
-  });
+  // 手腕位置写在米团坐标里（x 是离米团中线多远，y 往下），ang 是手指方向（±90 水平朝里，±180 朝上）。
+  // 近侧那条胳膊用正常长度，手肘在外下方，小臂斜着伸上来，手顺着小臂搭上米团。
+  // 远侧那条胳膊的肩膀被米团挡着，手又在肩膀外面很远：按正常长度算，手肘会落在手腕里侧，小臂从身体中间斜出去、手再折回来，手腕就折成了发夹弯。
+  // 所以抱在胸口时把上臂画长、小臂画短（手肘落到手的外下方，露出来的那截胳膊和近侧对称）；
+  // 举到嘴边时肩膀露出来了，换回正常长度，手腕放低一点、手指更朝上（小臂是竖着上来的）。中间按举起的高度过渡。
+  const NEAR = { x: 33, y: 19, ang: 118, l1: 54, l2: 38 };
+  const FAR_CHEST = { x: 34, y: 19, ang: 126, l1: 62, l2: 28 }, FAR_MOUTH = { x: 30, y: 24, ang: 150, l1: 50, l2: 36 };
+  // 等着接：两只手张开，拢在磁盘两边
+  const OPEN = { x: 38, y: 21, ang: 152 };
+  const mix = (p, q, u) => { const r = {}; for (const k in p) r[k] = lerp(p[k], q[k] == null ? p[k] : q[k], u); return r; };
+  // j = 第几帧（取那一帧的米团位置和身体），spread = 0 包着 .. 1 张开等着接
+  const holdArms = (j, spread) => {
+    const c = BALL[j], cs = Math.cos(c.th), sn = Math.sin(c.th);
+    const up = EASE.io(clamp((torso(CHEST, body(j)).y - 1 - c.y) / 19, 0, 1));    // 举起来多少：0 胸口 .. 1 嘴边
+    return [NEAR, mix(FAR_CHEST, FAR_MOUTH, up)].map((g, k) => {
+      const h = mix(g, OPEN, spread), lx = (k ? 1 : -1) * h.x * S, ly = h.y * S;
+      const t = { x: c.x + lx * cs - ly * sn, y: c.y + lx * sn + ly * cs, ang: (k ? h.ang : -h.ang) + c.th * 57.3, frame: spread > 0.5 ? 0 : 1, l1: h.l1, l2: h.l2 };
+      if (k) { t.bend = 1; t.fold = true; }
+      return t;
+    });
+  };
   // 捂脸颊：手心贴着脸颊下半截，上臂朝着镜头画短，小臂竖起来
   const cheekArms = sk => [Object.assign(headPt(sk, -24, 0), { ang: 200, frame: 1, l1: 22, l2: 34, front: true }), Object.assign(headPt(sk, 62, -6), { ang: 160, frame: 1, l1: 26, l2: 34 })];
   // 合十：两只手掌贴在一起立在胸前
@@ -161,13 +174,13 @@ function makeEat() {
     const b = body(i), c = BALL[i];
     const sk = pose({ front: turned(i) && i >= RISE[0] + 3 && i < RELAX[1] - 4, xf: turned(i) ? XF : null, body: b });
     // 手臂
-    const hold = holdArms(c, 1 - EASE.io(ramp01(i, CATCH - 1, CATCH + 2)));
+    const hold = holdArms(i, 1 - EASE.io(ramp01(i, POP, CATCH + 1)));
     if (i < CHEEK[0]) {
       const w = EASE.sb(ramp01(i, RISE[0], RISE[1]));
       hold.forEach((t, k) => armPose(sk, k, t, w));
     } else if (i < GASSHO[0]) {
       // 最后一口塞进去以后：空着的两只手从嘴边移到脸颊上
-      const last = holdArms(BALL[Math.min(i, BITE[2] + 1)], 0), w = EASE.sb(ramp01(i, CHEEK[0], CHEEK[1]));
+      const last = holdArms(Math.min(i, BITE[2] + 1), 0), w = EASE.sb(ramp01(i, CHEEK[0], CHEEK[1]));
       last.forEach((t, k) => armPose(sk, k, t, 1));
       cheekArms(sk).forEach((t, k) => armPose(sk, k, t, w));
     } else {

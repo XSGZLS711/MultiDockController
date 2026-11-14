@@ -337,7 +337,8 @@ function drawForearm(ctx, arm) {
   ctx.save();
   ctx.beginPath(); ctx.rect(-4000, -4000, 8000, 8000);
   const uc = upperArmCurve(arm);
-  capsulePath(ctx, uc[1], E, ARM_W / 2 - LW / 2 + 0.05);
+  // arm.fold：小臂几乎折回上臂上面（见 eat.js 远侧那只手），整条上臂里面都不画，两段连成一个轮廓
+  capsulePath(ctx, arm.fold ? uc[0] : uc[1], E, ARM_W / 2 - LW / 2 + 0.05);
   ctx.clip('evenodd');
   const dx = W.x - E.x, dy = W.y - E.y, l = Math.hypot(dx, dy), nx = -dy / l * ARM_W / 2, ny = dx / l * ARM_W / 2;
   ctx.beginPath();
