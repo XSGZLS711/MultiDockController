@@ -10,7 +10,6 @@ function lerpRaw(A, B, t) { return A.map((a, i) => { const o = a.slice(), b = B[
 // 右臂（画面右边那条）整条挪到身体前面：捧东西的时候两只手都要在身前
 function armsFront(raw) { const o = [0, 1, 11, 12, 2, 3, 4, 5, 6, 13, 7, 8, 9, 10]; return o.map(i => raw[i]); }
 const ramp = (i, a, b) => smooth(clamp((i - a) / (b - a), 0, 1));
-const rnd = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 
 let PLAT = null, RELAX = null;      // 台子上的两个站姿：原版戴头盔前那一下（手臂张开）、放松站着
 const HIP = { x: 71.14, y: -163.7 };   // 站在台子上时胯的位置

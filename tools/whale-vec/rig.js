@@ -252,6 +252,42 @@ function hairGroup(ctx, capFn, locks) {
   drawLocksFill(ctx, locks);
 }
 function drawLocksFill(ctx, locks) {
+  if (!SHADE) return drawLocksFillFlat(ctx, locks);
+  // 一束一束画：先在这一束的两条边上描墨线（从发梢往上越来越细，到中段就没了），再填色。
+  // 后画的压在先画的上面，于是发梢是一绺一绺分开的，往上又连成一片。
+  const M = 44;
+  for (const k of locks) {
+    const c = k.chain, n = c.length, wf = lockW(k.w, k.rt);
+    const { L, R } = ribbonPts(c, wf, M);
+    ctx.lineCap = 'round'; ctx.strokeStyle = C.ink;
+    const i0 = Math.round(M * 0.34);
+    for (const side of [L, R]) for (let i = i0; i < M; i++) {
+      const u = (i - i0) / (M - i0);
+      const lw = LW * 2 * Math.pow(smooth(clamp(u * 1.5, 0, 1)), 0.8); if (lw < 0.05) continue; ctx.lineWidth = lw;
+      ctx.beginPath(); ctx.moveTo(side[i][0], side[i][1]); ctx.lineTo(side[i + 1][0], side[i + 1][1]); ctx.stroke();
+    }
+    ctx.beginPath(); lockPath(ctx, c, k.w, k.curl, k.rt);
+    ctx.fillStyle = hairGrad(ctx, c[0].x, c[0].y, c[n - 1].x, c[n - 1].y, k.purple, k.dark); ctx.fill();
+    if (k.w < 9) continue;
+    ctx.save(); ctx.clip();
+    // 背光那一侧的一条暗部（硬边）
+    // （发束往下垂的时候 R 是画面右边那条边；固定用这一边，头发甩起来也不会忽左忽右）
+    const A = R, B = L;
+    ctx.beginPath();
+    for (let i = 0; i <= M; i++) { if (i) ctx.lineTo(A[i][0], A[i][1]); else ctx.moveTo(A[i][0], A[i][1]); }
+    for (let i = M; i >= 0; i--) { const t = 0.36 + 0.1 * Math.sin(i * 0.5 + k.w); ctx.lineTo(lerp(A[i][0], B[i][0], t), lerp(A[i][1], B[i][1], t)); }
+    ctx.closePath(); ctx.fillStyle = 'rgba(10,18,84,0.3)'; ctx.fill();
+    // 受光那一侧的一道高光（两头尖）
+    const hl = (t0, t1, pos, w, col) => {
+      const P = []; for (let i = Math.round(M * t0); i <= Math.round(M * t1); i++) P.push({ x: lerp(B[i][0], A[i][0], pos), y: lerp(B[i][1], A[i][1], pos) });
+      ctx.beginPath(); ribbonPath(ctx, P, s => w * Math.pow(Math.sin(Math.PI * clamp(s, 0.001, 0.999)), 0.7), 20); ctx.fillStyle = col; ctx.fill();
+    };
+    hl(0.26, 0.74, 0.2, 1.5, 'rgba(176,214,255,0.62)');
+    if (k.w > 14) hl(0.5, 0.86, 0.36, 0.9, 'rgba(200,228,255,0.5)');
+    ctx.restore();
+  }
+}
+function drawLocksFillFlat(ctx, locks) {
   for (const k of locks) {
     const c = k.chain, n = c.length;
     ctx.beginPath(); lockPath(ctx, c, k.w, k.curl, k.rt);
@@ -282,7 +318,45 @@ function withXf(ctx, m, fn) { ctx.save(); ctx.transform(m.a, m.b, m.c, m.d, m.tx
 
 // part：导出给游戏用。'below' 只画头盔下面那些层，'above' 只画头盔上面那些层（拉头盔的那只手），两种都不画头盔和弹簧
 // （游戏里头盔、弹簧用原版自己的图，夹在这两层中间）。不传就全画。
-function drawCharacter(ctx, sk, st, gi, part) {
+// 外轮廓加粗：原版人物最外面那一圈墨线比里面的线粗，而且朝下、背光的一侧更粗一点。
+// 做法：先把她自己（不带道具、头盔）画到一张临时画布上，染成墨色，往四周各挪一点垫在底下。
+const OUTLINE = { r: 1.5, dx: 0.5, dy: 0.7 };     // 角色单位：四周加粗多少、再往背光一侧偏多少
+// part：只给这一层描（导出给游戏时头盔上、下两层各描各的）。
+// minus：描出来的边里，落在 minus 这一层身上的部分去掉。头盔上面那层（拉头盔的小臂和手）用：
+// 小臂在胳膊肘那儿是接在下面那层的上臂上的，不去掉的话上臂上会横着多出一道黑边。
+const OUTCVS = [];
+function outCanvas(i, cv) {
+  if (!OUTCVS[i]) OUTCVS[i] = document.createElement('canvas');
+  const c = OUTCVS[i];
+  if (c.width !== cv.width || c.height !== cv.height) { c.width = cv.width; c.height = cv.height; }
+  const o = c.getContext('2d');
+  o.setTransform(1, 0, 0, 1, 0, 0); o.globalCompositeOperation = 'source-over'; o.clearRect(0, 0, cv.width, cv.height);
+  return o;
+}
+function drawOutline(ctx, sk, st, gi, part, minus) {
+  const cv = ctx.canvas, m = ctx.getTransform();
+  const o = outCanvas(0, cv);
+  o.setTransform(m); drawCharacter(o, sk, st, gi, part, true);
+  o.setTransform(1, 0, 0, 1, 0, 0); o.globalCompositeOperation = 'source-in'; o.fillStyle = C.ink; o.fillRect(0, 0, cv.width, cv.height);
+  const k = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)), r = OUTLINE.r * k;
+  // 偏的方向跟着镜像走
+  const bx = (m.a * OUTLINE.dx + m.c * OUTLINE.dy), by = (m.b * OUTLINE.dx + m.d * OUTLINE.dy);
+  const stamp = t => { for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; t.drawImage(OUTCVS[0], bx + Math.cos(a) * r, by + Math.sin(a) * r); } };
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (minus) {
+    const t = outCanvas(1, cv); stamp(t);
+    const b = outCanvas(2, cv); b.setTransform(m); drawCharacter(b, sk, st, gi, minus, true);
+    t.globalCompositeOperation = 'destination-out'; t.drawImage(OUTCVS[2], 0, 0);
+    ctx.drawImage(OUTCVS[1], 0, 0);
+  } else stamp(ctx);
+  ctx.restore();
+}
+function drawCharacter(ctx, sk, st, gi, part, maskOnly) {
+  // 有头盔的帧分两层描边（和导出给游戏的两层一致）：下面那层在最开头描，上面那层等画到它的时候再描
+  const outline = SHADE && !maskOnly;
+  if (outline && part !== 'above') drawOutline(ctx, sk, st, gi, part || (sk.helmet ? 'below' : undefined));
+  let aboveOutlined = false;
+  CHAR_M = ctx.getTransform();
   const hx = headXf(sk, st.yaw), back = sk.back, hk = sk.hk;
   // 正面的头按朝右画，朝左时镜像；转身那一两帧略收窄
   const tn = headTurn(st.yaw);
@@ -336,16 +410,17 @@ function drawCharacter(ctx, sk, st, gi, part) {
     if (it.r === 'helmet' || it.r === 'spring') { zone = 1; if (part) continue; }
     if (part && (it.r === 'fore' || it.r === 'hand') && !seen.has(it.arm)) { seen.add(it.arm); continue; }
     if ((part === 'below' && zone === 1) || (part === 'above' && zone === 0)) continue;
+    if (outline && zone === 1 && it.r !== 'helmet' && it.r !== 'spring' && !aboveOutlined) { aboveOutlined = true; drawOutline(ctx, sk, st, gi, 'above', 'below'); }
     switch (it.r) {
       case 'upper': drawUpperArm(ctx, it.arm, back); break;
       // 小臂和手一起画，放在两者里靠前的那一层：整只手 → 小臂 → 手上的肤色
       case 'fore': case 'hand':
         if (!seen.has(it.arm)) { seen.add(it.arm); break; }
         // 夹在两只手中间的东西（比如两只手捧着的米团）：画在这只手和小臂的下面
-        if (sk.props) for (const p of sk.props) if (p.layer === 'prehand' && sk.lr[p.arm] === it.arm) p.draw(ctx);
+        if (sk.props && !maskOnly) for (const p of sk.props) if (p.layer === 'prehand' && sk.lr[p.arm] === it.arm) p.draw(ctx);
         drawHand(ctx, it.arm); drawForearm(ctx, it.arm); drawHand(ctx, it.arm, true);
         // 拿在这只手里的东西：紧跟着这只手画（手在后面，东西在前面）
-        if (sk.props) for (const p of sk.props) if (p.layer === 'hand' && sk.lr[p.arm] === it.arm) p.draw(ctx);
+        if (sk.props && !maskOnly) for (const p of sk.props) if (p.layer === 'hand' && sk.lr[p.arm] === it.arm) p.draw(ctx);
         break;
       case 'leg': drawLeg(ctx, it.leg); break;
       case 'dress': withXf(ctx, sk.torso, () => back ? drawDressBack(ctx, dressO) : drawDressFront(ctx, dressO)); break;
@@ -364,13 +439,15 @@ function drawCharacter(ctx, sk, st, gi, part) {
           const ex = sk.expr ? Object.assign({ eyes: 'open', mouth: 'smile', blink: 0 }, sk.expr) : expression(sk, gi);
           const sw = sideSway(st, sk, tn.sgn);
           underHelmet(() => withXf(ctx, hxm, () => drawHeadFront(ctx, { eyes: ex.eyes, mouth: ex.mouth, blink: ex.blink, ahoge: st.ahoge * tn.sgn, ahogeK: 1, worn, bare: !!sk.helmet, swN: sw.n, swF: sw.f, blush: ex.blush, gaze: ex.gaze, wink: ex.wink, puff: ex.puff, shine: ex.shine })));
-          if (sk.props) for (const p of sk.props) if (p.layer === 'mid') p.draw(ctx);
+          if (sk.props && !maskOnly) for (const p of sk.props) if (p.layer === 'mid') p.draw(ctx);
         }
         break;
       case 'helmet': {
+        if (maskOnly) break;
         drawSprite(ctx, IMG.helmet, hm, HELMET_META); break;
       }
       case 'spring': {
+        if (maskOnly) break;
         const m = Object.assign({}, it.e); const ext = HELMET_DROP * hk + sk.headShift.y;
         m.d = m.d * (1 + ext / (119 * m.d)); m.ty += ext / 2;
         drawSprite(ctx, IMG.spring, m, SPRING_META); break;
@@ -379,7 +456,7 @@ function drawCharacter(ctx, sk, st, gi, part) {
   }
   if (part === 'above') return;
   if (back && !hairDone) backHead();
-  if (sk.props) for (const p of sk.props) if (p.layer !== 'mid' && p.layer !== 'hand' && p.layer !== 'prehand') p.draw(ctx);
+  if (sk.props && !maskOnly) for (const p of sk.props) if (p.layer !== 'mid' && p.layer !== 'hand' && p.layer !== 'prehand') p.draw(ctx);
 }
 // 两侧鬓发的摆动量：用两条看不见的弹簧链算出发梢落后了多少（头的局部坐标，已按朝向换算）
 function sideSway(st, sk, sgn) {
