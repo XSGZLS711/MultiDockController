@@ -468,7 +468,12 @@ namespace MultiDockController.Components
                 return;
             }
             lastUiSignature = signature;
-            terminal.Trigger(UiRefreshEvent);
+            // 直接重画打开着的侧边栏。不发 UIRefresh 事件：原版 RootMenu 也订了它，会把整个详情面板重建一遍，
+            // 列表先跳回顶上再被放回去，看着一闪一闪。
+            if (!SideScreenView.RenderOpen(terminal))
+            {
+                terminal.Trigger(UiRefreshEvent);
+            }
         }
 
         // ---- 控制器自己状态栏里的一行：正在使用 / 待命 / 没有可用的作业坞；空闲时不显示 ----

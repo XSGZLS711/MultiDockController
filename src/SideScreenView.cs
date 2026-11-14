@@ -57,6 +57,7 @@ namespace MultiDockController
             {
                 return false;
             }
+            openScreen = screen;
             MdcStrings.EnsureLanguage();
             LogHierarchyOnce(screen);
             DockPool.Snapshot snap = owner.SnapshotForUi();
@@ -83,7 +84,11 @@ namespace MultiDockController
             int idx = 0;
             if (card != null)
             {
-                FillRow(card, statusText, terminalIcon, false, statusTooltip, null, null);
+                // 正在用某个坞时，点状态区就把镜头移到那个坞。
+                RemoteWorkerDock currentDock = terminal.CurrentDock;
+                FillRow(card, statusText, terminalIcon, false,
+                    currentDock != null ? statusTooltip + "\n" + MdcStrings.UI.TIP_STATUS_CLICK : statusTooltip,
+                    currentDock != null ? (System.Action)(() => Focus(currentDock)) : null, null);
                 FitStatusCard(screen, card);
                 UpdateProgressBar(screen, card, snap.Progress);
             }
@@ -192,6 +197,17 @@ namespace MultiDockController
         }
 
         private static RemoteWorkTerminal lastRendered;
+        private static RemoteWorkTerminalSidescreen openScreen;
+
+        /// <summary>侧边栏正开着、显示的就是这台控制器时，原地重画一遍，返回 true。</summary>
+        public static bool RenderOpen(RemoteWorkTerminal terminal)
+        {
+            if (openScreen == null || !openScreen.isActiveAndEnabled || TargetTerminal(openScreen) != terminal)
+            {
+                return false;
+            }
+            return Render(openScreen);
+        }
 
         private static void RestoreScroll(ScrollRect scroll, float y)
         {
@@ -223,7 +239,10 @@ namespace MultiDockController
 
         // ---- #65 星球分组标题 ----
 
-        private const float GroupRowChrome = 76f;
+        private const float GroupRowChrome = 64f;
+        /// <summary>分组标题里的星球图标比坞的图标（原版 40）小一圈。</summary>
+        private const float GroupIconSize = 28f;
+        private const float RowIconSize = 40f;
         private const float GroupRowMinHeight = 30f;
 
         private static void GroupHeader(RemoteWorkTerminalSidescreen screen, int idx, DockPool.Snapshot snap,
@@ -299,7 +318,7 @@ namespace MultiDockController
             }
 
             GameObject row = GetRow(screen, idx);
-            FillRow(row, text, CrossWorld.WorldIcon(worldId), false, tooltip, () => owner.ToggleCollapsed(worldId), null);
+            FillRow(row, text, CrossWorld.WorldIcon(worldId), false, tooltip, () => owner.ToggleCollapsed(worldId), null, GroupIconSize);
             RowDecor.Apply(row, check, onCheck, collapsed ? RowDecor.Arrow.Right : RowDecor.Arrow.Down, true);
             FitHeight(screen, row, GroupRowChrome + RowDecor.ArrowChrome + (check != RowDecor.Check.None ? RowDecor.CheckChrome : 0f),
                 GroupRowMinHeight);
@@ -458,7 +477,7 @@ namespace MultiDockController
 
         /// <summary>照原版 RemoteWorkTerminalSidescreen.SetRow 的写法填一行。</summary>
         private static void FillRow(GameObject row, string text, Sprite icon, bool selected, string tooltip,
-            System.Action onClick, Func<bool> onDoubleClick)
+            System.Action onClick, Func<bool> onDoubleClick, float iconSize = RowIconSize)
         {
             HierarchyReferences refs = row.GetComponent<HierarchyReferences>();
             LocText label = refs.GetReference<LocText>("label");
@@ -470,6 +489,15 @@ namespace MultiDockController
                 // 分组标题没有图标（#65）。
                 image.gameObject.SetActive(icon != null);
                 image.sprite = icon;
+                image.preserveAspect = true;
+                LayoutElement iconLayout = image.GetComponent<LayoutElement>();
+                if (iconLayout != null)
+                {
+                    iconLayout.minWidth = iconSize;
+                    iconLayout.preferredWidth = iconSize;
+                    iconLayout.minHeight = iconSize;
+                    iconLayout.preferredHeight = iconSize;
+                }
                 image.color = UnityEngine.Color.white;
             }
 

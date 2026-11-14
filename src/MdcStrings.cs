@@ -11,7 +11,8 @@ namespace MultiDockController
     {
         public static class UI
         {
-            public static LocString TITLE = "Remote Controller · Docks";
+            public static LocString TITLE = "Multi-Dock Controller";
+            public static LocString TIP_STATUS_CLICK = "Click to move the camera to this dock.";
 
             // 状态区
             public static LocString STATUS_WORKING = "Using: {Dock}";
@@ -132,7 +133,8 @@ namespace MultiDockController
 
         private static readonly Dictionary<string, string> Chinese = new Dictionary<string, string>
         {
-            ["UI.TITLE"] = "远程控制器 · 作业坞",
+            ["UI.TITLE"] = "多端控制器",
+            ["UI.TIP_STATUS_CLICK"] = "点击跳转到这个作业坞。",
             ["UI.STATUS_WORKING"] = "正在使用：{Dock}",
             ["UI.STATUS_WORKING_DETAIL"] = "{Task} · 优先级 {Priority}",
             ["UI.STATUS_STARTING_DETAIL"] = "机器人正在出发",
