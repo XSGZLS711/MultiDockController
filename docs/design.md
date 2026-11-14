@@ -393,5 +393,3 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 
 **日志**：外星的连接或坞的状态变了，`MultiDockControllerComponent.LogRemoteDocks` 记一行 `cross-world: …`。
 **折叠**：`MultiDockControllerComponent.collapsedWorlds`（`[Serialize]`），点分组标题切换。
-
-**改名回车**（新补丁 `EditableTitleBar.OnEndEdit` 前缀 + `BuildingEnabledButton.OnMenuToggle` 前缀）：改名框结束编辑后 0.25 秒内、回车还按着时，不执行启用 / 禁用切换。

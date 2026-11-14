@@ -401,31 +401,4 @@ namespace MultiDockController
             }
         }
     }
-
-    /// <summary>
-    /// 改名按回车确认时，同一下回车还会被当成「启用 / 禁用建筑」的快捷键（原版默认就是回车），建筑被禁用。
-    /// 改名框刚结束编辑、回车还按着的那一瞬间，不让它切换启用状态。
-    /// </summary>
-    internal static class RenameEnterGuard
-    {
-        public static float LastEndEdit = -10f;
-
-        public static bool Swallow()
-        {
-            return Time.unscaledTime - LastEndEdit < 0.25f
-                && (Input.GetKey(KeyCode.Return) || Input.GetKey(KeyCode.KeypadEnter));
-        }
-    }
-
-    [HarmonyPatch(typeof(EditableTitleBar), "OnEndEdit")]
-    internal static class EditableTitleBar_OnEndEdit_Patch
-    {
-        private static void Prefix() => RenameEnterGuard.LastEndEdit = Time.unscaledTime;
-    }
-
-    [HarmonyPatch(typeof(BuildingEnabledButton), "OnMenuToggle")]
-    internal static class BuildingEnabledButton_OnMenuToggle_Patch
-    {
-        private static bool Prefix() => !RenameEnterGuard.Swallow();
-    }
 }
