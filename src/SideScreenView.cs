@@ -60,7 +60,7 @@ namespace MultiDockController
             MdcStrings.EnsureLanguage();
             LogHierarchyOnce(screen);
             DockPool.Snapshot snap = owner.SnapshotForUi();
-            // 列表每次状态变化都整张重画，滚动位置会被冲回最上面：同一台控制器重画时记住位置，画完放回去。
+            // 同一台控制器重画时接着守住现在的滚动位置；换了一台控制器就从顶上开始（见 GuardScroll）。
             ScrollRect scroll = screen.rowContainer.GetComponentInParent<ScrollRect>();
             bool keepScroll = scroll != null && scroll.content != null && lastRendered == terminal;
             float scrollY = keepScroll ? scroll.content.anchoredPosition.y : 0f;
@@ -218,14 +218,7 @@ namespace MultiDockController
                     extra.SetActive(false);
                 }
             }
-            if (keepScroll && scrollY > 1f)
-            {
-                PinScroll(scroll, scrollY);
-            }
-            else
-            {
-                pinnedScroll = null;
-            }
+            GuardScroll(scroll, keepScroll ? scrollY : 0f);
             return true;
         }
 
@@ -242,64 +235,67 @@ namespace MultiDockController
             return Render(openScreen);
         }
 
-        // ---- 重画时保持滚动位置 ----
-        // 重画后布局要到这一帧画面出来之前才重排，重排的那一下列表会被拉回最上面，过一两帧才稳定。
-        // 所以不是「画完放回去一次」，而是在每帧画面出来之前（布局排完之后）检查：被拉回顶上了就放回去，
-        // 这样回到顶上的那一帧根本不会显示出来。玩家自己滚动（位置连续变化）就马上放手。
+        // ---- 保持滚动位置 ----
+        // 原版这个列表有个毛病：面板里任何东西重新排版（某一行的字变了、高度变了），列表都会被摆回最上面。
+        // 所以侧边栏开着时每帧在画面出来之前（排版已经做完）看一眼：位置从下面一下子跳到了最顶上、
+        // 而玩家这时并没有在滚（没转滚轮、没拖、没按着鼠标），那就是被排版摆回去的，原样放回上一帧的位置。
+        // 这一帧还没画出来，所以看不到闪。玩家自己滚到顶上不受影响。
 
-        private static ScrollRect pinnedScroll;
-        private static float pinnedY;
-        private static float pinnedUntil;
-        private static bool pinHooked;
-        private const float PinSeconds = 0.5f;
+        private static readonly AccessTools.FieldRef<KScrollRect, float> ScrollVelocity =
+            AccessTools.FieldRefAccess<KScrollRect, float>("scrollVelocity");
 
-        private static void PinScroll(ScrollRect scroll, float y)
+        private static ScrollRect guardedScroll;
+        private static float guardedY;
+        private static bool guardHooked;
+        /// <summary>离顶上不到这么多像素时不管：本来就在顶上附近，跳一下也看不出来，还可能是玩家自己滚上去的。</summary>
+        private const float GuardMinY = 12f;
+
+        private static void GuardScroll(ScrollRect scroll, float y)
         {
-            pinnedScroll = scroll;
-            pinnedY = y;
-            pinnedUntil = Time.unscaledTime + PinSeconds;
-            if (!pinHooked)
+            guardedScroll = scroll;
+            guardedY = y;
+            if (!guardHooked)
             {
-                pinHooked = true;
-                // 布局重排也挂在这个事件上，而且挂得比我们早，所以轮到这里时已经排完了。
-                Canvas.willRenderCanvases += HoldPinnedScroll;
+                guardHooked = true;
+                // 排版也挂在这个事件上，而且挂得比我们早，所以轮到这里时已经排完了。
+                Canvas.willRenderCanvases += HoldScroll;
             }
-            HoldPinnedScroll();
         }
 
-        private static void HoldPinnedScroll()
+        private static void HoldScroll()
         {
-            ScrollRect scroll = pinnedScroll;
-            if (scroll == null)
+            ScrollRect scroll = guardedScroll;
+            if (scroll == null || scroll.content == null || !scroll.isActiveAndEnabled)
             {
                 return;
             }
-            if (scroll.content == null || !scroll.isActiveAndEnabled || Time.unscaledTime > pinnedUntil)
+            float y = scroll.content.anchoredPosition.y;
+            if (y >= 1f || guardedY < GuardMinY || UserScrolling(scroll))
             {
-                pinnedScroll = null;
+                guardedY = y;
                 return;
             }
             RectTransform viewport = scroll.viewport != null ? scroll.viewport : (RectTransform)scroll.transform;
-            float max = scroll.content.rect.height - viewport.rect.height;
-            float y = scroll.content.anchoredPosition.y;
-            if (y >= 1f)
+            if (scroll.content.rect.height <= viewport.rect.height + 1f)
             {
-                if (Mathf.Abs(y - Mathf.Min(pinnedY, Mathf.Max(max, 0f))) > 0.5f)
-                {
-                    // 不在顶上、也不在记下的位置：玩家自己在滚，放手。
-                    pinnedScroll = null;
-                }
-                return;
-            }
-            if (max <= 1f)
-            {
-                // 内容还没排好（或者真的变短到不用滚了）：这一帧先不动，下一帧再看。
+                // 内容真的变短到不用滚了（比如折叠了星球）：顶上就是对的位置。
+                guardedY = y;
                 return;
             }
             Vector2 p = scroll.content.anchoredPosition;
-            p.y = Mathf.Min(pinnedY, max);
+            p.y = guardedY;
             scroll.content.anchoredPosition = p;
             scroll.velocity = Vector2.zero;
+        }
+
+        private static bool UserScrolling(ScrollRect scroll)
+        {
+            if (Input.GetMouseButton(0) || Input.GetMouseButton(1) || Input.GetMouseButton(2))
+            {
+                return true;
+            }
+            KScrollRect k = scroll as KScrollRect;
+            return k != null && (k.isDragging || Mathf.Abs(ScrollVelocity(k)) > 0.001f);
         }
 
         // ---- #65 星球分组标题 ----
