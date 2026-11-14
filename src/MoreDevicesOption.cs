@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using HarmonyLib;
 using UnityEngine;
 
@@ -82,7 +83,7 @@ namespace MultiDockController
             {
                 choreTypes = new HashSet<ChoreType>();
                 Database.ChoreTypes db = Db.Get().ChoreTypes;
-                foreach (string[] ids in Devices.Values)
+                foreach (string[] ids in Devices.Values.Concat(new[] { HarvestOption.ChoreTypeIds }))
                 {
                     foreach (string id in ids)
                     {
@@ -116,6 +117,12 @@ namespace MultiDockController
     {
         /// <summary>要交给作业机的活的类型 ID（prefab 上设好，复制到每个实例）。</summary>
         public string[] choreTypeIds;
+
+        // #57：植物身上除了收获还有「挖掉」等别的 Workable，作业坞判断范围时要用收获的那个。
+        [MyCmpGet]
+        private Harvestable harvestable;
+
+        public override IApproachable Approachable => harvestable != null ? harvestable : base.Approachable;
 
         // 只在主线程（chore 新建时）改；作业坞收集任务时可能在别的线程读，所以读的时候只看不改。
         private readonly List<Chore> chores = new List<Chore>();

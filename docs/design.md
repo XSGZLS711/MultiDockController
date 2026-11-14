@@ -292,14 +292,27 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   - P22a `GeneratedBuildings.LoadGeneratedBuildings` 后缀：给名单里的设备 prefab 挂组件（开关关着不挂）。
   - P22b `StandardChoreBase` 所有构造函数后缀：活建好后按类型和所在物体找组件记下来。开关关着时第一行就返回。
 
+### 7.3.1 #57 作业机收获农作物
+
+- **原版**：`Harvestable` 成熟后（或玩家标记收获）建 `WorkChore<Harvestable>(ChoreTypes.Harvest)`，无技能要求、10 秒；`OnCompleteWork` 记 `completed_by` 后触发 1272413801，`Crop` 在植物位置生成收获物（掉地上，由搬运工搬走，复制人也一样）。
+- **做法**：沿用 7.3：`EntityConfigManager.LoadGeneratedEntities` 之后给所有带 `Harvestable` 的 prefab 挂 `RemoteOperableDevice`（活类型 `Harvest`）。植物还有 `Uprootable` 等别的 Workable，所以 `RemoteOperableDevice.Approachable` 有 `Harvestable` 时用它。
+- **原版空引用**（收获者是作业机时）：`PlantFiberProducer.OnHarvest` 取 `completed_by.GetComponent<MinionResume>()`；`SeedProducer.CropPickedInternal` 取 `worker.GetComponent<AttributeConverters>()`。作业机两个都没有。
+- **新增补丁**：
+  - P57a `EntityConfigManager.LoadGeneratedEntities` 后缀：给能收获的植物挂组件。
+  - P57b `PlantFiberProducer.OnHarvest` 前缀：收获者是作业机时，技能按大肥鱼（`HologramAbility.HasPerk`）或控制器上的复制人（`HomeDepot.GetActiveTerminalWorker()` 的 `MinionResume`）判断。
+  - P57c `SeedProducer.CropPickedInternal` 前缀：收获者是作业机时，照原版逻辑重算，属性用 `RemoteWorker.GetAttributeConverter`（已按大肥鱼 / 操作者给）。
+- 只做收获，不做照料作物（Lucian 选定）。
+
 ### 7.4 #24 作业机戴技能帽
 
 - **要哪个技能**：先看 `Workable.requiredSkillPerk`，空的话再看作业机当前这件活的 `HasSkillPerk` 前置条件的参数（电控站、农业站是这样加的）。
 - **哪顶帽子**：`Db.Get().Skills` 里带这个技能许可、有 `hat` 的技能中 `tier` 最低的那个，和复制人学会这个技能时得到的帽子一样。
 - **戴 / 摘**：`MinionResume.ApplyHat(hat, 动画控制器)`，原版复制人换帽子用的就是它；作业机本来就有复制人的身体和帽子槽（`Accessorizer`）。
 - **新增补丁**：
-  - P24a `Workable.StartWork` 后缀：开工的是作业机就按技能戴帽子（不需要技能就摘掉）。
-  - P24b `Workable.StopWork` 后缀：作业机收工（完成或中断）就摘帽子。
+  - 戴摘时机（#55）：出坞就戴，换活才换，回坞才摘；收工不摘。
+  - P24a `Workable.StartWork` 后缀：出坞（`RemoteWorkerDock.ExitableDock`）时按排着的第一件活（`RemoteWorkerSM.nextChore`）戴帽子；坞里的其它动作不动帽子；真正开工时按这件活兜底更新。
+  - P24b `RemoteWorkerSM.StartNextChore` 前缀：接到新活时按新活换帽子（一样不动，不需要技能就摘）。原来 #24 的 `Workable.StopWork` 后缀（收工就摘）已删掉。
+  - P24d `RemoteWorkerDock.EnterableDock.OnCompleteWork` 后缀：进坞完成（`Docked = true`）后摘帽子。
   - P24c `RemoteWorkerConfig.OnSpawn` 后缀：作业机生成 / 读档时摘帽子，免得存档时戴着。
 - 开关关着时三个补丁第一行就返回。
 ### 7.6 #26 新科技「远程控制」
