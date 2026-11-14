@@ -135,3 +135,9 @@ Lucian 看 v8：「他吃的时候，这个手啊还是不对的……到底应�
 - 等磁盘变米团：以前是两个拳头举在胸前，像要打拳。现在两只手张开（0 号手型，手指朝上）拢在磁盘两边，米团一出来就合上去包住（`OPEN`，POP 到 CATCH+1 之间合拢）。
 - 试过没用的：米团挪到胸口正中（两条胳膊横着架出去）、远侧只改手的角度不改长度（手肘翻到上面）。
 - 预览：`docs/art-preview/vec/whale-resident-flow-v9.mp4`、`-eat-closeup.mp4`、`-eat-keyposes.png`、`-hands-compare.png`（v8 / v9 同一帧对比）；共享盘 `/mnt/project-files/multidock-controller/vec/flow-v9/`。
+
+## v5–v9 做进游戏（2026-11-14，issue #61）
+Lucian 看过 v9：「好的，挺好，现在把这个更新后的动画也推送上去」，并选了「做进游戏，我检查后直接发布」。
+- 导出、打包同上（`render.mjs game` → `pack_kanim.py`）。待机六段加上 notice、fluff 一张 4096 的图集放不下，拆成 `idle_a`（breathe、look、notice、fluff）、`idle_b`（hum、wave）、`idle_c`（stretch、doze）；一共 9 个 kanim，图集合计约 4600 万像素（原来 2100 万）。
+- `check_kanim.py`：待机、吃这些段和预览逐像素一致；登场、退场的全息光效差得多，是因为导出的是透明底，发光（叠加）在游戏里变成普通的半透明叠在背景上，会比预览淡一些，不是画错。
+- `WhaleGirlView`：`Clips` 全部按新帧数；待机 = breathe 播一两遍再随机一段小剧情；来活先播 notice 再 helmet_on（待机那段还剩 30 帧以上就直接切过去，不等播完）；helmet_off 之后接 fluff。

@@ -12,8 +12,11 @@ namespace MultiDockController
     /// 运行时用 SymbolOverrideController 换成原版复制人交互动画里的 helmet_int / spring2（原版美术不进仓库）。
     ///
     /// 状态（都是播完一段动画再决定下一段，所以衔接处的姿势都对得上）：
-    ///   不在 → 屏幕里的小鲸鱼醒来(wake) → 蓝光飞到台子上展开成她(enter) → 待机(idle_a/b/c/d 轮着播)
-    ///   待机 → 有活：戴头盔(helmet_on) → 操作(loop_1..5 随机) → 没活了再多待几秒 → 摘头盔(helmet_off) → 待机
+    ///   不在 → 屏幕里的小鲸鱼醒来(wake) → 蓝光落到台子上、从脚往上扫描成形(enter) → 待机
+    ///   待机：站着呼吸(idle_breathe)播一两遍，再随机来一段小剧情（看屏幕、哼歌、伸懒腰、挥手、打瞌睡），每段首尾都是同一个放松站姿
+    ///   待机 → 有活：「！」一下握拳打气(notice) → 戴头盔(helmet_on) → 操作(loop_1..5 随机) → 没活了再多待几秒
+    ///          → 摘头盔(helmet_off) → 甩甩头发(fluff) → 待机
+    ///   小剧情比较长（最长 5 秒多），来活时不等它播完：还剩一秒以上就直接切到「！」那一段（像被叫了一声）。
     ///   待机 → 到饭点：吃米团(eat) → 待机。吃的时候不接新活（HoldsNewJobs），手上有活就做完再吃。
     ///   待机 → 没磁盘了：挥手(bye) → 化成蓝光(exit) → 飞回屏幕(exit_orb) → 不在，屏幕上是睡着的小鲸鱼(settle → mon_sleep)
     ///
@@ -66,15 +69,19 @@ namespace MultiDockController
         private static readonly Dictionary<string, Clip> Clips = new Dictionary<string, Clip>
         {
             { "wake", new Clip("flow", 16) },
-            { "enter", new Clip("flow", 48) },
-            { "bye", new Clip("flow", 34) },
-            { "exit", new Clip("flow", 26) },
+            { "enter", new Clip("flow", 92) },
+            { "bye", new Clip("flow", 64) },
+            { "exit", new Clip("flow", 32) },
             { "exit_orb", new Clip("flow", 14) },
-            { "idle_a", new Clip("idle", 36) },
-            { "idle_b", new Clip("idle", 42) },
-            { "idle_c", new Clip("idle", 54) },
-            { "idle_d", new Clip("idle", 18) },
-            { "eat", new Clip("eat", 178) },
+            { "idle_breathe", new Clip("idle_a", 90) },
+            { "idle_look", new Clip("idle_a", 126) },
+            { "notice", new Clip("idle_a", 26) },
+            { "fluff", new Clip("idle_a", 34) },
+            { "idle_hum", new Clip("idle_b", 150) },
+            { "idle_wave", new Clip("idle_b", 104) },
+            { "idle_stretch", new Clip("idle_c", 126) },
+            { "idle_doze", new Clip("idle_c", 160) },
+            { "eat", new Clip("eat", 262) },
             { "helmet_on", new Clip("work_a", 34) },
             { "helmet_off", new Clip("work_a", 33) },
             { "loop_1", new Clip("work_a", 64) },
@@ -84,13 +91,18 @@ namespace MultiDockController
             { "loop_5", new Clip("work_c", 61) },
         };
 
-        private static readonly string[] Files = { "flow", "idle", "eat", "work_a", "work_b", "work_c", MonitorFile };
+        private static readonly string[] Files = { "flow", "idle_a", "idle_b", "idle_c", "eat", "work_a", "work_b", "work_c", MonitorFile };
+        private const string PlainIdle = "idle_breathe";
+        /// <summary>待机的小剧情：站着呼吸播过一两遍以后随机挑一段，不连着挑同一段。</summary>
+        private static readonly string[] IdleActs = { "idle_look", "idle_hum", "idle_stretch", "idle_wave", "idle_doze" };
+        /// <summary>来活时待机那一段还剩不到这么多帧就让它播完，不然直接切到「！」。</summary>
+        private const int CutIdleFrames = 30;
         private static readonly HashedString OffHash = new HashedString(OffAnim);
         private static readonly HashedString PreHash = new HashedString(PreAnim);
         private static bool warnedMissing;
         private static bool warnedHelmet;
 
-        private enum State { Absent, Waking, Entering, Idle, HelmetOn, Working, HelmetOff, Eating, Bye, Exiting, ExitOrb }
+        private enum State { Absent, Waking, Entering, Idle, Notice, HelmetOn, Working, HelmetOff, Eating, Bye, Exiting, ExitOrb }
 
         private readonly RemoteWorkTerminal terminal;
         private readonly HologramOperator owner;
@@ -107,7 +119,9 @@ namespace MultiDockController
         /// <summary>正在播的那一段；null = 没在播。</summary>
         private string clip;
         private float clipDeadline;
+        private float clipStart;
         private string lastIdle;
+        private string lastAct;
         private int plainRepeats;
         private int lastLoop;
         private bool wantPresent;
@@ -173,8 +187,17 @@ namespace MultiDockController
                         StartWaking();
                     }
                     break;
-                case State.Entering:
                 case State.Idle:
+                    HoldBuildingAtPlatform();
+                    if (working && clip != null && clip != "notice"
+                        && Clips[clip].Frames - (now - clipStart) * Fps > CutIdleFrames)
+                    {
+                        // 来活了，这段待机还长：不等它播完，直接「！」一下去戴头盔。
+                        StartNotice();
+                    }
+                    break;
+                case State.Entering:
+                case State.Notice:
                 case State.Eating:
                 case State.Bye:
                 case State.Exiting:
@@ -262,6 +285,11 @@ namespace MultiDockController
                 case State.Eating:
                     Decide();
                     break;
+                case State.Notice:
+                    state = State.HelmetOn;
+                    building.Play(PreAnim, KAnim.PlayMode.Once, 1f, FrameTime(HelmetOnPreFrame));
+                    PlayClip("helmet_on");
+                    break;
                 case State.HelmetOn:
                     state = State.Working;
                     PlayLoop();
@@ -281,7 +309,17 @@ namespace MultiDockController
                 case State.HelmetOff:
                     // working_pst 第 18–35 帧和 working_pre 第 46 帧是同一个画面，停回去不会跳。
                     HoldBuildingAtPlatform();
-                    Decide();
+                    if (wantWork || !wantPresent)
+                    {
+                        Decide();
+                    }
+                    else
+                    {
+                        // 摘了头盔先甩甩头把头发抖开，再回到待机。
+                        state = State.Idle;
+                        lastIdle = null;
+                        PlayClip("fluff");
+                    }
                     break;
                 case State.Bye:
                     state = State.Exiting;
@@ -314,9 +352,7 @@ namespace MultiDockController
             }
             if (wantWork)
             {
-                state = State.HelmetOn;
-                building.Play(PreAnim, KAnim.PlayMode.Once, 1f, FrameTime(HelmetOnPreFrame));
-                PlayClip("helmet_on");
+                StartNotice();
                 return;
             }
             if (Hungry(now))
@@ -336,36 +372,35 @@ namespace MultiDockController
             PlayClip(NextIdle());
         }
 
-        /// <summary>待机四小段按 a → b → c → d 的顺序接（头发的摆动是按这个顺序连着算的），只有 a（站着呼吸眨眼）会随机多播一两遍。</summary>
+        /// <summary>来活了：「！」一下精神起来、握拳打气，播完去戴头盔。控制器这时还停在台子那一帧。</summary>
+        private void StartNotice()
+        {
+            state = State.Notice;
+            lastIdle = null;
+            PlayClip("notice");
+        }
+
+        /// <summary>
+        /// 待机：站着呼吸（重心在两只脚之间换、眨眼、偶尔看过来）是底子，播一两遍以后随机来一段小剧情，然后回到呼吸。
+        /// 每一段导出时前面都垫过一遍呼吸，头发的摆动接得上。
+        /// </summary>
         private string NextIdle()
         {
             string next;
-            switch (lastIdle)
+            if (lastIdle == PlainIdle && (plainRepeats >= 2 || Random.value < 0.6f))
             {
-                case "idle_a":
-                    if (plainRepeats < 2 && Random.value < 0.5f)
-                    {
-                        plainRepeats++;
-                        next = "idle_a";
-                    }
-                    else
-                    {
-                        next = "idle_b";
-                    }
-                    break;
-                case "idle_b":
-                    next = "idle_c";
-                    break;
-                case "idle_c":
-                    next = "idle_d";
-                    break;
-                default:
-                    next = "idle_a";
-                    break;
-            }
-            if (next != "idle_a")
-            {
+                next = IdleActs[Random.Range(0, IdleActs.Length)];
+                if (next == lastAct)
+                {
+                    next = IdleActs[(System.Array.IndexOf(IdleActs, next) + 1) % IdleActs.Length];
+                }
+                lastAct = next;
                 plainRepeats = 0;
+            }
+            else
+            {
+                next = PlainIdle;
+                plainRepeats = lastIdle == PlainIdle ? plainRepeats + 1 : 1;
             }
             lastIdle = next;
             return next;
@@ -535,7 +570,8 @@ namespace MultiDockController
                 switching = false;
             }
             clip = name;
-            clipDeadline = Now() + info.Frames / Fps + 3f;
+            clipStart = Now();
+            clipDeadline = clipStart + info.Frames / Fps + 3f;
             return true;
         }
 

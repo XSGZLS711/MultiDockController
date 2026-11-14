@@ -18,7 +18,9 @@ from PIL import Image
 PREFIX = 'rcplus_jiujiu_'
 # kanim 名 → 里面有哪几段动画
 GROUPS = {
-    'idle': ['idle_a', 'idle_b', 'idle_c', 'idle_d'],
+    'idle_a': ['idle_breathe', 'idle_look', 'notice', 'fluff'],
+    'idle_b': ['idle_hum', 'idle_wave'],
+    'idle_c': ['idle_stretch', 'idle_doze'],
     'eat': ['eat'],
     'flow': ['wake', 'enter', 'bye', 'exit', 'exit_orb'],
     'work_a': ['helmet_on', 'helmet_off', 'loop_1'],

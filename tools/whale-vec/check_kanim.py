@@ -42,12 +42,11 @@ def main(assets, pv, data, sheet=None):
         if not t:
             continue
         k = seen[t] = seen.get(t, -1) + 1
-        if t == 'bye' and k >= 34:
-            t, k = 'exit', k - 34
+        # 预览和游戏的切法不一样：游戏里挥手的最后 6 帧并进 exit，exit 的最后 14 帧（蓝光飞回屏幕）单独是 exit_orb
+        if t == 'bye' and k >= 64:
+            t, k = 'exit', k - 64
         elif t == 'exit':
-            t, k = ('exit', k + 6) if k < 20 else ('exit_orb', k - 20)
-        elif t == 'idle':
-            t, k = ('idle_a', k) if k < 36 else ('idle_b', k - 36) if k < 78 else ('idle_c', k - 78) if k < 132 else ('idle_d', k - 132)
+            t, k = ('exit', k + 6) if k < 26 else ('exit_orb', k - 26)
         pv_of[(t, k)] = gi
     worst, picks = [], []
     for g, names in GROUPS.items():
