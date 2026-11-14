@@ -212,6 +212,15 @@ namespace MultiDockController.Components
 
         public void Sim1000ms(float dt)
         {
+            // #67：dt > 0 是游戏的每秒计算（开新一轮找活）；dt = 0 是面板上的点击（ReevaluateNow），沿用这一轮。
+            DockPool.BeginRound(dt > 0f);
+            PollStats.TickBegin(All.Count);
+            Tick();
+            PollStats.TickEnd();
+        }
+
+        private void Tick()
+        {
             RestoreSpeedOnceDocked();
             DockPool.Snapshot snapshot = DockPool.Evaluate(this);
             LastSnapshot = snapshot;

@@ -122,6 +122,10 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
    - 充电中：`!Available || RequiresMaintnence`（包括回坞、充电、排污、加油）
    - 空闲：以上都不是
 3. **按优先级找活**：只看「空闲」的坞。以坞里机器人的身份调原版 `dock.CollectChores(robot.ConsumerState, ...)`，在主线程跑，所有前置条件都会完整执行。取成功列表里 `CompareTo` 最大的上下文，作为这个坞的「最好的活」。这个比较规则和复制人自己挑活用的是同一套：优先级类别 → 个人优先级 → 优先级数值 → 任务类型 → 路程。
+   - **谁用到谁才问（#67）**：`DockPool.Evaluate` 只列坞、判状态，不找活。`Entry.HasTopTask / HasWork` 第一次被读到时才调 `DockPool.TopTask(dock)`。会读它的只有三处：选坞（控制器不在会话中时，只问「允许 + 空闲」的坞）、面板（开着的那台控制器把所有坞问全，列表要显示）、大肥鱼原地等下一单时（`HologramOperator.TryQueueNext`，看别的坞有没有同样或更高优先级的活）。所以控制器都在会话中、面板也没开时，一次都不扫。
+   - **一轮只扫一次**：结果和是哪台控制器问的无关，放在 `DockPool.RoundCache` 里所有控制器、大肥鱼、面板共用。一轮 = 控制器的一次 `Sim1000ms` 到下一次为止（`DockPool.BeginRound`）。原版 `SimAndRenderScheduler` 按组件类型分桶（`KMonoBehaviour.simRenderLoadBalance` 默认 false 时一个类型一个桶），所以所有控制器的 `Sim1000ms` 在同一帧里跑，第一台开新一轮。面板上的点击（`ReevaluateNow`）不开新一轮，除非离这一轮开始已经超过 1 秒真实时间（暂停时）。
+   - 大肥鱼开工、给原地等着的机器人排下一单时，对自己那个坞照旧现扫一次（`DockPool.TryFindBest`），因为马上要按结果派活。
+   - 测试版用 `-p:RcpPerf=true` 编译会每 30 秒往日志记一行找活开销（`PollStats`）。
 4. **选坞**：
    - 在所有有活的坞里取「最好的活」最高的那个。
    - **优先级一样时**：从 `roundRobinIndex` 开始，按坞列表顺序轮流。每次会话结束（`Workable.WorkableEvent.WorkStopped`），把下标推到刚用过的坞的下一个。
