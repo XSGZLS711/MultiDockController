@@ -61,6 +61,8 @@ namespace MultiDockController
             // #65 跨星球：分组标题
             public static LocString GROUP_HOME = "This planetoid: {World}";
             public static LocString GROUP_REMOTE = "{World} (via relay)";
+            public static LocString GROUP_SUMMARY = "{Count} docks, {Working} working";
+            public static LocString TIP_GROUP_CLICK = "Click to collapse / expand.";
             public static LocString LINK_ONLINE = "Relay online";
             public static LocString LINK_OFFLINE = "Relay offline";
             public static LocString LINK_NO_SKY = "Relay can't see space";
@@ -103,10 +105,10 @@ namespace MultiDockController
         public static class HOLOGRAM
         {
             public static LocString RUNNING = "Agent: operating";
-            public static LocString RUNNING_TOOLTIP = "The Agent is operating instead of a Duplicant.\nFed: {Fed} s of work left\nData Banks: {Disks}";
+            public static LocString RUNNING_TOOLTIP = "Fed: {Fed} s of work left";
             public static LocString BEST_ATTRIBUTE = "Agent (best Duplicant)";
             public static LocString READY = "Agent: standing by";
-            public static LocString READY_TOOLTIP = "The Agent is standing by. No work, no meals.\nFed: {Fed} s of work left\nData Banks: {Disks}";
+            public static LocString READY_TOOLTIP = "Fed: {Fed} s of work left";
             public static LocString NO_DISKS = "Agent: out of tokens";
             public static LocString NO_DISKS_TOOLTIP = "Out of Data Banks, so Duplicants operate this controller as usual.";
         }
@@ -184,10 +186,10 @@ namespace MultiDockController
             ["TECH.NAME"] = "远程控制",
             ["TECH.DESC"] = "在一台控制器前操作远处的远程作业坞。",
             ["HOLOGRAM.RUNNING"] = "大肥鱼：操作中",
-            ["HOLOGRAM.RUNNING_TOOLTIP"] = "大肥鱼正在代替复制人操作。\n饱腹：还能干 {Fed} 秒\n数据磁盘：{Disks} 张",
+            ["HOLOGRAM.RUNNING_TOOLTIP"] = "饱腹：还能工作 {Fed} 秒",
             ["HOLOGRAM.BEST_ATTRIBUTE"] = "大肥鱼（取复制人最高值）",
             ["HOLOGRAM.READY"] = "大肥鱼：待命",
-            ["HOLOGRAM.READY_TOOLTIP"] = "大肥鱼待命中，没活不吃饭。\n饱腹：还能干 {Fed} 秒\n数据磁盘：{Disks} 张",
+            ["HOLOGRAM.READY_TOOLTIP"] = "饱腹：还能工作 {Fed} 秒",
             ["RELAY.NAME"] = "远程信号中继器",
             ["RELAY.DESC"] = "让附近星球上的远程控制器能用这里的远程作业坞。",
             ["RELAY.EFFECT"] = "星图上 5 格以内的星球上的远程控制器，可以使用这颗星球上的远程作业坞。\n\n需要通电，头顶要能看见太空（火箭舱内永远算看得见）。",
@@ -195,6 +197,8 @@ namespace MultiDockController
             ["UI.LIST_HEADER_AUTO_ALL"] = "作业坞（{Count}）",
             ["UI.GROUP_HOME"] = "本星球：{World}",
             ["UI.GROUP_REMOTE"] = "{World}（经中继器）",
+            ["UI.GROUP_SUMMARY"] = "{Count} 个作业坞，{Working} 个在工作",
+            ["UI.TIP_GROUP_CLICK"] = "点击折叠 / 展开。",
             ["UI.LINK_ONLINE"] = "中继器在线",
             ["UI.LINK_OFFLINE"] = "中继器离线",
             ["UI.LINK_NO_SKY"] = "中继器看不见太空",

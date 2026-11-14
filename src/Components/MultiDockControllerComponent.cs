@@ -34,6 +34,25 @@ namespace MultiDockController.Components
         [Serialize]
         public bool restrictToSelected;
 
+        /// <summary>#65：面板里折叠起来的星球（WorldId）。</summary>
+        [Serialize]
+        private List<int> collapsedWorlds = new List<int>();
+
+        public bool IsCollapsed(int worldId) => collapsedWorlds != null && collapsedWorlds.Contains(worldId);
+
+        public void ToggleCollapsed(int worldId)
+        {
+            if (collapsedWorlds == null)
+            {
+                collapsedWorlds = new List<int>();
+            }
+            if (!collapsedWorlds.Remove(worldId))
+            {
+                collapsedWorlds.Add(worldId);
+            }
+            ReevaluateNow();
+        }
+
         [Serialize]
         private int schemaVersion;
 

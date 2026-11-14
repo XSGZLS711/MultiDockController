@@ -111,7 +111,7 @@ namespace MultiDockController
             int groupWorld = int.MinValue;
             if (grouped)
             {
-                GroupHeader(screen, idx++, snap, snap.HomeWorldId);
+                GroupHeader(screen, idx++, snap, owner, snap.HomeWorldId);
                 groupWorld = snap.HomeWorldId;
             }
             foreach (DockPool.Entry entry in snap.Entries)
@@ -124,10 +124,15 @@ namespace MultiDockController
                     {
                         if (link.WorldId > (groupWorld == snap.HomeWorldId ? int.MinValue : groupWorld) && link.WorldId <= entry.WorldId)
                         {
-                            GroupHeader(screen, idx++, snap, link.WorldId);
+                            GroupHeader(screen, idx++, snap, owner, link.WorldId);
                         }
                     }
                     groupWorld = entry.WorldId;
+                }
+                if (grouped && owner.IsCollapsed(entry.WorldId))
+                {
+                    // 这颗星球折叠着：只有标题那一行。
+                    continue;
                 }
                 bool dim = restrict && !entry.Checked;
                 string name = Shorten(UI.StripLinkFormatting(dock.GetProperName()));
@@ -159,7 +164,7 @@ namespace MultiDockController
                 {
                     if (link.WorldId > (groupWorld == snap.HomeWorldId ? int.MinValue : groupWorld))
                     {
-                        GroupHeader(screen, idx++, snap, link.WorldId);
+                        GroupHeader(screen, idx++, snap, owner, link.WorldId);
                     }
                 }
             }
@@ -176,9 +181,11 @@ namespace MultiDockController
         private const float GroupRowChrome = 40f;
         private const float GroupRowMinHeight = 30f;
 
-        private static void GroupHeader(RemoteWorkTerminalSidescreen screen, int idx, DockPool.Snapshot snap, int worldId)
+        private static void GroupHeader(RemoteWorkTerminalSidescreen screen, int idx, DockPool.Snapshot snap,
+            MultiDockControllerComponent owner, int worldId)
         {
-            string world = Shorten(CrossWorld.WorldName(worldId));
+            bool collapsed = owner.IsCollapsed(worldId);
+            string world = (collapsed ? "[+] " : "[-] ") + Shorten(CrossWorld.WorldName(worldId));
             string text;
             string tooltip;
             if (worldId == snap.HomeWorldId)
@@ -199,8 +206,27 @@ namespace MultiDockController
                 text = "<b>" + ((string)MdcStrings.UI.GROUP_REMOTE).Replace("{World}", world) + "</b>  " + LinkBadge(state);
                 tooltip = ((string)MdcStrings.UI.TIP_GROUP_REMOTE).Replace("{Range}", LogicBroadcaster.RANGE.ToString());
             }
+            if (collapsed)
+            {
+                int count = 0;
+                int working = 0;
+                foreach (DockPool.Entry e in snap.Entries)
+                {
+                    if (e.WorldId == worldId)
+                    {
+                        count++;
+                        if (e.State == DockState.Working)
+                        {
+                            working++;
+                        }
+                    }
+                }
+                text += "\n<color=" + ColorDim + "><size=85%>" + ((string)MdcStrings.UI.GROUP_SUMMARY)
+                    .Replace("{Count}", count.ToString()).Replace("{Working}", working.ToString()) + "</size></color>";
+            }
+            tooltip += "\n" + MdcStrings.UI.TIP_GROUP_CLICK;
             GameObject row = GetRow(screen, idx);
-            FillRow(row, text, null, false, tooltip, null, null);
+            FillRow(row, text, null, false, tooltip, () => owner.ToggleCollapsed(worldId), null);
             FitHeight(screen, row, GroupRowChrome, GroupRowMinHeight);
         }
 
