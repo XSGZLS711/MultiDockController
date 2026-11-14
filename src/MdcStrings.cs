@@ -103,10 +103,10 @@ namespace MultiDockController
         public static class HOLOGRAM
         {
             public static LocString RUNNING = "Agent: operating";
-            public static LocString RUNNING_TOOLTIP = "The Agent is operating this controller instead of a Duplicant. A meal of 4 Data Banks lasts 200 s of work (100 s on other planetoids); standing by costs nothing. {Fed} s left, {Disks} Data Banks in stock.";
+            public static LocString RUNNING_TOOLTIP = "The Agent is operating instead of a Duplicant.\nFed: {Fed} s of work left\nData Banks: {Disks}";
             public static LocString BEST_ATTRIBUTE = "Agent (best Duplicant)";
             public static LocString READY = "Agent: standing by";
-            public static LocString READY_TOOLTIP = "While there are Data Banks, the Agent operates this controller and Duplicants stay away. She only eats when there's work. {Fed} s left, {Disks} Data Banks in stock.";
+            public static LocString READY_TOOLTIP = "The Agent is standing by. No work, no meals.\nFed: {Fed} s of work left\nData Banks: {Disks}";
             public static LocString NO_DISKS = "Agent: out of tokens";
             public static LocString NO_DISKS_TOOLTIP = "Out of Data Banks, so Duplicants operate this controller as usual.";
         }
@@ -184,10 +184,10 @@ namespace MultiDockController
             ["TECH.NAME"] = "远程控制",
             ["TECH.DESC"] = "在一台控制器前操作远处的远程作业坞。",
             ["HOLOGRAM.RUNNING"] = "大肥鱼：操作中",
-            ["HOLOGRAM.RUNNING_TOOLTIP"] = "大肥鱼正在代替复制人操作。吃一顿（4 张数据磁盘）管 200 秒操作，干别的星球的活只管 100 秒；待命不消耗。还能干 {Fed} 秒，磁盘还剩 {Disks} 张。",
+            ["HOLOGRAM.RUNNING_TOOLTIP"] = "大肥鱼正在代替复制人操作。\n饱腹：还能干 {Fed} 秒\n数据磁盘：{Disks} 张",
             ["HOLOGRAM.BEST_ATTRIBUTE"] = "大肥鱼（取复制人最高值）",
             ["HOLOGRAM.READY"] = "大肥鱼：待命",
-            ["HOLOGRAM.READY_TOOLTIP"] = "有数据磁盘时由大肥鱼操作，复制人不用来。没活就不吃饭。还能干 {Fed} 秒，磁盘还剩 {Disks} 张。",
+            ["HOLOGRAM.READY_TOOLTIP"] = "大肥鱼待命中，没活不吃饭。\n饱腹：还能干 {Fed} 秒\n数据磁盘：{Disks} 张",
             ["RELAY.NAME"] = "远程信号中继器",
             ["RELAY.DESC"] = "让附近星球上的远程控制器能用这里的远程作业坞。",
             ["RELAY.EFFECT"] = "星图上 5 格以内的星球上的远程控制器，可以使用这颗星球上的远程作业坞。\n\n需要通电，头顶要能看见太空（火箭舱内永远算看得见）。",

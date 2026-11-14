@@ -193,6 +193,7 @@ namespace MultiDockController
             // #32：大肥鱼的属性每秒按复制人重算；有磁盘时，调度器替这些坞挑活就按大肥鱼的技能算。
             HologramAbility.Refresh();
             HologramRegistry.SetEligible(terminal, CanOperate ? WorldRobots() : null);
+            HologramCoverage.Refresh();
             EatWithoutView();
             if (activeDock != null)
             {

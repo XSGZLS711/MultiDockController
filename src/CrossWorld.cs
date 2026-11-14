@@ -340,4 +340,65 @@ namespace MultiDockController
             }
         }
     }
+
+    /// <summary>
+    /// #65：大肥鱼现在能照看到的星球（她接管的控制器所在的星球，加上这些控制器经中继器连着的星球）。
+    /// 原版设备上的「这颗星球没有人掌握对应技能」只看本星球的复制人；大肥鱼会这项技能、又照看得到这颗星球时不该报。
+    /// </summary>
+    internal static class HologramCoverage
+    {
+        private static HashSet<int> worlds = new HashSet<int>();
+        private static float lastRefresh = -1f;
+
+        public static bool Covers(int worldId) => worlds.Contains(worldId);
+
+        /// <summary>主线程调用，一秒最多算一次。变了就发原版的「技能变了」事件，让设备重新算提示。</summary>
+        public static void Refresh()
+        {
+            float now = Time.time;
+            if (lastRefresh >= 0f && now >= lastRefresh && now - lastRefresh < 1f)
+            {
+                return;
+            }
+            lastRefresh = now;
+            HashSet<int> next = new HashSet<int>();
+            foreach (RemoteWorkTerminal terminal in HologramRegistry.ControlledTerminals)
+            {
+                if (terminal == null)
+                {
+                    continue;
+                }
+                next.Add(terminal.GetMyWorldId());
+                foreach (CrossWorld.Link link in CrossWorld.Links(terminal))
+                {
+                    if (link.State == CrossWorld.LinkState.Online)
+                    {
+                        next.Add(link.WorldId);
+                    }
+                }
+            }
+            if (next.SetEquals(worlds))
+            {
+                return;
+            }
+            worlds = next;
+            if (Game.Instance != null)
+            {
+                // -1523247426：原版 SkillPerkMissingComplainer / Workable 订阅的「复制人技能变了」。
+                Game.Instance.Trigger(-1523247426);
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(MinionResume), nameof(MinionResume.AnyMinionHasPerk))]
+    internal static class MinionResume_AnyMinionHasPerk_Patch
+    {
+        private static void Postfix(string perk, int worldId, ref bool __result)
+        {
+            if (!__result && worldId >= 0 && HologramCoverage.Covers(worldId) && HologramAbility.HasPerk(new HashedString(perk)))
+            {
+                __result = true;
+            }
+        }
+    }
 }

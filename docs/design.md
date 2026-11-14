@@ -387,3 +387,8 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 
 **饱腹值**（替代 7.5 里 #46 的按钟点三餐；`Meals` 只剩取时间）：`HologramOperator.fedSeconds`（`[Serialize]`）。`EatMeal` 加 `SecondsPerMeal × 吃的张数 / DisksPerMeal`（200 秒 / 4 张）；`TickSession` 里作业机有活在做（`!dock.OnRemoteWorkTick`）时每秒扣 1，坞在外星扣 `RemoteWorldBurnMultiplier`（2）。`Fed = fedSeconds > 0`；`CanOperate = HasDisks || Fed`。开工要 `Fed`；饿了且调度器挑到了活（`WorkWaiting = LastSnapshot.Pick != null`）时 `WhaleGirlView` 才去吃。手上的活不会因为饿而中断，欠的时间下一顿扣掉。旧字段 `lastMealSlot` 留着不用。
 
+**技能提示**（新补丁 `MinionResume.AnyMinionHasPerk` 后缀）：原版设备的「这颗星球没有人掌握对应技能」只数本星球的复制人。`HologramCoverage` 每秒算一次大肥鱼照看得到的星球（她接管的控制器所在星球 + 在线中继器连着的星球），这些星球上大肥鱼会的技能算「有人会」；集合变了就发原版的技能变化事件（-1523247426）让设备重算提示。`worldId < 0`（研究用的全局检查）不动。
+
+**磁盘容量**：`DataDiskOption.StripFromPrefab` 里把 `ManualDeliveryKG.capacity` 改成 20、`refillMass` 改成 10。
+
+**日志**：外星的连接或坞的状态变了，`MultiDockControllerComponent.LogRemoteDocks` 记一行 `cross-world: …`。

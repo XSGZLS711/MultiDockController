@@ -196,6 +196,7 @@ namespace MultiDockController.Components
             RestoreSpeedOnceDocked();
             DockPool.Snapshot snapshot = DockPool.Evaluate(this);
             LastSnapshot = snapshot;
+            LogRemoteDocks(snapshot);
             if (!snapshot.SessionActive && operational != null && !operational.IsOperational)
             {
                 // 控制器被禁用（或断电）：放开手上的坞，让别的控制器用；状态栏不显示「正在使用 / 待命」。
@@ -220,6 +221,38 @@ namespace MultiDockController.Components
             UpdateDockStatus();
             UpdateControllerStatus(snapshot.StatusText);
             RefreshUiIfSelected(snapshot);
+        }
+
+        private string lastRemoteLog = "";
+
+        /// <summary>#65：外星的连接和坞的状态变了就往日志里记一行，进游戏验收出问题时好查。</summary>
+        private void LogRemoteDocks(DockPool.Snapshot snapshot)
+        {
+            if (snapshot.Links.Count == 0)
+            {
+                lastRemoteLog = "";
+                return;
+            }
+            System.Text.StringBuilder sb = new System.Text.StringBuilder();
+            foreach (CrossWorld.Link link in snapshot.Links)
+            {
+                sb.Append(" world ").Append(link.WorldId).Append('=').Append(link.State);
+            }
+            foreach (DockPool.Entry e in snapshot.Entries)
+            {
+                if (e.Remote)
+                {
+                    sb.Append(" | ").Append(e.Dock.GetProperName()).Append('@').Append(e.WorldId).Append(' ').Append(e.State)
+                      .Append(e.Allowed ? "" : " notAllowed")
+                      .Append(e.HasTopTask ? " task=" + DockPool.TaskName(e.TopTask.chore) : " noTask");
+                }
+            }
+            string line = sb.ToString();
+            if (line != lastRemoteLog)
+            {
+                lastRemoteLog = line;
+                Debug.Log($"[RemoteControllerPlus] cross-world: {terminal.GetProperName()} (world {snapshot.HomeWorldId}):{line}");
+            }
         }
 
         /// <summary>#8：机器人回到坞里（且没人在操作）之后，把速度恢复成原版的 1。</summary>
