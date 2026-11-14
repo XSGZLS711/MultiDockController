@@ -80,7 +80,7 @@ namespace MultiDockController
 
         public bool Active => activeDock != null;
 
-        /// <summary>控制器能运行：没被禁用、有电。不能运行时大肥鱼立刻退场、作业机收工回坞。</summary>
+        /// <summary>控制器能运行：没被禁用、有电。不能运行时作业机收工回坞，大肥鱼像磁盘吃光时那样播退场动画回到屏幕里。</summary>
         private bool Usable => operational == null || operational.IsOperational;
 
         private bool HasDisks => diskStorage != null && diskStorage.GetMassAvailable(DatabankHelper.TAG) >= MinDisksToStart;
@@ -154,7 +154,8 @@ namespace MultiDockController
             }
             if (!Usable)
             {
-                // 控制器被禁用（或断电）：手上的活不做了，作业机立刻回坞，大肥鱼立刻消失，状态栏不再显示她。
+                // 控制器被禁用（或断电）：手上的活不做了，作业机立刻回坞，状态栏不再显示她。
+                // #63：大肥鱼不再突然消失，而是像磁盘吃光时那样（摘头盔 → 挥手 → 化成蓝光飞回屏幕）退场，屏幕随后熄掉。
                 // 重新启用后下一秒照常回来。
                 if (activeDock != null)
                 {
@@ -163,7 +164,7 @@ namespace MultiDockController
                 HologramRegistry.SetControlled(terminal, false);
                 HologramRegistry.SetEligible(terminal, null);
                 SetStatus(null);
-                girl?.Vanish();
+                girl?.Tick(false, false, usable: false);
                 return;
             }
             // 有磁盘（或这一顿吃过了）就由全息接管：告诉 RemoteChore 补丁，复制人不用来了。
@@ -198,7 +199,7 @@ namespace MultiDockController
 
         /// <summary>
         /// #18：有磁盘、控制器能运行、没有复制人在操作时啾啾常驻在控制器上（没活就待机）；全息在干活时她戴着头盔操作。
-        /// 下一顿没饭吃（#46），她做完手上这件就退场；控制器被禁用或断电时她立刻消失（见 Sim1000ms）。
+        /// 下一顿没饭吃（#46），她做完手上这件就退场；控制器被禁用或断电时也一样退场（见 Sim1000ms）。
         /// </summary>
         private void UpdateGirl()
         {

@@ -19,6 +19,7 @@ namespace MultiDockController
     ///   小剧情比较长（最长 5 秒多），来活时不等它播完：还剩一秒以上就直接切到「！」那一段（像被叫了一声）。
     ///   待机 → 到饭点：吃米团(eat) → 待机。吃的时候不接新活（HoldsNewJobs），手上有活就做完再吃。
     ///   待机 → 没磁盘了：挥手(bye) → 化成蓝光(exit) → 飞回屏幕(exit_orb) → 不在，屏幕上是睡着的小鲸鱼(settle → mon_sleep)
+    ///   控制器被禁用或断电（#63）：和没磁盘一样退场（干着活就先摘头盔），只是最后屏幕熄掉，不显示小鲸鱼
     ///
     /// 控制器自己的动画由这里带着播（她的动画是按原版每一帧对好位置的）：
     ///   她在台子上不干活时停在 working_pre 第 46 帧（机器亮着、前栏杆在她身前、头盔挂在上面）；
@@ -130,6 +131,8 @@ namespace MultiDockController
         /// <summary>这一顿等太久没吃上（比如她正在退场）：不再为它压新活，等她下次空下来再吃。</summary>
         private int holdSkippedSlot = int.MinValue;
         private float holdSince = -1f;
+        /// <summary>控制器能运行（没被禁用、有电）；不能运行时她退场后屏幕是黑的。</summary>
+        private bool usable = true;
         /// <summary>控制器的动画现在归这里管（复制人接手后交还）。</summary>
         private bool ownsBuilding;
         /// <summary>正在自己切动画：这时候收到的「播完了」是被打断的那一段，不算。</summary>
@@ -156,14 +159,18 @@ namespace MultiDockController
         /// <summary>为了让她吃米团，先别接新活：正在吃，或者到点了、手上没活。</summary>
         public bool HoldsNewJobs { get; private set; }
 
-        /// <summary>每秒调一次。present：该不该在控制器上；working：全息现在是不是在干活。</summary>
-        public void Tick(bool present, bool working)
+        /// <summary>
+        /// 每秒调一次。present：该不该在控制器上；working：全息现在是不是在干活；
+        /// usable：控制器能运行（没被禁用、有电）。不能运行时调用方传 present = working = false，她照没磁盘时那样退场，
+        /// 只是最后屏幕熄掉、不显示睡着的小鲸鱼（#63）。
+        /// </summary>
+        public void Tick(bool present, bool working, bool usable = true)
         {
             if (!available)
             {
                 return;
             }
-            vanished = false;
+            this.usable = usable;
             float now = Now();
             wantPresent = present;
             wantWork = working;
@@ -213,28 +220,6 @@ namespace MultiDockController
             UpdateHold(now);
             UpdateMonitor();
         }
-
-        /// <summary>
-        /// 控制器被禁用（或断电）时调：她立刻消失，屏幕上的小鲸鱼也关掉，机器回到 off。
-        /// 不播退场动画；控制器重新能运行后，下一次 Tick 再从 wake 开始出来。
-        /// </summary>
-        public void Vanish()
-        {
-            if (!available || vanished)
-            {
-                return;
-            }
-            vanished = true;
-            Release();
-            SetActive(monitor, false);
-            if (terminal.worker == null)
-            {
-                building.Play(OffAnim, KAnim.PlayMode.Once);
-            }
-        }
-
-        /// <summary>已经因为控制器不能运行而消失了（Vanish 之后、下一次 Tick 之前）。</summary>
-        private bool vanished;
 
         public void Destroy()
         {
@@ -335,7 +320,10 @@ namespace MultiDockController
                     state = State.Absent;
                     HideLater(current);
                     current = null;
-                    ShowMonitor("settle");
+                    if (usable)
+                    {
+                        ShowMonitor("settle");
+                    }
                     break;
             }
         }
@@ -496,11 +484,12 @@ namespace MultiDockController
         private void UpdateMonitor()
         {
             // 她不在、没有复制人、控制器闲着（off，或者上一段动画播完停住了）时，屏幕上是睡着的小鲸鱼。
-            bool show = state == State.Absent && terminal.worker == null
+            // 控制器被禁用或断电（#63）时屏幕熄掉。
+            bool show = usable && state == State.Absent && terminal.worker == null
                 && (ownsBuilding || building.IsStopped() || building.currentAnim == OffHash);
             if (!show)
             {
-                if (terminal.worker != null)
+                if (terminal.worker != null || (!usable && state == State.Absent))
                 {
                     SetActive(monitor, false);
                 }
