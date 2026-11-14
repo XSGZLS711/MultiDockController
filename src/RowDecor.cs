@@ -46,8 +46,8 @@ namespace MultiDockController
         private static readonly Color Ink = new Color32(62, 67, 87, 255);
         private static readonly Color ShadeColor = new Color(0.24f, 0.26f, 0.34f, 0.13f);
 
-        /// <summary>给一行设装饰。checkClickable 为 true 时勾选框自己能点（回调用 SetCheckClick 设），点它不会触发这一行本身的点击。</summary>
-        public static void Apply(GameObject row, Check check, bool checkClickable, Arrow arrow, bool shade)
+        /// <summary>给一行设装饰。这些图都不接鼠标：点击由整行接，点在不在勾选框上用 PointerOnCheck 判断。</summary>
+        public static void Apply(GameObject row, Check check, Arrow arrow, bool shade)
         {
             Transform line = Line(row);
             if (line == null)
@@ -59,7 +59,7 @@ namespace MultiDockController
             if (box != null && check != Check.None)
             {
                 box.transform.SetSiblingIndex(0);
-                box.raycastTarget = checkClickable;
+                box.raycastTarget = false;
                 Image mark = EnsureCheckParts(box);
                 bool marked = check != Check.Empty;
                 if (mark.gameObject.activeSelf != marked)
@@ -69,16 +69,6 @@ namespace MultiDockController
                 if (marked)
                 {
                     mark.sprite = check == Check.Checked ? PUITuning.Images.Checked : PUITuning.Images.Partial;
-                }
-                Button button = box.GetComponent<Button>();
-                if (checkClickable && button == null)
-                {
-                    button = box.gameObject.AddComponent<Button>();
-                    button.transition = Selectable.Transition.None;
-                }
-                if (button != null)
-                {
-                    button.enabled = checkClickable;
                 }
             }
 
@@ -111,21 +101,32 @@ namespace MultiDockController
             }
         }
 
-        /// <summary>换勾选框的点击回调（不动样子）。行不带能点的勾选框时什么都不做。</summary>
-        public static void SetCheckClick(GameObject row, System.Action onClick)
+        /// <summary>勾选框四周多算这么多像素，好点一些。</summary>
+        private const float CheckHitPadding = 6f;
+
+        /// <summary>
+        /// 鼠标现在是不是点在这一行的勾选框上。
+        /// 不给勾选框单独挂按钮：行上盖着一层接悬停提示的透明图，勾选框排在它下面，自己接不到点击。
+        /// </summary>
+        public static bool PointerOnCheck(GameObject row)
         {
             Transform line = Line(row);
             Transform box = line != null ? line.Find(CheckName) : null;
-            Button button = box != null ? box.GetComponent<Button>() : null;
-            if (button == null)
+            if (box == null || !box.gameObject.activeInHierarchy)
             {
-                return;
+                return false;
             }
-            button.onClick.RemoveAllListeners();
-            if (onClick != null)
+            RectTransform rt = (RectTransform)box;
+            Canvas canvas = box.GetComponentInParent<Canvas>();
+            Canvas root = canvas != null ? canvas.rootCanvas : null;
+            Camera cam = root != null && root.renderMode != RenderMode.ScreenSpaceOverlay ? root.worldCamera : null;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rt, KInputManager.GetMousePos(), cam, out Vector2 local))
             {
-                button.onClick.AddListener(() => onClick());
+                return false;
             }
+            Rect r = rt.rect;
+            return local.x >= r.xMin - CheckHitPadding && local.x <= r.xMax + CheckHitPadding
+                && local.y >= r.yMin - CheckHitPadding && local.y <= r.yMax + CheckHitPadding;
         }
 
         /// <summary>行里放图标和文字的那一排。</summary>

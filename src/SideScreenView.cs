@@ -547,7 +547,7 @@ namespace MultiDockController
             public System.Action OnClick;
             public Func<bool> OnDoubleClick;
             public RowDecor.Check Check;
-            /// <summary>不为空时勾选框自己能点（整颗星球勾选）。</summary>
+            /// <summary>不为空时点在勾选框上走这个（整颗星球勾选），不走 OnClick。</summary>
             public System.Action OnCheckClick;
             public RowDecor.Arrow Arrow;
             public bool Shade;
@@ -616,7 +616,7 @@ namespace MultiDockController
                 }
 
                 // 行是复用的：勾选框、箭头、底色每次都按这一行要的重新设（不要的隐藏）。
-                RowDecor.Apply(row, spec.Check, spec.OnCheckClick != null, spec.Arrow, spec.Shade);
+                RowDecor.Apply(row, spec.Check, spec.Arrow, spec.Shade);
 
                 if (toggle != null)
                 {
@@ -635,10 +635,29 @@ namespace MultiDockController
             // 回调每次都换：同样的文字也可能对应另一个坞。
             if (toggle != null)
             {
-                toggle.onClick = spec.OnClick ?? (() => { });
+                System.Action onClick = spec.OnClick;
+                System.Action onCheck = spec.OnCheckClick;
+                if (onCheck != null)
+                {
+                    // 星球标题：点在勾选框上 = 整颗星球勾选 / 取消，点别处 = 折叠 / 展开。
+                    toggle.onClick = () =>
+                    {
+                        if (RowDecor.PointerOnCheck(row))
+                        {
+                            onCheck();
+                        }
+                        else
+                        {
+                            onClick?.Invoke();
+                        }
+                    };
+                }
+                else
+                {
+                    toggle.onClick = onClick ?? (() => { });
+                }
                 toggle.onDoubleClick = spec.OnDoubleClick;
             }
-            RowDecor.SetCheckClick(row, spec.OnCheckClick);
         }
 
         private static void Focus(RemoteWorkerDock dock)
