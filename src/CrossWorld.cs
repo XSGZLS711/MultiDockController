@@ -16,7 +16,7 @@ namespace MultiDockController
     /// 中继器在线 = 原版 Operational.IsOperational（启用、通电、看得见太空）且和控制器所在星球的距离不超过
     /// LogicBroadcaster.RANGE（原版自动化信号广播器的范围，5 格星图六边形，算法同 LogicBroadcastReceiver.CheckRange）。
     /// </summary>
-    internal static class CrossWorld
+    public static class CrossWorld
     {
         public enum LinkState
         {
@@ -334,11 +334,5 @@ namespace MultiDockController
                 tech.unlockedItemIDs.Add(ID);
             }
         }
-    }
-
-    [HarmonyPatch(typeof(GeneratedBuildings), nameof(GeneratedBuildings.LoadGeneratedBuildings))]
-    internal static class GeneratedBuildings_LoadGeneratedBuildings_Patch
-    {
-        private static void Prefix() => RemoteSignalRelayConfig.Register();
     }
 }
