@@ -62,7 +62,8 @@ namespace MultiDockController
             // #65 跨星球：分组标题
             public static LocString GROUP_HOME = "{World}";
             public static LocString GROUP_REMOTE = "{World}";
-            public static LocString GROUP_SUMMARY = "{Count} docks, {Working} working";
+            public static LocString GROUP_SUMMARY = "{Count} docks · {Tasks} with work waiting";
+            public static LocString GROUP_SUMMARY_NONE = "{Count} docks · no work waiting";
             public static LocString TIP_GROUP_CLICK = "Click to collapse / expand.";
             public static LocString TIP_GROUP_CHECK = "Click the checkbox to check / uncheck every dock on this planetoid.";
             public static LocString LINK_ONLINE = "Relay online";
@@ -200,7 +201,8 @@ namespace MultiDockController
             ["UI.LIST_HEADER_AUTO_ALL"] = "作业坞（{Count}）",
             ["UI.GROUP_HOME"] = "{World}",
             ["UI.GROUP_REMOTE"] = "{World}",
-            ["UI.GROUP_SUMMARY"] = "{Count} 个作业坞，{Working} 个在工作",
+            ["UI.GROUP_SUMMARY"] = "{Count} 个作业坞 · {Tasks} 个有活要做",
+            ["UI.GROUP_SUMMARY_NONE"] = "{Count} 个作业坞 · 暂时没活",
             ["UI.TIP_GROUP_CLICK"] = "点击折叠 / 展开。",
             ["UI.TIP_GROUP_CHECK"] = "点勾选框可以把这颗星球的作业坞全部勾上 / 取消。",
             ["UI.LINK_ONLINE"] = "中继器在线",

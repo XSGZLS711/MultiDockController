@@ -187,11 +187,11 @@ namespace MultiDockController
             }
             if (keepScroll && scrollY > 1f)
             {
-                RestoreScroll(scroll, scrollY);
-                if (screen.isActiveAndEnabled)
-                {
-                    screen.StartCoroutine(RestoreScrollLater(scroll, scrollY));
-                }
+                PinScroll(scroll, scrollY);
+            }
+            else
+            {
+                pinnedScroll = null;
             }
             return true;
         }
@@ -209,32 +209,64 @@ namespace MultiDockController
             return Render(openScreen);
         }
 
-        private static void RestoreScroll(ScrollRect scroll, float y)
+        // ---- 重画时保持滚动位置 ----
+        // 重画后布局要到这一帧画面出来之前才重排，重排的那一下列表会被拉回最上面，过一两帧才稳定。
+        // 所以不是「画完放回去一次」，而是在每帧画面出来之前（布局排完之后）检查：被拉回顶上了就放回去，
+        // 这样回到顶上的那一帧根本不会显示出来。玩家自己滚动（位置连续变化）就马上放手。
+
+        private static ScrollRect pinnedScroll;
+        private static float pinnedY;
+        private static float pinnedUntil;
+        private static bool pinHooked;
+        private const float PinSeconds = 0.5f;
+
+        private static void PinScroll(ScrollRect scroll, float y)
         {
-            if (scroll == null || scroll.content == null)
+            pinnedScroll = scroll;
+            pinnedY = y;
+            pinnedUntil = Time.unscaledTime + PinSeconds;
+            if (!pinHooked)
+            {
+                pinHooked = true;
+                // 布局重排也挂在这个事件上，而且挂得比我们早，所以轮到这里时已经排完了。
+                Canvas.willRenderCanvases += HoldPinnedScroll;
+            }
+            HoldPinnedScroll();
+        }
+
+        private static void HoldPinnedScroll()
+        {
+            ScrollRect scroll = pinnedScroll;
+            if (scroll == null)
             {
                 return;
             }
-            Vector2 p = scroll.content.anchoredPosition;
-            p.y = y;
-            scroll.content.anchoredPosition = p;
-        }
-
-        /// <summary>布局要到这一帧末尾才重排，重排时可能又被拉回顶上：只有真被拉回去了才再放一次（玩家自己在滚就不动）。</summary>
-        private static System.Collections.IEnumerator RestoreScrollLater(ScrollRect scroll, float y)
-        {
-            for (int i = 0; i < 2; i++)
+            if (scroll.content == null || !scroll.isActiveAndEnabled || Time.unscaledTime > pinnedUntil)
             {
-                yield return null;
-                if (scroll == null || scroll.content == null)
-                {
-                    yield break;
-                }
-                if (scroll.content.anchoredPosition.y < 1f)
-                {
-                    RestoreScroll(scroll, y);
-                }
+                pinnedScroll = null;
+                return;
             }
+            RectTransform viewport = scroll.viewport != null ? scroll.viewport : (RectTransform)scroll.transform;
+            float max = scroll.content.rect.height - viewport.rect.height;
+            float y = scroll.content.anchoredPosition.y;
+            if (y >= 1f)
+            {
+                if (Mathf.Abs(y - Mathf.Min(pinnedY, Mathf.Max(max, 0f))) > 0.5f)
+                {
+                    // 不在顶上、也不在记下的位置：玩家自己在滚，放手。
+                    pinnedScroll = null;
+                }
+                return;
+            }
+            if (max <= 1f)
+            {
+                // 内容还没排好（或者真的变短到不用滚了）：这一帧先不动，下一帧再看。
+                return;
+            }
+            Vector2 p = scroll.content.anchoredPosition;
+            p.y = Mathf.Min(pinnedY, max);
+            scroll.content.anchoredPosition = p;
+            scroll.velocity = Vector2.zero;
         }
 
         // ---- #65 星球分组标题 ----
@@ -272,21 +304,25 @@ namespace MultiDockController
             }
             if (collapsed)
             {
+                // 折叠时的一行小字：这颗星球有几个坞、其中几个有活等着做。
+                // （不数「在工作」的：一台控制器同时只能干一个活，那个数最多是 1，没意义。）
                 int count = 0;
-                int working = 0;
+                int waiting = 0;
                 foreach (DockPool.Entry e in snap.Entries)
                 {
                     if (e.WorldId == worldId)
                     {
                         count++;
-                        if (e.State == DockState.Working)
+                        if (e.HasTopTask)
                         {
-                            working++;
+                            waiting++;
                         }
                     }
                 }
-                text += "\n<color=" + ColorDim + "><size=85%>" + ((string)MdcStrings.UI.GROUP_SUMMARY)
-                    .Replace("{Count}", count.ToString()).Replace("{Working}", working.ToString()) + "</size></color>";
+                string summary = waiting > 0
+                    ? ((string)MdcStrings.UI.GROUP_SUMMARY).Replace("{Tasks}", waiting.ToString())
+                    : (string)MdcStrings.UI.GROUP_SUMMARY_NONE;
+                text += "\n<color=" + ColorDim + "><size=85%>" + summary.Replace("{Count}", count.ToString()) + "</size></color>";
             }
             tooltip += "\n" + MdcStrings.UI.TIP_GROUP_CLICK;
 
