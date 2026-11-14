@@ -3,21 +3,24 @@
 // 约定：每个 draw* 函数假定 ctx 已经变换到它自己的局部坐标。
 
 const C = {
-  ink: '#0c0f2e',
-  skin: '#feead9', skinShade: '#f6cdb6', blush: '#ff9a9a',
-  hair: '#2c4676', hairDark: '#1b316f', hairLight: '#4a74cc', tip: '#3f97ff', tip2: '#8fd0ff', purple: '#8266ea',
-  dress: '#263c86', dressDark: '#1b2c69', white: '#ffffff', whiteShade: '#d5dff3',
+  ink: '#090a1b',
+  skin: '#feead9', skinShade: '#f4c9b4', blush: '#ff9a9a',
+  hair: '#2c4676', hairShade: '#1f3261', hairBack: '#223865', hairStreak: '#5f86c9', hairDark: '#1b316f', hairLight: '#4a74cc', tip: '#3f97ff', tip2: '#8fd0ff', purple: '#8266ea',
+  dress: '#263c86', dressDark: '#1b2c69', white: '#ffffff', whiteShade: '#cdd6ee',
   bow: '#2f70dd', bowLight: '#62a0f6', bowDark: '#2052b4',
   shoe: '#1d2452', shoeLight: '#44559c',
   eyeTop: '#15328c', eyeMid: '#2c74e4', eyeLow: '#86d6ff', pupil: '#101f66',
   fin: '#2b5fcb', finDark: '#1f469f', finLight: '#a6d6ff', finPurple: '#8d7df2',
 };
+const SHADE = !globalThis.NO_SHADE;   // 手绘暗部（对比用：NO_SHADE = 旧的平涂画法）
 const LW = 2.7;          // 主描边粗细
 const LW2 = 1.5;         // 内部细线
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = t => t * t * (3 - 2 * t);
+// 固定的伪随机数（同一个 n 永远得同一个值）
+const rnd = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 
 // ---------- 路径工具 ----------
 // 过点样条：pts = [[x,y,sharp?], ...]，sharp 的点是尖角
@@ -115,7 +118,34 @@ function limb(ctx, pts, w, fill, opts = {}) {
   const path = () => { ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y); if (pts.length === 3) ctx.quadraticCurveTo(pts[1].x, pts[1].y, pts[2].x, pts[2].y); else for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y); };
   const lw = opts.lw || LW;
   if (!opts.noInk) { path(); ctx.strokeStyle = C.ink; ctx.lineWidth = w + lw; ctx.stroke(); }
+  if (SHADE && opts.shade) {
+    // 暗部：整条先涂暗色，再往受光的一侧挪一点、收窄一点涂亮色，背光那条边就留下一道暗的（两头的月牙要靠别的部件盖住）
+    const d = opts.d || SHADE_D;
+    path(); ctx.strokeStyle = opts.shade; ctx.lineWidth = w - lw; ctx.stroke();
+    ctx.save(); ctx.translate(-LIGHT.x * d, -LIGHT.y * d); path(); ctx.strokeStyle = fill; ctx.lineWidth = w - lw - d * 2; ctx.stroke(); ctx.restore();
+    return;
+  }
   path(); ctx.strokeStyle = fill; ctx.lineWidth = w - lw; ctx.stroke();
+}
+// 背光方向（角色坐标，朝右站着时是右下方）；她转身时整个人镜像，暗部跟着镜像
+const LIGHT = { x: 0.64, y: 0.77 }, SHADE_D = 1.9;
+// 在当前（旋转、缩放过的）局部坐标里，背光方向是哪边（长度 = 角色坐标里的 1 个单位）。
+// CHAR_M = 画角色之前的画布变换（视图 + 镜像），drawCharacter 开头记下来。
+let CHAR_M = null;
+function lightLocal(ctx) {
+  if (!CHAR_M) return LIGHT;
+  const m = ctx.getTransform(), c = CHAR_M, det = m.a * m.d - m.b * m.c;
+  const wx = c.a * LIGHT.x + c.c * LIGHT.y, wy = c.b * LIGHT.x + c.d * LIGHT.y;
+  return { x: (m.d * wx - m.c * wy) / det, y: (-m.b * wx + m.a * wy) / det };
+}
+// 月牙形暗部：在 pathFn 这块形状里，背光的一侧留一道 d 宽的暗色
+function crescent(ctx, pathFn, lit, shade, d) {
+  if (!SHADE) return;
+  const v = lightLocal(ctx);
+  ctx.save(); ctx.beginPath(); pathFn(); ctx.clip();
+  ctx.fillStyle = shade; ctx.fillRect(-4000, -4000, 8000, 8000);
+  ctx.translate(-v.x * d, -v.y * d); ctx.beginPath(); pathFn(); ctx.fillStyle = lit; ctx.fill();
+  ctx.restore();
 }
 
 // ====================================================================
@@ -135,8 +165,9 @@ function scallopsOn(ctx, ev, r, side) {
 // 头发的渐变色（沿一条发束从根到梢）
 function hairGrad(ctx, x0, y0, x1, y1, purple, dark) {
   const g = ctx.createLinearGradient(x0, y0, x1, y1);
-  const base = dark ? '#223f7e' : C.hair;
-  g.addColorStop(0, C.hair); g.addColorStop(0.2, base); g.addColorStop(0.42, base);
+  // 发根那一段和脑后那团头发（里层，压暗了一档）接在一起，颜色要一样
+  const base = !SHADE ? (dark ? '#223f7e' : C.hair) : dark ? '#20397a' : '#25407a';
+  g.addColorStop(0, SHADE ? C.hairBack : C.hair); g.addColorStop(0.2, SHADE ? C.hairBack : base); g.addColorStop(0.42, base);
   if (purple) { g.addColorStop(0.62, '#4a52c8'); g.addColorStop(0.82, C.purple); g.addColorStop(1, '#a58cf5'); }
   else { g.addColorStop(0.66, '#2b62cf'); g.addColorStop(0.86, C.tip); g.addColorStop(1, C.tip2); }
   return g;
@@ -151,8 +182,9 @@ function lockProfile(s) {
   return top * Math.pow(1 - u, 0.85) * (1 - 0.25 * u);
 }
 // rt = 发根处的宽度比例（发根藏在头发里面时可以收窄，免得棱角从头发边上露出来）
+const lockW = (w0, rt = 0.7) => s => w0 * lockProfile(s) * (rt + (1 - rt) * smooth(clamp(s / (rt < 0.5 ? 0.3 : 0.16), 0, 1))) + 0.3;
 function lockPath(ctx, chain, w0, curl = 1, rt = 0.7) {
-  ribbonPath(ctx, chain, s => w0 * lockProfile(s) * (rt + (1 - rt) * smooth(clamp(s / (rt < 0.5 ? 0.3 : 0.16), 0, 1))) + 0.3, 44);
+  ribbonPath(ctx, chain, lockW(w0, rt), 44);
 }
 
 // ====================================================================
@@ -224,10 +256,21 @@ function drawRuffle(ctx, g) {
   const top = hemCurve(g, -3), bot = resampleEven(hemCurve(g, 9).map(p => p), 9);
   // 两头外扩一点
   bot[0].x -= 2.5; bot[bot.length - 1].x += 2.5;
-  ctx.beginPath(); ctx.moveTo(top[0].x, top[0].y); ctx.lineTo(bot[0].x, bot[0].y);
-  scallopsOn(ctx, bot, 2.6, -1);
-  for (let i = top.length - 1; i >= 0; i--) ctx.lineTo(top[i].x, top[i].y);
-  ctx.closePath(); ctx.fillStyle = C.white; ctx.fill(); ctx.lineWidth = LW; ctx.lineJoin = 'round'; ctx.strokeStyle = C.ink; ctx.stroke();
+  const path = () => {
+    ctx.beginPath(); ctx.moveTo(top[0].x, top[0].y); ctx.lineTo(bot[0].x, bot[0].y);
+    scallopsOn(ctx, bot, 2.6, -1);
+    for (let i = top.length - 1; i >= 0; i--) ctx.lineTo(top[i].x, top[i].y);
+    ctx.closePath();
+  };
+  path(); ctx.fillStyle = C.white; ctx.fill();
+  if (SHADE) {
+    // 裙摆压在荷叶边上的一道影子，背光那头整段是暗的
+    ctx.save(); path(); ctx.clip();
+    ctx.beginPath(); top.forEach((p, i) => i ? ctx.lineTo(p.x, p.y + 4.5) : ctx.moveTo(p.x, p.y + 4.5)); ctx.lineWidth = 7; ctx.strokeStyle = C.whiteShade; ctx.stroke();
+    blob(ctx, [[g.hemR.x - 21, g.hemR.y - 8, 1], [g.hemR.x - 17, g.hemR.y + 22, 1], [g.hemR.x + 12, g.hemR.y + 22, 1], [g.hemR.x + 12, g.hemR.y - 8, 1]], C.whiteShade);
+    ctx.restore();
+  }
+  path(); ctx.lineWidth = LW; ctx.lineJoin = 'round'; ctx.strokeStyle = C.ink; ctx.stroke();
   ctx.lineWidth = 1.1; ctx.strokeStyle = '#9fb0d8'; ctx.lineCap = 'round';
   for (let i = 1; i < bot.length - 1; i++) { ctx.beginPath(); ctx.moveTo(bot[i].x, bot[i].y - 1); ctx.lineTo(bot[i].x * 0.985, bot[i].y - 7); ctx.stroke(); }
 }
@@ -236,22 +279,43 @@ function drawDressFront(ctx, o) {
   const g = dressGeom(o), yaw = o.yaw || 0, ax = yaw * 7 + g.sw * 0.5;
   drawRuffle(ctx, g);
   // 裙子
+  // 围裙下摆（带荷叶边的圆角 U 形）的形状先算出来：裙子上要画它投下的影子
+  const aw = 30, ab = HEM - 12 - g.lf * 0.6, asx = g.sw * 0.55;
+  const U = sampleCurve([{ x: ax - aw + 3, y: WAIST + 2 }, { x: ax - aw - 2 + asx * 0.5, y: WAIST + 18 }, { x: ax - aw + 3 + asx, y: ab - 10 }, { x: ax - 12 + asx, y: ab }, { x: ax + 12 + asx, y: ab }, { x: ax + aw - 3 + asx, y: ab - 10 }, { x: ax + aw + 2 + asx * 0.5, y: WAIST + 18 }, { x: ax + aw - 3, y: WAIST + 2 }], 40);
+  const ev = resampleEven(U, 13);
+  const apron = () => { ctx.beginPath(); ctx.moveTo(ev[0].x, ev[0].y); scallopsOn(ctx, ev, 2.4, -1); ctx.closePath(); };
+  const lv = lightLocal(ctx);
   const sp = skirtPts(g);
-  shape(ctx, sp, C.dress);
+  shape(ctx, sp, C.dress, 0);
   ctx.save(); ctx.beginPath(); spline(ctx, sp, true); ctx.clip();
   // 裙褶暗部
   ctx.fillStyle = C.dressDark;
   for (const x of [-38, 36]) { ctx.beginPath(); spline(ctx, [[x * 0.5, WAIST + 6, 1], [x + g.sw - 5, HEM + 6], [x + g.sw + 7, HEM + 6, 1]], true); ctx.fill(); }
+  if (SHADE) {
+    // 背光的那一侧、围裙投下的影子
+    blob(ctx, [[30, WAIST - 2, 1], [44 + g.sw * 0.5, -24], [55 + g.sw, HEM + 14, 1], [90 + g.sw, HEM + 14, 1], [50, WAIST - 2, 1]], C.dressDark);
+    blob(ctx, [[-27, WAIST + 30, 1], [-33 + g.sw * 0.6, -6], [-39 + g.sw, HEM + 14, 1], [-31 + g.sw, HEM + 14, 1]], C.dressDark);
+    ctx.save(); ctx.translate(lv.x * 4.5, lv.y * 4.5); apron(); ctx.fillStyle = C.dressDark; ctx.fill(); ctx.restore();
+  }
   ctx.restore();
+  ctx.beginPath(); spline(ctx, sp, true); ctx.lineWidth = LW; ctx.lineJoin = 'round'; ctx.strokeStyle = C.ink; ctx.stroke();
   // 上身
   const bp = bodicePts(o, g);
-  shape(ctx, bp, C.dress);
-  // 围裙下摆（带荷叶边的圆角 U 形）
-  const aw = 30, ab = HEM - 12 - g.lf * 0.6, asx = g.sw * 0.55;
-  const U = sampleCurve([{ x: ax - aw + 3, y: WAIST + 2 }, { x: ax - aw - 2 + asx * 0.5, y: WAIST + 18 }, { x: ax - aw + 3 + asx, y: ab - 10 }, { x: ax - 12 + asx, y: ab }, { x: ax + 12 + asx, y: ab }, { x: ax + aw - 3 + asx, y: ab - 10 }, { x: ax + aw + 2 + asx * 0.5, y: WAIST + 18 }, { x: ax + aw - 3, y: WAIST + 2 }], 40);
-  const ev = resampleEven(U, 13);
-  ctx.beginPath(); ctx.moveTo(ev[0].x, ev[0].y); scallopsOn(ctx, ev, 2.4, -1); ctx.closePath();
-  ctx.fillStyle = C.white; ctx.fill(); ctx.lineWidth = LW; ctx.lineJoin = 'round'; ctx.strokeStyle = C.ink; ctx.stroke();
+  shape(ctx, bp, C.dress, 0);
+  if (SHADE) {
+    ctx.save(); ctx.beginPath(); spline(ctx, bp, true); ctx.clip();
+    const nx = o.neck.x + yaw * 5;
+    blob(ctx, [[nx + 21, g.top - 8, 1], [g.wr - 2, WAIST + 4, 1], [g.wr + 40, WAIST + 4, 1], [g.wr + 40, g.top - 8, 1]], C.dressDark);
+    ctx.restore();
+  }
+  ctx.beginPath(); spline(ctx, bp, true); ctx.lineWidth = LW; ctx.lineJoin = 'round'; ctx.strokeStyle = C.ink; ctx.stroke();
+  apron(); ctx.fillStyle = C.white; ctx.fill();
+  if (SHADE) {
+    // 围裙：背光的一边一道月牙，腰带底下一道影子
+    crescent(ctx, apron, C.white, C.whiteShade, 4.2);
+    ctx.save(); apron(); ctx.clip(); ctx.fillStyle = C.whiteShade; ctx.fillRect(ax - aw - 8, WAIST + 2, aw * 2 + 16, 5.2); ctx.restore();
+  }
+  apron(); ctx.lineWidth = LW; ctx.lineJoin = 'round'; ctx.strokeStyle = C.ink; ctx.stroke();
   // 荷叶边内侧的缝线
   const inner = U.map(p => ({ x: lerp(p.x, ax + asx * 0.6, 0.17), y: lerp(p.y, WAIST + 4, 0.13) }));
   ctx.beginPath(); inner.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.lineWidth = 1.1; ctx.strokeStyle = '#a9b8dc'; ctx.stroke();
@@ -265,7 +329,10 @@ function drawDressFront(ctx, o) {
     ctx.beginPath(); ctx.moveTo(pts[0].x - sd * 3, pts[0].y); ctx.lineTo(pts[0].x, pts[0].y); scallopsOn(ctx, pts, 2.2, sd); ctx.lineTo(b.x - sd * 4, b.y); ctx.closePath();
     ctx.fillStyle = C.white; ctx.fill(); ctx.lineWidth = LW * 0.85; ctx.strokeStyle = C.ink; ctx.stroke();
   }
-  shape(ctx, [[bx - 13, g.top + 3, 1], [bx + 13, g.top + 3, 1], [ax + 12, WAIST - 1, 1], [ax - 12, WAIST - 1, 1]], C.white, LW * 0.85);
+  const bib = [[bx - 13, g.top + 3, 1], [bx + 13, g.top + 3, 1], [ax + 12, WAIST - 1, 1], [ax - 12, WAIST - 1, 1]];
+  shape(ctx, bib, C.white, 0);
+  if (SHADE) { ctx.save(); ctx.beginPath(); spline(ctx, bib, true); ctx.clip(); blob(ctx, [[bx + 8, g.top, 1], [ax + 7, WAIST + 2, 1], [ax + 20, WAIST + 2, 1], [bx + 20, g.top, 1]], C.whiteShade); ctx.restore(); }
+  shape(ctx, bib, null, LW * 0.85);
   // 腰带
   ctx.beginPath(); ctx.roundRect(g.wl - 2.5, WAIST - 4.5, g.wr - g.wl + 5, 8.5, 2.5); ctx.fillStyle = C.white; ctx.fill(); ctx.lineWidth = LW * 0.85; ctx.strokeStyle = C.ink; ctx.stroke();
   ctx.beginPath(); ctx.arc(g.wr - 4 + yaw * 2, WAIST - 0.3, 2.3, 0, Math.PI * 2); ctx.fillStyle = C.bow; ctx.fill(); ctx.lineWidth = 1; ctx.stroke();
@@ -284,13 +351,21 @@ function drawDressBack(ctx, o) {
   const g = dressGeom(o);
   drawRuffle(ctx, g);
   const sp = skirtPts(g);
-  shape(ctx, sp, C.dress);
+  shape(ctx, sp, C.dress, 0);
   ctx.save(); ctx.beginPath(); spline(ctx, sp, true); ctx.clip();
   ctx.fillStyle = C.dressDark;
   for (const x of [-36, 4, 38]) { ctx.beginPath(); spline(ctx, [[x * 0.5, WAIST + 6, 1], [x + g.sw - 5, HEM + 6], [x + g.sw + 6, HEM + 6, 1]], true); ctx.fill(); }
+  if (SHADE) blob(ctx, [[30, WAIST - 2, 1], [44 + g.sw * 0.5, -24], [55 + g.sw, HEM + 14, 1], [90 + g.sw, HEM + 14, 1], [50, WAIST - 2, 1]], C.dressDark);
   ctx.restore();
+  ctx.beginPath(); spline(ctx, sp, true); ctx.lineWidth = LW; ctx.lineJoin = 'round'; ctx.strokeStyle = C.ink; ctx.stroke();
   const bp = bodicePts(o, g);
-  shape(ctx, bp, C.dress);
+  shape(ctx, bp, C.dress, 0);
+  if (SHADE) {
+    ctx.save(); ctx.beginPath(); spline(ctx, bp, true); ctx.clip();
+    blob(ctx, [[o.neck.x + 21, g.top - 8, 1], [g.wr - 2, WAIST + 4, 1], [g.wr + 40, WAIST + 4, 1], [g.wr + 40, g.top - 8, 1]], C.dressDark);
+    ctx.restore();
+  }
+  ctx.beginPath(); spline(ctx, bp, true); ctx.lineWidth = LW; ctx.lineJoin = 'round'; ctx.strokeStyle = C.ink; ctx.stroke();
   // 背后交叉的围裙带
   ctx.save(); ctx.beginPath(); spline(ctx, bp, true); ctx.clip();
   for (const sd of [-1, 1]) limb(ctx, [{ x: o.neck.x + sd * 15, y: g.top - 2 }, { x: -sd * 14, y: WAIST }], 6.5, C.white, { cap: 'butt' });
@@ -314,19 +389,26 @@ function upperArmCurve(arm) {
 }
 function drawUpperArm(ctx, arm, back) {
   const pts = upperArmCurve(arm);
-  limb(ctx, pts, ARM_W, C.skin);
+  limb(ctx, pts, ARM_W, C.skin, { shade: C.skinShade });
   // 泡泡袖：肩上的一个小鼓包 + 白色荷叶袖口
   const { S } = arm; const dx = pts[1].x - S.x, dy = pts[1].y - S.y, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
   const ang = Math.atan2(uy, ux);
   ctx.save(); ctx.translate(S.x, S.y); ctx.rotate(ang); ctx.scale(SLEEVE_K, SLEEVE_K);
+  // 袖口在胳膊上投下的一小截影子
+  if (SHADE) { ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(24.5, 0); ctx.lineCap = 'butt'; ctx.lineWidth = (ARM_W - LW) / SLEEVE_K; ctx.strokeStyle = C.skinShade; ctx.stroke(); }
   // 袖口荷叶边
   const fr = [];
   for (let i = 0; i <= 4; i++) fr.push({ x: 19.5, y: lerp(-11.5, 11.5, i / 4) });
   ctx.beginPath(); ctx.moveTo(13, -11.5); ctx.lineTo(fr[0].x, fr[0].y); scallopsOn(ctx, fr, 2.3, 1); ctx.lineTo(13, 11.5); ctx.closePath();
   ctx.fillStyle = C.white; ctx.fill(); ctx.lineWidth = LW * 0.85 / SLEEVE_K; ctx.lineJoin = 'round'; ctx.strokeStyle = C.ink; ctx.stroke();
   // 鼓包
-  shape(ctx, [[-9, 0], [-6, -11], [4, -14.5], [14, -13], [18.5, -6], [18.5, 6], [14, 13], [4, 14.5], [-6, 11]], C.dress, LW / SLEEVE_K);
-  ctx.beginPath(); ctx.ellipse(5, -7.5, 6, 2.6, -0.2, 0, Math.PI * 2); ctx.fillStyle = 'rgba(90,120,210,0.55)'; ctx.fill();
+  const puff = [[-9, 0], [-6, -11], [4, -14.5], [14, -13], [18.5, -6], [18.5, 6], [14, 13], [4, 14.5], [-6, 11]];
+  shape(ctx, puff, C.dress, 0);
+  crescent(ctx, () => spline(ctx, puff, true), C.dress, C.dressDark, 3.4);
+  shape(ctx, puff, null, LW / SLEEVE_K);
+  // 高光放在受光的那一面
+  { const v = lightLocal(ctx), l = Math.hypot(v.x, v.y) || 1, hx = 4.5 - v.x / l * 6.5, hy = -v.y / l * 7.5;
+    ctx.beginPath(); ctx.ellipse(hx, hy, 6, 2.6, Math.atan2(v.y, v.x) + Math.PI / 2, 0, Math.PI * 2); ctx.fillStyle = 'rgba(90,120,210,0.55)'; ctx.fill(); }
   ctx.restore();
 }
 function drawForearm(ctx, arm) {
@@ -334,10 +416,20 @@ function drawForearm(ctx, arm) {
   if (Math.hypot(W.x - E.x, W.y - E.y) < 1.5) return;
   // 先填色盖住上臂末端的描边，再只描两条侧边；侧边在上臂胶囊里面的那段不画
   limb(ctx, [E, W], ARM_W, C.skin, { noInk: true });
+  if (SHADE) {
+    // 背光那条边上一道暗的：裁在小臂的胶囊里，亮色那一笔两头都画长一截，胳膊肘和手腕上就不会多出月牙
+    const fl = Math.hypot(W.x - E.x, W.y - E.y), ux = (W.x - E.x) / fl * 30, uy = (W.y - E.y) / fl * 30, d = SHADE_D;
+    ctx.save(); ctx.beginPath(); capsulePath(ctx, E, W, (ARM_W - LW) / 2); ctx.clip();
+    ctx.fillStyle = C.skinShade; ctx.fillRect(-4000, -4000, 8000, 8000);
+    ctx.translate(-LIGHT.x * d, -LIGHT.y * d);
+    ctx.beginPath(); ctx.moveTo(E.x - ux, E.y - uy); ctx.lineTo(W.x + ux, W.y + uy); ctx.lineCap = 'butt'; ctx.lineWidth = ARM_W - LW - d * 2; ctx.strokeStyle = C.skin; ctx.stroke();
+    ctx.restore();
+  }
   ctx.save();
   ctx.beginPath(); ctx.rect(-4000, -4000, 8000, 8000);
   const uc = upperArmCurve(arm);
-  capsulePath(ctx, uc[1], E, ARM_W / 2 - LW / 2 + 0.05);
+  // arm.fold：小臂几乎折回上臂上面（见 eat.js 远侧那只手），整条上臂里面都不画，两段连成一个轮廓
+  capsulePath(ctx, arm.fold ? uc[0] : uc[1], E, ARM_W / 2 - LW / 2 + 0.05);
   ctx.clip('evenodd');
   const dx = W.x - E.x, dy = W.y - E.y, l = Math.hypot(dx, dy), nx = -dy / l * ARM_W / 2, ny = dx / l * ARM_W / 2;
   ctx.beginPath();
@@ -349,6 +441,8 @@ function drawForearm(ctx, arm) {
 // 手：手型和原版一一对应（hands_g7.js，键 = 原版 hand_paint 的帧号），直接套原版这一帧的变换 arm.hm。
 // skinOnly = 只填肤色那几块：先画整只手，再画小臂，最后只填一遍肤色，小臂的描边就不会横在手上，手腕处是连着的。
 function drawHand(ctx, arm, skinOnly) {
+  // 特制的手（比如捧米团的手，跟着米团的坐标画，见 eat.js）
+  if (arm.custom) { arm.custom(ctx, skinOnly); return; }
   const m = arm.hm, layers = G7_HANDS[arm.handFrame] || G7_HANDS[0];
   ctx.save(); ctx.transform(m.a, m.b, m.c, m.d, m.tx, m.ty);
   for (const it of layers) {
@@ -365,14 +459,24 @@ const WRIST = { 0: [5.5, 1], 1: [2.3, -1], 2: [5, 0], 10: [2, 0], 11: [1, -1], 1
 // 腿：leg = {H, K, A, fwd:{x,y}（脚尖方向）, down:{x,y}}
 function drawLeg(ctx, leg) {
   const { H, K, A } = leg;
-  limb(ctx, [H, K, A], LEG_W, C.skin);
+  limb(ctx, [H, K, A], LEG_W, C.skin, { shade: C.skinShade });
   // 白袜子：小腿下半截
   const t0 = 0.56;
   const q = t => { const u = 1 - t; return { x: u * u * H.x + 2 * u * t * K.x + t * t * A.x, y: u * u * H.y + 2 * u * t * K.y + t * t * A.y }; };
+  if (SHADE) {
+    // 裙子在大腿上投下的影子
+    ctx.beginPath(); for (let i = 0; i <= 6; i++) { const p = q(0.45 * i / 6); if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); }
+    ctx.lineCap = 'butt'; ctx.lineJoin = 'round'; ctx.strokeStyle = C.skinShade; ctx.lineWidth = LEG_W - LW; ctx.stroke();
+  }
   const sPts = []; for (let i = 0; i <= 6; i++) sPts.push(q(lerp(t0, 1, i / 6)));
   ctx.lineCap = 'butt'; ctx.lineJoin = 'round';
   ctx.beginPath(); sPts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.strokeStyle = C.ink; ctx.lineWidth = LEG_W + LW; ctx.stroke();
-  ctx.beginPath(); sPts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.strokeStyle = C.white; ctx.lineWidth = LEG_W - LW; ctx.stroke();
+  ctx.beginPath(); sPts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.strokeStyle = SHADE ? C.whiteShade : C.white; ctx.lineWidth = LEG_W - LW; ctx.stroke();
+  if (SHADE) {
+    ctx.save(); ctx.translate(-LIGHT.x * 2.2, -LIGHT.y * 2.2);
+    ctx.beginPath(); sPts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.strokeStyle = C.white; ctx.lineWidth = LEG_W - LW - 4.4; ctx.stroke();
+    ctx.restore();
+  }
   // 袜口荷叶边
   const a = sPts[0], b = sPts[1]; let dx = b.x - a.x, dy = b.y - a.y; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
   ctx.save(); ctx.translate(a.x, a.y); ctx.rotate(Math.atan2(dy, dx));

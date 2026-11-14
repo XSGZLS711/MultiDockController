@@ -25,12 +25,17 @@ const page = await browser.newPage();
 page.on('console', m => console.log('[page]', m.text()));
 page.on('pageerror', e => { console.error('[pageerror]', e.message); process.exitCode = 1; });
 await page.setContent('<canvas id="cv"></canvas>');
+// --flat：不画暗部、不加粗外轮廓（以前的平涂画法，对比用）
+if (flag('flat')) await page.evaluate(() => { globalThis.NO_SHADE = true; });
 await page.addScriptTag({ path: path.join(here, 'art.js') });
 await page.addScriptTag({ path: path.join(here, 'head_g13.js') });
 await page.addScriptTag({ path: path.join(here, 'hands_g7.js') });
 await page.addScriptTag({ path: path.join(here, 'head.js') });
 await page.addScriptTag({ path: path.join(here, 'rig.js') });
+await page.addScriptTag({ path: path.join(here, 'life.js') });
 await page.addScriptTag({ path: path.join(here, 'flow.js') });
+await page.addScriptTag({ path: path.join(here, 'acts.js') });
+await page.addScriptTag({ path: path.join(here, 'eat.js') });
 // 原版吃东西的关节数据（eat_convert.py 生成），常驻流程里吃米团那一段用
 const eatPath = path.join(DATA, 'eat_skeleton.json');
 const eat = fs.existsSync(eatPath) ? JSON.parse(fs.readFileSync(eatPath, 'utf8')) : null;
@@ -59,6 +64,8 @@ if (mode === 'frames') {
       // 以头的位置为中心放大看角色
       // --head：只看头（调脸的时候用）
       const P = await page.evaluate(([g, hd]) => { const s = frameSk(g); if (s.none) return { x: 71, y: -230 }; if (hd) return ap(headXf(s, 0), 0, -88); return { x: (s.head.P.x + s.hips.x) / 2, y: (s.head.P.y - 60 + s.hips.y + 60) / 2 }; }, [gi, flag('head')]);
+      // --zc x,y：改成以角色坐标里的这一点为中心（调身体细节的时候用）
+      if (opt('zc', '')) { const [zx, zy] = opt('zc', '').split(',').map(Number); P.x = zx; P.y = zy; }
       const W = Math.round(parseFloat(opt('zw', '230')) * K), H = Math.round(parseFloat(opt('zh', '250')) * K);
       view = { K, W, H, ox: W / 2 - P.x / 2 * K, oy: H / 2 - P.y / 2 * K, bg: !flag('nobg'), bgColor: flag('nobg') ? '#8a8f9c' : '#3a3d4a' };
     }

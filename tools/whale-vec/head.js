@@ -45,6 +45,31 @@ function g13Path(ctx, name, layer) {
 }
 const EYE_N = { x: -2, y: -51 }, EYE_F = { x: 45.9, y: -52 }, MOUTH = { x: 24.2, y: -23.2 }, AHOGE_ROOT = { x: -0.7, y: -155 };
 
+// 一只眼睛：眼眶、眼白、虹膜的墨圈和底色都照画不动，只有虹膜里面的几层（两层浅蓝、瞳孔）按 gaze 挪，裁在虹膜里；高光挪一半。
+// （以前整个虹膜一起挪：原画里虹膜贴着眼眶的那一侧没有眼眶线，虹膜一挪开，那里露出没有边的眼白和眼眶线的毛边，看着像残留。）
+// gaze = {x, y}（头的局部单位，近侧眼睛整量，远侧眼睛乘 k）
+function drawEye(ctx, nm, gaze, k) {
+  const L = G13.P[nm], gx = gaze ? (gaze.x || 0) * k : 0, gy = gaze ? (gaze.y || 0) * k : 0;
+  const path = it => { for (const poly of it.p) { poly.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); } };
+  const one = it => { ctx.beginPath(); path(it); ctx.fillStyle = G13_COL[it.c] ? G13_COL[it.c]() : it.c; ctx.fill('evenodd'); };
+  const wi = L.findIndex(it => it.c === '#ffffff'), last = L.length - 1, base = wi + 2;
+  for (let i = 0; i <= wi; i++) one(L[i]);
+  // 上眼睑在眼白上压出的一道影子
+  if (SHADE) {
+    const c = nm === 'eyeN' ? EYE_N : EYE_F, hw = nm === 'eyeN' ? 26 : 18;
+    ctx.save(); ctx.beginPath(); path(L[wi]); ctx.clip('evenodd');
+    blob(ctx, [[c.x - hw, c.y - 34, 1], [c.x + hw, c.y - 34, 1], [c.x + hw, c.y - 7, 1], [c.x, c.y - 12.5], [c.x - hw, c.y - 7, 1]], '#cfd9f1');
+    ctx.restore();
+  }
+  if (!gx && !gy) { for (let i = wi + 1; i <= last; i++) one(L[i]); return; }
+  for (let i = wi + 1; i <= base; i++) one(L[i]);
+  ctx.save(); ctx.beginPath(); path(L[base]); ctx.clip('nonzero');
+  ctx.save(); ctx.translate(gx, gy); for (let i = base + 1; i < last - 1; i++) one(L[i]); ctx.restore();
+  ctx.translate(gx * 0.5, gy * 0.5); one(L[last - 1]);
+  ctx.restore();
+  one(L[last]);
+}
+
 // 闭眼 / 笑眼：一道两头收尖的粗弧。hw = 半宽，dir = 外眼角在哪一侧
 function drawEyeClosed(ctx, c, hw, dir, happy) {
   const up = happy ? -1 : 1, y0 = c.y + (happy ? -1 : 7);
@@ -60,6 +85,26 @@ function drawMouth(ctx, x, y, mode) {
   ctx.save(); ctx.translate(x, y);
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   if (mode === 'ah') { ctx.translate(0, 1); ctx.scale(0.62, 0.66); mode = 'open'; }   // 咬东西：张得小小的
+  if (mode === 'tiny') { ctx.translate(0, 0.5); ctx.scale(0.45, 0.5); mode = 'open'; }  // 哼歌的小口型
+  if (mode === 'yawn') {
+    // 打哈欠：竖着的大椭圆
+    const mp = () => { ctx.beginPath(); ctx.ellipse(0, 5, 7.5, 11, 0, 0, Math.PI * 2); };
+    mp(); ctx.fillStyle = '#a23a55'; ctx.fill();
+    ctx.save(); ctx.clip(); ctx.beginPath(); ctx.ellipse(0, 15, 6, 5, 0, 0, Math.PI * 2); ctx.fillStyle = '#ff8f9f'; ctx.fill(); ctx.restore();
+    mp(); ctx.lineWidth = 2.2; ctx.strokeStyle = C.ink; ctx.stroke();
+    ctx.restore(); return;
+  }
+  if (mode === 'cat') {
+    // ω 形的猫嘴（得意、满足）
+    ctx.beginPath(); ctx.moveTo(-8, -1.5); ctx.quadraticCurveTo(-4.5, 5, -0.5, 0); ctx.quadraticCurveTo(3.5, 5, 7.5, -1.5);
+    ctx.lineWidth = 2.4; ctx.strokeStyle = C.ink; ctx.stroke(); ctx.restore(); return;
+  }
+  if (mode === 'wavy') {
+    // 不好意思的波浪嘴
+    ctx.beginPath(); ctx.moveTo(-8, 1); for (let k = 1; k <= 4; k++) ctx.quadraticCurveTo(-8 + (k - 0.5) * 4, k % 2 ? -2.6 : 3.4, -8 + k * 4, 1);
+    ctx.lineWidth = 2.2; ctx.strokeStyle = C.ink; ctx.stroke(); ctx.restore(); return;
+  }
+  if (mode === 'flat') { ctx.beginPath(); ctx.moveTo(-5, 1); ctx.lineTo(5, 1.5); ctx.lineWidth = 2.3; ctx.strokeStyle = C.ink; ctx.stroke(); ctx.restore(); return; }
   if (mode === 'open') {
     const mp = () => { ctx.beginPath(); ctx.moveTo(-9, -3.2); ctx.quadraticCurveTo(0, -0.6, 9, -3.2); ctx.bezierCurveTo(8.6, 7.5, 4.5, 11, 0, 11); ctx.bezierCurveTo(-4.5, 11, -8.6, 7.5, -9, -3.2); ctx.closePath(); };
     mp(); ctx.fillStyle = '#a23a55'; ctx.fill();
@@ -78,6 +123,73 @@ function drawMouth(ctx, x, y, mode) {
     ctx.lineWidth = 2.5; ctx.strokeStyle = C.ink; ctx.stroke();
   }
   ctx.restore();
+}
+
+
+// ---------------- 手绘质感：暗部、高光、发丝 ----------------
+// 原版的人物都是「平涂 + 一块硬边的暗部 + 几道墨线」。下面这些都画在描出来的形状里面（先裁到那一块的填色范围），墨线不受影响。
+function g13Clip(ctx, name, layer, warp, only) {
+  ctx.beginPath();
+  G13.P[name][layer].p.forEach((poly, k) => {
+    if (only && !only.includes(k)) return;
+    poly.forEach((p, i) => { let x = p[0], y = p[1]; if (warp) { const q = warp(x, y); x = q[0]; y = q[1]; } if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+    ctx.closePath();
+  });
+  ctx.clip('evenodd');
+}
+// 一块硬边的色块（过点样条，[x, y, 1] 是尖角）
+function blob(ctx, pts, color, warp) {
+  const P = warp ? pts.map(p => { const q = warp(p[0], p[1]); return [q[0], q[1], p[2]]; }) : pts;
+  ctx.beginPath(); spline(ctx, P, true); ctx.fillStyle = color; ctx.fill();
+}
+// 两头尖的一道（高光用）
+function streak(ctx, pts, w, color, warp) {
+  const P = pts.map(p => { const q = warp ? warp(p[0], p[1]) : p; return { x: q[0], y: q[1] }; });
+  ctx.beginPath(); ribbonPath(ctx, P, s => w * Math.pow(Math.sin(Math.PI * clamp(s, 0.001, 0.999)), 0.8), 18); ctx.fillStyle = color; ctx.fill();
+}
+// 一根发丝：从 a 端粗、到 b 端收尖的墨线
+function strand(ctx, pts, w, warp, color) {
+  taper(ctx, warp ? pts.map(p => warp(p[0], p[1])) : pts, w, 1, 0.1, color);
+}
+
+// 前面那片头发（头顶 + 刘海 + 鬓发）上的暗部和高光。光从她的后上方来（画面左上），脸那一侧、每一绺的下缘是暗的。
+// 每块暗部靠墨线的那条边都画到墨线外面去（反正裁在填色范围里），所以只有朝里的那条边要画准。
+function shadeHairFront(ctx, warp) {
+  ctx.save(); g13Clip(ctx, 'front', 1, warp);
+  const D = C.hairShade, Lc = C.hairStreak;
+  // 发箍在头发上压出的一道影子
+  blob(ctx, [[-90, -100, 1], [-78, -122], [-52, -140], [-20, -152], [10, -156], [42, -150], [66, -134], [84, -108, 1], [72, -112, 1], [58, -126], [36, -138], [8, -143], [-20, -140], [-46, -129], [-64, -113]], D);
+  // 头顶转到远侧的那一面 + 远侧的鬓发
+  blob(ctx, [[27, -150, 1], [41, -138], [53, -124], [60, -109], [59.5, -95], [62, -79], [58, -40, 1], [92, -40, 1], [92, -125], [62, -158]], D, warp);
+  // 近侧鬓发：挨着耳朵的那条边
+  blob(ctx, [[-61, -76, 1], [-54.5, -62], [-51.5, -40], [-45, -18], [-33, -1], [-18, 14, 1], [-50, 10], [-64, -15], [-72, -45], [-70, -72]], D, warp);
+  // 刘海三绺的下缘
+  blob(ctx, [[-10, -108, 1], [-17, -101], [-27, -88], [-37, -69, 1], [-20, -68], [-4, -96]], D);
+  blob(ctx, [[-11.5, -103, 1], [-4, -92.5], [5, -83], [15, -77.5], [26, -74], [39, -70, 1], [42, -56], [0, -60], [-14, -85]], D);
+  blob(ctx, [[43.5, -105, 1], [50, -98], [56, -93.5], [62, -84, 1], [64, -70], [42, -84]], D);
+  // 高光：头顶下面一圈顺着发流的短道道，只在朝光的这一侧
+  const band = [[-60, -93], [-52, -108], [-38, -120], [-21, -127], [-2, -130], [16, -128]];
+  const cl = sampleCurve(band.map(p => ({ x: p[0], y: p[1] })), 30), o = { x: -4, y: -170 };
+  for (let k = 1; k <= 29; k++) {
+    const r = rnd(k), r2 = rnd(k + 50);
+    if (r < 0.34) continue;
+    const p = cl[k]; let dx = p.x - o.x, dy = p.y - o.y; const l = Math.hypot(dx, dy); dx /= l; dy /= l;
+    const a = 3 + 5 * r2, b = 5 + 10 * r;
+    streak(ctx, [[p.x - dx * a, p.y - dy * a], [p.x + dx * b, p.y + dy * b]], 1.1 + 1.2 * r2, Lc);
+  }
+  ctx.restore();
+}
+// 前面那片头发上多画的几根发丝（墨线，起笔都压在原有的墨线上，往里收尖）
+function strandsHairFront(ctx, warp) {
+  const w = 1.25;
+  strand(ctx, [[-25.5, -80], [-27.5, -91], [-25.5, -104]], w);
+  strand(ctx, [[-2, -84], [1.5, -96], [0.5, -110]], w);
+  strand(ctx, [[23, -68], [24.5, -81], [21, -97]], w);
+  strand(ctx, [[50.5, -90.5], [51.5, -102], [48.5, -114]], w * 0.9);
+  strand(ctx, [[-13, -151.5], [-27, -141], [-38, -126]], w);
+  strand(ctx, [[-60.5, -124], [-57.5, -110], [-59.5, -96]], w);
+  strand(ctx, [[-58, -52], [-53, -32], [-45, -15]], w, warp);
+  strand(ctx, [[66, -53], [69.5, -66], [69.5, -82]], w * 0.9, warp);
 }
 
 // ---------------- 头饰 ----------------
@@ -119,14 +231,31 @@ function drawHeadband(ctx, base, o = {}) {
 
 
 // ---------------- 正面（四分之三侧脸）----------------
+// 腮帮子鼓起来的变形：远侧（x > 30）的脸颊往右下方鼓，近侧（x < 0）往左下方鼓，鼓得最多的地方在嘴角高度
+function cheekWarp(puff) {
+  const pn = typeof puff === 'object' ? puff.n : puff, pf = typeof puff === 'object' ? puff.f : puff;
+  return (x, y) => {
+    const by = Math.exp(-Math.pow((y + 19) / 12, 2));
+    if (x > 24) { const w = smooth(clamp((x - 24) / 22, 0, 1)), d = 6.5 * pf * by * w; return [x + d * 0.94, y + d * 0.34]; }
+    if (x < 2) { const w = smooth(clamp((2 - x) / 22, 0, 1)), d = 4.6 * pn * by * w; return [x - d * 0.9, y + d * 0.44]; }
+    return [x, y];
+  };
+}
 // 后面那一整团头发（画在身体后面）：整个头的头发轮廓，长发的发束从它下面接出去
-function drawHairBack(ctx) { g13(ctx, 'back'); }
+function drawHairBack(ctx) {
+  g13(ctx, 'back');
+  if (!SHADE) return;
+  // 后面那几块（脑后、耳朵后面）是里层，整块压暗一档
+  ctx.save(); g13Clip(ctx, 'back', 1, null, [0, 1, 2, 3, 4, 5]); ctx.fillStyle = C.hairBack; ctx.fillRect(-140, -170, 280, 200); ctx.restore();
+}
 // o: {eyes, mouth, blink, ahoge, worn（眼睛已在头盔里）, bare（头饰收起）, swN, swF}；调用前 ctx 已经在头的局部坐标里（朝左时已镜像）
 function drawHeadFront(ctx, o) {
   const swN = o.swN || 0, swF = o.swF || 0;
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   g13(ctx, 'ear');
-  g13(ctx, 'face');
+  // 鼓起来的腮帮子（嚼东西）：脸下半截的轮廓往外圆出去（整条轮廓一起变形，描边粗细不变），不是另外贴两个圆
+  // puff = 数字（两边一样）或 {n, f}（近侧、远侧各鼓多少，嚼的时候两边轮流）
+  g13(ctx, 'face', o.puff ? cheekWarp(o.puff) : null);
   // 腮红、痣
   ctx.save(); ctx.beginPath(); g13Path(ctx, 'face', 1); ctx.clip();
   for (const [bx, by, br] of [[-13.5, -27.5, 13], [56, -31, 11]]) {
@@ -137,18 +266,30 @@ function drawHeadFront(ctx, o) {
     ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill(); ctx.restore();
   }
   ctx.beginPath(); ctx.ellipse(35.1, -42.3, 1.5, 1.25, 0.5, 0, Math.PI * 2); ctx.fillStyle = '#e39486'; ctx.fill();
+  // 刘海在额头上投下的影子：把刘海的轮廓往下挪一点，裁在脸里面
+  if (SHADE) { ctx.translate(1.2, 6.2); ctx.beginPath(); g13Path(ctx, 'front', 0); ctx.fillStyle = C.skinShade; ctx.fill(); }
   ctx.restore();
   // 眼睛
   if (!o.worn) {
     const lid = o.blink || 0, happy = o.eyes === 'happy';
     for (const [nm, c, hw, dir] of [['eyeN', EYE_N, 19, 1], ['eyeF', EYE_F, 11.5, -1]]) {
-      if (happy || lid > 0.8) { drawEyeClosed(ctx, c, hw, dir, happy); continue; }
+      const wink = o.wink && (o.wink === 'both' || (o.wink === 'N') === (nm === 'eyeN'));
+      if (happy || wink || lid > 0.8) { drawEyeClosed(ctx, c, hw, dir, happy || wink); continue; }
       ctx.save();
       // 半闭：眼皮从上面盖下来一截（上半截不画，露出脸的肤色），盖到的位置画一道睫毛
       const yl = c.y - 21 + 30 * lid;
       if (lid > 0) { ctx.beginPath(); ctx.rect(c.x - 60, yl, 120, 80); ctx.clip(); }
       ctx.translate(c.x, c.y); if (o.eyes === 'wide') ctx.scale(1.05, 1.07); ctx.translate(-c.x, -c.y);
-      g13(ctx, nm); ctx.restore();
+      drawEye(ctx, nm, o.gaze, nm === 'eyeN' ? 1 : 0.6);
+      // 眼睛一亮（「好吃！」）：虹膜里多两颗星星高光
+      if (o.shine) {
+        const k = nm === 'eyeN' ? 1 : 0.62, gx = o.gaze ? (o.gaze.x || 0) * k : 0, gy = o.gaze ? (o.gaze.y || 0) * k : 0;
+        ctx.globalAlpha = o.shine;
+        star4(ctx, c.x + gx - 5 * k, c.y + gy - 4, 7.5 * k, '#ffffff');
+        star4(ctx, c.x + gx + 5.5 * k, c.y + gy + 8, 4 * k, '#ffffff');
+        ctx.globalAlpha = 1;
+      }
+      ctx.restore();
       if (lid > 0) {
         const x0 = c.x - dir * (hw + 4), x1 = c.x + dir * (hw - 1);
         ctx.beginPath(); ctx.moveTo(x0, yl + 3.5); ctx.quadraticCurveTo(c.x - dir * 2, yl - 7, x1, yl + 2.5);
@@ -161,10 +302,19 @@ function drawHeadFront(ctx, o) {
   // 前面的头发：头顶、刘海、近侧的长鬓发。鬓发下半截跟着摆
   const warp = (swN || swF) ? (x, y) => { const w = clamp((y + 62) / 44, 0, 1.4); return [x + (x < 25 ? swN : swF) * w * w, y]; } : null;
   g13(ctx, 'front', warp);
+  if (SHADE) { shadeHairFront(ctx, warp); strandsHairFront(ctx, warp); }
   // 发箍、鲸鳍、呆毛（头盔一罩过来就收起来）
   if (o.worn || o.bare) return;
   g13(ctx, 'finF'); g13(ctx, 'band'); g13(ctx, 'finN');
-  ctx.save(); ctx.translate(AHOGE_ROOT.x, AHOGE_ROOT.y); ctx.rotate((o.ahoge || 0) * 0.55); ctx.translate(-AHOGE_ROOT.x, -AHOGE_ROOT.y); g13(ctx, 'ahoge'); ctx.restore();
+  ctx.save(); ctx.translate(AHOGE_ROOT.x, AHOGE_ROOT.y); ctx.rotate((o.ahoge || 0) * 0.55); ctx.translate(-AHOGE_ROOT.x, -AHOGE_ROOT.y); g13(ctx, 'ahoge'); shadeAhoge(ctx); ctx.restore();
+}
+// 呆毛：背光的一侧一道暗的，受光的一侧一道高光
+function shadeAhoge(ctx) {
+  if (!SHADE) return;
+  crescent(ctx, () => g13Path(ctx, 'ahoge', 1), C.hair, C.hairShade, 2.6);
+  ctx.save(); ctx.beginPath(); g13Path(ctx, 'ahoge', 1); ctx.clip();
+  streak(ctx, [[-17, -177], [-17.5, -190], [-9, -201], [3, -205.5]], 1.25, C.hairStreak);
+  ctx.restore();
 }
 
 // ---------------- 斜背面（脸朝画面右后方）----------------
