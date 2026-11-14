@@ -372,3 +372,18 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 - **文件**：`anim/assets/rcplus_jiujiu_*`，9 个 kanim（idle_a / idle_b / idle_c / eat / flow / work_a / work_b / work_c / mon），每个一张图集（mod 的多张图集按文件系统顺序对号，不同系统不保证；单张不超过 4096），合计约 4600 万像素。每帧是一整张画好的图，位置记在 symbol 帧的外框里，anim 里是单位矩阵。由 `tools/whale-vec/render.mjs game` + `pack_kanim.py` 生成（自己写 kanim 二进制，和 kanimal 的输出逐字节核对过），`check_kanim.py` 把 kanim 读回来和预览逐帧比较。
 - **头盔**：原版美术不进仓库。戴头盔的帧分两层（头盔下面 `jj`、头盔上面拉头盔的手 `jj_top`），中间夹 `helmet_int` / `spring2` 两个占位 symbol（透明、帧数和原版一样）；运行时用 `SymbolOverrideController` 换成 `anim_interacts_remote_terminal_kanim` 里的那两个 symbol，变换用的是原版的矩阵加上她头的位置修正。换不上只是没有头盔，日志里有一条警告。
 - **每个 kanim 一个特效 controller**（`FXHelpers.CreateEffect`，带头盔的用 `CreateEffectOverride`），层级 `BuildingUse`（和复制人操作时同一层：在控制器前面、前栏杆后面），`VisibilityType.OffscreenUpdate`（镜头不在也照常播完，流程靠「播完了」往下走；另有超时兜底。不能用 `Always`：它走不受暂停影响的时间，游戏暂停了她还在动）。换 controller 时旧的晚一帧再关，免得空一帧。
+
+### 7.7 #65 跨星球作业坞（眼冒金星）和饱腹值
+
+**原版事实**：控制器和坞之间没有按星球绑定。`RemoteWorkTerminal.CurrentDock` 只是一个 `Ref`；`RemoteChore` 的前置条件只看坞的状态；子活由 `dock.CollectChores` 用作业机自己的 `ConsumerState` 在坞那颗星球上收，作业机也在那边走。限制只在列表：`Components.RemoteWorkerDocks` 按 `WorldId` 分组。`pairedDockCells` 存的格子编号在眼冒金星里全局唯一，存档不用改。
+
+**做法**（`src/CrossWorld.cs`）：
+- `DockPool.WorldDocks` 改成 `CrossWorld.Docks`：本星球的坞在前，后面接上「有在线中继器」的外星的坞（按星球编号）。调度器、大肥鱼、速度恢复都走这一个入口。
+- 新建筑 `RCPlusRemoteRelay`（`RemoteSignalRelayConfig` + `RemoteSignalRelay`），照原版 `LogicInterasteroidSenderConfig` / `LogicBroadcaster`：同一个 kanim、同样的看天规则（`Grid.ExposedToSunlight > 0`，火箭舱内永远算看得见，看不见时用原版 `NoSurfaceSight` 状态并置 `Operational` 标志）、同样的距离规则（`AxialUtil.GetDistance(两颗星球的星图位置) <= LogicBroadcaster.RANGE`）。多了 60 W 耗电。`GetRequiredDlcIds = EXPANSION1`。
+- 科技：`Techs.Init` 后缀里加进原版 `AdvancedScanners`。建造菜单：`GeneratedBuildings.LoadGeneratedBuildings` 前缀（新补丁）登记名字并 `ModUtil.AddBuildingToPlanScreen("Automation", …, "transmissions", "LogicInterasteroidReceiver")`。
+- `DockPool.PickTarget`：优先级相同且一个在本星球、一个在外星时选本星球；防抖也不会把控制器留在外星的同级活上。
+- 中继器断开：外星的坞从列表里消失，没有会话时调度器下一秒就换坞；大肥鱼正在操作的话 `HologramOperator.TickSession` 发现 `!CrossWorld.Connected` 立刻收工。复制人正在操作时让他把这一单做完。
+- 面板：`Snapshot.Links` 非空时 `SideScreenView` 在每组坞前插一行标题（复用原版行 prefab，不可点）。
+
+**饱腹值**（替代 7.5 里 #46 的按钟点三餐；`Meals` 只剩取时间）：`HologramOperator.fedSeconds`（`[Serialize]`）。`EatMeal` 加 `SecondsPerMeal × 吃的张数 / DisksPerMeal`（200 秒 / 4 张）；`TickSession` 里作业机有活在做（`!dock.OnRemoteWorkTick`）时每秒扣 1，坞在外星扣 `RemoteWorldBurnMultiplier`（2）。`Fed = fedSeconds > 0`；`CanOperate = HasDisks || Fed`。开工要 `Fed`；饿了且调度器挑到了活（`WorkWaiting = LastSnapshot.Pick != null`）时 `WhaleGirlView` 才去吃。手上的活不会因为饿而中断，欠的时间下一顿扣掉。旧字段 `lastMealSlot` 留着不用。
+

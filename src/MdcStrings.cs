@@ -34,6 +34,8 @@ namespace MultiDockController
             // 指定模式列表
             public static LocString LIST_HEADER = "Docks on this planetoid (check the ones to use)";
             public static LocString LIST_HEADER_AUTO = "Docks on this planetoid ({Count})";
+            public static LocString LIST_HEADER_ALL = "Docks (check the ones to use)";
+            public static LocString LIST_HEADER_AUTO_ALL = "Docks ({Count})";
             public static LocString NO_TASK = "No task";
             public static LocString ROW_TASK = "{Task} {Priority}";
             public static LocString BADGE_IDLE = "Idle";
@@ -56,6 +58,15 @@ namespace MultiDockController
             public static LocString BUTTON_AUTO = "Docks: Auto";
             public static LocString BUTTON_AUTO_TOOLTIP = "Currently uses every Remote Worker Dock on this planetoid.\nClick to switch to Selected: only use the docks you check.";
             public static LocString BUTTON_RESTRICT = "Docks: Selected";
+            // #65 跨星球：分组标题
+            public static LocString GROUP_HOME = "This planetoid: {World}";
+            public static LocString GROUP_REMOTE = "{World} (via relay)";
+            public static LocString LINK_ONLINE = "Relay online";
+            public static LocString LINK_OFFLINE = "Relay offline";
+            public static LocString LINK_NO_SKY = "Relay can't see space";
+            public static LocString LINK_OUT_OF_RANGE = "Out of range";
+            public static LocString TIP_GROUP_HOME = "Remote Worker Docks on the controller's own planetoid. On equal priority they go first.";
+            public static LocString TIP_GROUP_REMOTE = "A Remote Signal Relay on this planetoid lets this controller use its docks.\nIt needs power, a view of space and to be within {Range} tiles of the controller's planetoid on the starmap.\nThe Agent gets hungry twice as fast on these jobs.";
             public static LocString BUTTON_RESTRICT_TOOLTIP = "Currently only uses the checked docks.\nClick to switch to Auto: use every dock on this planetoid.";
         }
 
@@ -92,12 +103,20 @@ namespace MultiDockController
         public static class HOLOGRAM
         {
             public static LocString RUNNING = "Agent: operating";
-            public static LocString RUNNING_TOOLTIP = "The Agent is operating this controller instead of a Duplicant. It eats 12 Data Banks a day as tokens; {Disks} left.";
+            public static LocString RUNNING_TOOLTIP = "The Agent is operating this controller instead of a Duplicant. A meal of 4 Data Banks lasts 200 s of work (100 s on other planetoids); standing by costs nothing. {Fed} s left, {Disks} Data Banks in stock.";
             public static LocString BEST_ATTRIBUTE = "Agent (best Duplicant)";
             public static LocString READY = "Agent: standing by";
-            public static LocString READY_TOOLTIP = "While there are Data Banks, the Agent operates this controller and Duplicants stay away. {Disks} left.";
+            public static LocString READY_TOOLTIP = "While there are Data Banks, the Agent operates this controller and Duplicants stay away. She only eats when there's work. {Fed} s left, {Disks} Data Banks in stock.";
             public static LocString NO_DISKS = "Agent: out of tokens";
             public static LocString NO_DISKS_TOOLTIP = "Out of Data Banks, so Duplicants operate this controller as usual.";
+        }
+
+        /// <summary>#65 远程信号中继器（建筑名字由 RemoteSignalRelayConfig.Register 登记到 STRINGS.BUILDINGS）。</summary>
+        public static class RELAY
+        {
+            public static LocString NAME = "Remote Signal Relay";
+            public static LocString DESC = "Lets Remote Controllers on nearby planetoids reach the Remote Worker Docks here.";
+            public static LocString EFFECT = "Remote Controllers within 5 starmap tiles can use the Remote Worker Docks on this planetoid.\n\nNeeds power and a clear view of space (always counts as clear inside a rocket).";
         }
 
         public static class DOCK_STATUS
@@ -165,10 +184,23 @@ namespace MultiDockController
             ["TECH.NAME"] = "远程控制",
             ["TECH.DESC"] = "在一台控制器前操作远处的远程作业坞。",
             ["HOLOGRAM.RUNNING"] = "大肥鱼：操作中",
-            ["HOLOGRAM.RUNNING_TOOLTIP"] = "大肥鱼正在代替复制人操作，每天吃 12 张数据磁盘，还剩 {Disks} 张。",
+            ["HOLOGRAM.RUNNING_TOOLTIP"] = "大肥鱼正在代替复制人操作。吃一顿（4 张数据磁盘）管 200 秒操作，干别的星球的活只管 100 秒；待命不消耗。还能干 {Fed} 秒，磁盘还剩 {Disks} 张。",
             ["HOLOGRAM.BEST_ATTRIBUTE"] = "大肥鱼（取复制人最高值）",
             ["HOLOGRAM.READY"] = "大肥鱼：待命",
-            ["HOLOGRAM.READY_TOOLTIP"] = "有数据磁盘时由大肥鱼操作，复制人不用来，还剩 {Disks} 张。",
+            ["HOLOGRAM.READY_TOOLTIP"] = "有数据磁盘时由大肥鱼操作，复制人不用来。没活就不吃饭。还能干 {Fed} 秒，磁盘还剩 {Disks} 张。",
+            ["RELAY.NAME"] = "远程信号中继器",
+            ["RELAY.DESC"] = "让附近星球上的远程控制器能用这里的远程作业坞。",
+            ["RELAY.EFFECT"] = "星图上 5 格以内的星球上的远程控制器，可以使用这颗星球上的远程作业坞。\n\n需要通电，头顶要能看见太空（火箭舱内永远算看得见）。",
+            ["UI.LIST_HEADER_ALL"] = "作业坞（勾选要使用的）",
+            ["UI.LIST_HEADER_AUTO_ALL"] = "作业坞（{Count}）",
+            ["UI.GROUP_HOME"] = "本星球：{World}",
+            ["UI.GROUP_REMOTE"] = "{World}（经中继器）",
+            ["UI.LINK_ONLINE"] = "中继器在线",
+            ["UI.LINK_OFFLINE"] = "中继器离线",
+            ["UI.LINK_NO_SKY"] = "中继器看不见太空",
+            ["UI.LINK_OUT_OF_RANGE"] = "超出范围",
+            ["UI.TIP_GROUP_HOME"] = "控制器所在星球的作业坞。优先级相同时先派这里的活。",
+            ["UI.TIP_GROUP_REMOTE"] = "这颗星球上有远程信号中继器，控制器可以使用它的作业坞。\n中继器要通电、头顶看得见太空，并且在星图上离控制器所在星球不超过 {Range} 格。\n干这里的活大肥鱼饿得快一倍。",
             ["HOLOGRAM.NO_DISKS"] = "大肥鱼：缺少大白饭",
             ["HOLOGRAM.NO_DISKS_TOOLTIP"] = "没有数据磁盘了，复制人照常来操作。",
             ["DOCK_STATUS.NAME"] = "正被操控：{Controller}",
@@ -222,6 +254,7 @@ namespace MultiDockController
             Apply(typeof(OPTIONS), "OPTIONS.");
             Apply(typeof(HOLOGRAM), "HOLOGRAM.");
             Apply(typeof(DOCK_STATUS), "DOCK_STATUS.");
+            Apply(typeof(RELAY), "RELAY.");
             Apply(typeof(TECH), "TECH.");
         }
 

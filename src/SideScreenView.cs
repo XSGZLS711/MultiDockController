@@ -98,16 +98,37 @@ namespace MultiDockController
                 {
                     captionBlock.gameObject.SetActive(true);
                 }
+                bool multi = snap.Links.Count > 0;
                 caption.text = "<b>" + (owner.restrictToSelected
-                    ? (string)MdcStrings.UI.LIST_HEADER
-                    : ((string)MdcStrings.UI.LIST_HEADER_AUTO).Replace("{Count}", snap.Entries.Count.ToString())) + "</b>";
+                    ? (string)(multi ? MdcStrings.UI.LIST_HEADER_ALL : MdcStrings.UI.LIST_HEADER)
+                    : ((string)(multi ? MdcStrings.UI.LIST_HEADER_AUTO_ALL : MdcStrings.UI.LIST_HEADER_AUTO))
+                        .Replace("{Count}", snap.Entries.Count.ToString())) + "</b>";
             }
 
-            // 两种模式都列出本星球所有作业坞。
+            // 两种模式都列出所有作业坞。#65：造了中继器的外星存在时按星球分组，每组前面一行标题（本星球在最前）。
             bool restrict = owner.restrictToSelected;
+            bool grouped = snap.Links.Count > 0;
+            int groupWorld = int.MinValue;
+            if (grouped)
+            {
+                GroupHeader(screen, idx++, snap, snap.HomeWorldId);
+                groupWorld = snap.HomeWorldId;
+            }
             foreach (DockPool.Entry entry in snap.Entries)
             {
                 RemoteWorkerDock dock = entry.Dock;
+                if (grouped && entry.WorldId != groupWorld)
+                {
+                    // 中间没有坞的外星（比如中继器离线）也要有标题。
+                    foreach (CrossWorld.Link link in snap.Links)
+                    {
+                        if (link.WorldId > (groupWorld == snap.HomeWorldId ? int.MinValue : groupWorld) && link.WorldId <= entry.WorldId)
+                        {
+                            GroupHeader(screen, idx++, snap, link.WorldId);
+                        }
+                    }
+                    groupWorld = entry.WorldId;
+                }
                 bool dim = restrict && !entry.Checked;
                 string name = Shorten(UI.StripLinkFormatting(dock.GetProperName()));
                 string task = entry.HasTopTask
@@ -131,11 +152,67 @@ namespace MultiDockController
                 FitHeight(screen, row, DockRowChrome, DockRowMinHeight);
             }
 
+            if (grouped)
+            {
+                // 排在最后一组坞后面的、没有坞可列的外星。
+                foreach (CrossWorld.Link link in snap.Links)
+                {
+                    if (link.WorldId > (groupWorld == snap.HomeWorldId ? int.MinValue : groupWorld))
+                    {
+                        GroupHeader(screen, idx++, snap, link.WorldId);
+                    }
+                }
+            }
+
             for (int i = idx; i < screen.rowContainer.childCount; i++)
             {
                 screen.rowContainer.GetChild(i).gameObject.SetActive(false);
             }
             return true;
+        }
+
+        // ---- #65 星球分组标题 ----
+
+        private const float GroupRowChrome = 40f;
+        private const float GroupRowMinHeight = 30f;
+
+        private static void GroupHeader(RemoteWorkTerminalSidescreen screen, int idx, DockPool.Snapshot snap, int worldId)
+        {
+            string world = Shorten(CrossWorld.WorldName(worldId));
+            string text;
+            string tooltip;
+            if (worldId == snap.HomeWorldId)
+            {
+                text = "<b>" + ((string)MdcStrings.UI.GROUP_HOME).Replace("{World}", world) + "</b>";
+                tooltip = MdcStrings.UI.TIP_GROUP_HOME;
+            }
+            else
+            {
+                CrossWorld.LinkState state = CrossWorld.LinkState.Offline;
+                foreach (CrossWorld.Link link in snap.Links)
+                {
+                    if (link.WorldId == worldId)
+                    {
+                        state = link.State;
+                    }
+                }
+                text = "<b>" + ((string)MdcStrings.UI.GROUP_REMOTE).Replace("{World}", world) + "</b>  " + LinkBadge(state);
+                tooltip = ((string)MdcStrings.UI.TIP_GROUP_REMOTE).Replace("{Range}", LogicBroadcaster.RANGE.ToString());
+            }
+            GameObject row = GetRow(screen, idx);
+            FillRow(row, text, null, false, tooltip, null, null);
+            FitHeight(screen, row, GroupRowChrome, GroupRowMinHeight);
+        }
+
+        private static string LinkBadge(CrossWorld.LinkState state)
+        {
+            switch (state)
+            {
+                case CrossWorld.LinkState.Online: return Tag("#5fae5f55", "#1f5a1f", MdcStrings.UI.LINK_ONLINE);
+                case CrossWorld.LinkState.NoSky: return Tag("#e0803a55", "#7a3a0a", MdcStrings.UI.LINK_NO_SKY);
+                case CrossWorld.LinkState.OutOfRange: return Tag("#e0803a55", "#7a3a0a", MdcStrings.UI.LINK_OUT_OF_RANGE);
+                default: return Tag("#9a9a9a44", "#555555", MdcStrings.UI.LINK_OFFLINE);
+            }
         }
 
         // ---- 状态区 ----
@@ -289,7 +366,8 @@ namespace MultiDockController
             Image image = refs.GetReference<Image>("icon");
             if (image != null)
             {
-                image.gameObject.SetActive(true);
+                // 分组标题没有图标（#65）。
+                image.gameObject.SetActive(icon != null);
                 image.sprite = icon;
                 image.color = UnityEngine.Color.white;
             }
@@ -304,6 +382,8 @@ namespace MultiDockController
             MultiToggle toggle = row.GetComponent<MultiToggle>();
             if (toggle != null)
             {
+                // 不能点的行（状态区、分组标题）不响应悬停和点击；行是复用的，所以每次都设。
+                toggle.enabled = onClick != null;
                 toggle.ChangeState(selected ? 1 : 0);
                 toggle.onClick = onClick ?? (() => { });
                 toggle.onDoubleClick = onDoubleClick;

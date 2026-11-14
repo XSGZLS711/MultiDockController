@@ -36,11 +36,17 @@ namespace MultiDockController
             public bool HasWork;
             public Chore.Precondition.Context Best;
             public int WorldIndex;
+            /// <summary>#65：坞在哪颗星球；Remote = 不在控制器这颗星球上（经中继器连着）。</summary>
+            public int WorldId;
+            public bool Remote;
         }
 
         public sealed class Snapshot
         {
             public readonly List<Entry> Entries = new List<Entry>();
+            /// <summary>#65：控制器所在的星球，和造了中继器的外星（含离线的，面板分组用）。</summary>
+            public int HomeWorldId;
+            public List<CrossWorld.Link> Links = new List<CrossWorld.Link>();
             public bool SessionActive;
             public bool Restricted;
             /// <summary>本次选中的有活的坞；没有可做的活时为 null。</summary>
@@ -62,6 +68,10 @@ namespace MultiDockController
                 StringBuilder sb = new StringBuilder(StatusTitle).Append('|').Append(StatusDetail).Append('|').Append(ModeLine)
                     .Append('|').Append(Progress < 0f ? -1 : (int)(Progress * 50f));
                 sb.Append('|').Append(Restricted ? 1 : 0);
+                foreach (CrossWorld.Link l in Links)
+                {
+                    sb.Append('|').Append('w').Append(l.WorldId).Append(':').Append((int)l.State);
+                }
                 foreach (Entry e in Entries)
                 {
                     sb.Append('|').Append(e.Dock.GetInstanceID()).Append(':').Append((int)e.State)
@@ -74,7 +84,8 @@ namespace MultiDockController
 
         public static List<RemoteWorkerDock> WorldDocks(RemoteWorkTerminal terminal)
         {
-            return global::Components.RemoteWorkerDocks.GetItems(terminal.GetMyWorldId());
+            // #65：本星球的坞在前，后面是经中继器连上的外星的坞。
+            return CrossWorld.Docks(terminal);
         }
 
         public static Snapshot Evaluate(MultiDockControllerComponent owner)
@@ -82,6 +93,8 @@ namespace MultiDockController
             RemoteWorkTerminal terminal = owner.Terminal;
             Snapshot snap = new Snapshot { Restricted = owner.restrictToSelected };
             snap.SessionActive = IsSessionActive(terminal);
+            snap.HomeWorldId = terminal.GetMyWorldId();
+            snap.Links = CrossWorld.Links(terminal);
 
             List<RemoteWorkerDock> docks = WorldDocks(terminal);
             for (int i = 0; i < docks.Count; i++)
@@ -98,7 +111,9 @@ namespace MultiDockController
                     Allowed = owner.IsAllowed(dock),
                     Checked = owner.IsChecked(dock),
                     IsCurrent = dock == terminal.CurrentDock,
+                    WorldId = dock.GetMyWorldId(),
                 };
+                e.Remote = e.WorldId != snap.HomeWorldId;
                 e.State = StateOf(owner, terminal, dock, e.IsCurrent);
                 if (TopTaskCached(dock, out Chore.Precondition.Context best))
                 {
@@ -241,6 +256,15 @@ namespace MultiDockController
                     continue;
                 }
                 int cmp = e.Best.CompareTo(pick.Best);
+                if (cmp == 0 && e.Remote != pick.Remote)
+                {
+                    // #65：优先级一样时先派本星球的活。
+                    if (pick.Remote)
+                    {
+                        pick = e;
+                    }
+                    continue;
+                }
                 if (cmp > 0 || (cmp == 0 && RotationOrder(e, roundRobinIndex, n) < RotationOrder(pick, roundRobinIndex, n)))
                 {
                     pick = e;
@@ -250,7 +274,9 @@ namespace MultiDockController
             if (pick != null)
             {
                 // 防抖：当前坞本身有活且不比最好的差，就不换（刚收工时除外，好让同优先级轮流）。
-                if (!rotate && current != null && current.HasWork && current.Best.CompareTo(pick.Best) >= 0)
+                // #65：当前坞在外星、而本星球有同样优先级的活时照样换回本星球。
+                if (!rotate && current != null && current.HasWork && current.Best.CompareTo(pick.Best) >= 0
+                    && !(current.Remote && !pick.Remote))
                 {
                     pick = current;
                 }

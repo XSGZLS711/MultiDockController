@@ -111,7 +111,6 @@ namespace MultiDockController
         private readonly Dictionary<string, KBatchedAnimController> controllers = new Dictionary<string, KBatchedAnimController>();
         private readonly HashSet<KBatchedAnimController> helmetReady = new HashSet<KBatchedAnimController>();
         private readonly bool available;
-        private readonly float eatOffset;
 
         private State state = State.Absent;
         /// <summary>现在显示着她的那个 controller。</summary>
@@ -128,8 +127,8 @@ namespace MultiDockController
         private bool wantPresent;
         private bool wantWork;
         private float lastWorkTime = float.NegativeInfinity;
-        /// <summary>这一顿等太久没吃上（比如她正在退场）：不再为它压新活，等她下次空下来再吃。</summary>
-        private int holdSkippedSlot = int.MinValue;
+        /// <summary>#65：为这一顿压活压太久了，先不压；吃上一顿（不饿了）后复位。</summary>
+        private bool holdSkipped;
         private float holdSince = -1f;
         /// <summary>控制器能运行（没被禁用、有电）；不能运行时她退场后屏幕是黑的。</summary>
         private bool usable = true;
@@ -144,7 +143,6 @@ namespace MultiDockController
             this.owner = owner;
             building = terminal != null ? terminal.GetComponent<KBatchedAnimController>() : null;
             available = building != null && AssetsPresent();
-            eatOffset = Meals.Offset(terminal);
         }
 
         /// <summary>她的动画素材都在、能播。</summary>
@@ -153,7 +151,13 @@ namespace MultiDockController
         /// <summary>#46：这一顿还没吃。</summary>
         private bool Hungry(float now)
         {
-            return owner != null && EatSlot(now) != owner.LastMealSlot;
+            return owner != null && owner.Hungry;
+        }
+
+        /// <summary>#65：该去吃饭了：饿了，而且有活等着（没活不吃）。</summary>
+        private bool WantsMeal(float now)
+        {
+            return Hungry(now) && owner.WorkWaiting;
         }
 
         /// <summary>为了让她吃米团，先别接新活：正在吃，或者到点了、手上没活。</summary>
@@ -343,9 +347,9 @@ namespace MultiDockController
                 StartNotice();
                 return;
             }
-            if (Hungry(now))
+            if (WantsMeal(now))
             {
-                if (!owner.EatMeal(EatSlot(now)))
+                if (!owner.EatMeal())
                 {
                     // 刚好一张都不剩了（磁盘被拿走）：这一顿吃不上，退场。
                     state = State.Bye;
@@ -440,8 +444,12 @@ namespace MultiDockController
 
         private void UpdateHold(float now)
         {
+            if (!Hungry(now))
+            {
+                holdSkipped = false;
+            }
             bool hold = state == State.Eating
-                || (state != State.Absent && !wantWork && wantPresent && Hungry(now) && EatSlot(now) != holdSkippedSlot);
+                || (state != State.Absent && !wantWork && wantPresent && WantsMeal(now) && !holdSkipped);
             if (hold)
             {
                 if (holdSince < 0f)
@@ -451,7 +459,7 @@ namespace MultiDockController
                 else if (now - holdSince > MaxHoldSeconds)
                 {
                     // 等太久了（比如她正在退场）：先不为这一顿压活，别耽误干活；她下次空下来还会去吃。
-                    holdSkippedSlot = EatSlot(now);
+                    holdSkipped = true;
                     hold = false;
                     holdSince = -1f;
                 }
@@ -687,11 +695,6 @@ namespace MultiDockController
             {
                 k.gameObject.SetActive(active);
             }
-        }
-
-        private int EatSlot(float now)
-        {
-            return Meals.Slot(now, eatOffset);
         }
 
         private static float Now()
