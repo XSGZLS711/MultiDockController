@@ -1,5 +1,5 @@
 // 把 art.mjs 的每个部件帧用无头 Chromium 画成透明 PNG（裁掉透明边），写出 symbols.json。
-//   node build.mjs <输出目录> [--scale 3] [--blueprint]   （--blueprint：画成蓝图形态的线稿，给 place 用）
+//   node build.mjs <输出目录> [--scale 3] [--blueprint]   （--blueprint：画成蓝图形态的黑底白线，给 place 用）
 import { createRequire } from 'module';
 import fs from 'fs'; import path from 'path';
 import { symbols, DEFS as DEFS0, blueprint } from './art.mjs';
@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const out = process.argv[2]; const si = process.argv.indexOf('--scale'); const SCALE = si > 0 ? +process.argv[si + 1] : 3;
 fs.mkdirSync(path.join(out, 'png'), { recursive: true });
-const BP = process.argv.includes('--blueprint'); const DEFS = BP ? blueprint(DEFS0) : DEFS0;
+const BP = process.argv.includes('--blueprint'); const DEFS = DEFS0;
 const syms = symbols(); if (BP) for (const s of syms) for (const f of s.frames) f.svg = blueprint(f.svg);
 const jobs = [];
 for (const s of syms) s.frames.forEach((f, i) => jobs.push({ name: s.name, i, box: f.box, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${f.box[2] * SCALE}" height="${f.box[3] * SCALE}" viewBox="${f.box.join(' ')}"><defs>${DEFS}</defs><g filter="url(#wob)">${f.svg}</g></svg>` }));

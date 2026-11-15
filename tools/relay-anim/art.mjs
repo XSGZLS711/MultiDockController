@@ -218,20 +218,31 @@ function ringDashes(R, front, phase) {   // 按角度均匀排的霓虹短条，
 }
 
 // ───────── 蓝图形态（放置预览、等待建造时用）─────────
-// 原版的 place 画面是一张浅色线稿：浅灰蓝的面、灰蓝的线，没有颜色，游戏再给它染色（能放是白、不能放是红）。
-// 这里不重画一遍，直接把上面画好的部件换色：墨线换成灰蓝线，其它颜色按明暗换成一档浅灰蓝。
-const BP_LINE = '#55667a', BP_SHADE = '#7f93a8';
-function bpColor(hex, attr) {
-  let h = hex.slice(1).toLowerCase(); if (h.length === 3) h = h.split('').map((c) => c + c).join('');
-  if (h === INK.slice(1)) return BP_LINE;
-  if (h === '000000') return BP_SHADE;
-  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255), v = (r + g + b) / 3;
-  if (attr === 'stroke' && v < 0.2) return '#8b9cb0';
-  const L = 0.8 + 0.2 * Math.min(1, Math.max(0, (v - 0.05) / 0.33));
-  const to = (x) => Math.round(255 * x).toString(16).padStart(2, '0');
-  return '#' + to(L * 0.93) + to(L * 0.965) + to(L);
+// 原版的 place 画面（对着 remote_work_terminal 的贴图看的）是一张白色线稿：只有线，没有面，面的位置是透明的；
+// 线是手绘感的白线，外轮廓粗一点（按 1 格 = 100 算，大约 2.5），里面的细节线细一点，铆钉是小白点；
+// 前面的部件会挡住后面部件的线。游戏再给它整体染色（能放是白、不能放是红）。
+// 这里不重画一遍，把上面画好的部件换一遍色：墨线 → 白线，面 → 黑，其它细线 → 细一点的白线，
+// 粗的彩色线（管子、线缆的芯）→ 黑。黑的地方先留着（好让前面的部件挡住后面的线），
+// pack_relay.py 把各部件叠好以后，再把「越黑越透明」算成透明度，最后只剩白线。
+const BP_INK = INK.slice(1);
+const hex6 = (c) => { let h = c.slice(1).toLowerCase(); if (h.length === 3) h = h.split('').map((x) => x + x).join(''); return h; };
+export function blueprint(svg) {
+  return svg.replace(/<(path|circle|ellipse)\b[^>]*>/g, (tag) => {
+    const dashed = tag.includes('stroke-dasharray');
+    return tag
+      // 线：墨线变白线并收细；彩色的粗线是管子、线缆的芯，涂黑
+      .replace(/stroke="(#[0-9a-fA-F]{3,6})" stroke-width="([\d.]+)"/, (_, c, w) => {
+        const ink = hex6(c) === BP_INK, sw = +w;
+        if (ink) return `stroke="#fff" stroke-width="${r2(sw <= 4 ? sw * BP_THIN : sw)}"`;
+        if (sw >= 2.5) return `stroke="#000" stroke-width="${w}"`;
+        // 细线里留下：虚线（灯条）、黑色和近黑色的细节线（排线、灯带每节的边）；其余是高光，去掉
+        return dashed || BP_DETAIL.has(hex6(c)) ? `stroke="#fff" stroke-width="${r2(sw * (dashed ? 0.6 : 0.9))}"` : 'stroke="none" stroke-width="0"';
+      })
+      // 面：一律涂黑（透明），只有墨色的小实心点（铆钉）变成白点
+      .replace(/fill="(#[0-9a-fA-F]{3,6}|url\(#\w+\))"/, (_, c) => `fill="${c[0] === '#' && hex6(c) === BP_INK ? '#fff' : '#000'}"`);
+  });
 }
-export const blueprint = (svg) => svg.replace(/(fill|stroke|stop-color)="(#[0-9a-fA-F]{3,6})"/g, (_, a, c) => `${a}="${bpColor(c, a)}"`);
+const BP_THIN = 0.62, BP_DETAIL = new Set(['000000', '061016']);
 
 // 部件表。box 是画的时候留的范围（会自动裁掉透明边）；pivot 只是给动画用的参考点。
 const B_ALL = [-40, -80, 280, 400];   // x y 宽 高

@@ -101,13 +101,18 @@ def main(symdir, animjson, dst, bpdir=None):
     print(f"ui 外框 {ui_frame['w']:.0f}x{ui_frame['h']:.0f} -> {ui_frame['w'] * k:.0f}x{UI_UNITS}")
     ui_frame = dict(ui_frame, x=ui_frame['x'] * k, y=ui_frame['y'] * k, w=ui_frame['w'] * k, h=ui_frame['h'] * k)
     ui_img = ui_img.resize((max(1, round(ui_img.width * UI_H / ui_img.height)), UI_H), Image.LANCZOS)
-    # 放置预览 / 等待建造（place）：蓝图形态的线稿，同样画成一张图。
+    # 放置预览 / 等待建造（place）：蓝图形态的白色线稿，同样画成一张图。
     bp = []
     for n in names:
         for i, f in enumerate(syms[n]):
             p = os.path.join(bpdir, f['file']) if bpdir else None
             bp.append(Image.open(p).convert('RGBA') if p and os.path.exists(p) else imgs[where[(n, i)]])
     place_img, place_frame = flat(one('place'), bp)
+    # 蓝图部件是「黑底白线」（黑是为了让前面的部件挡住后面的线）。叠好以后把黑算成透明，只留白线，和原版的 place 一样。
+    px = np.asarray(place_img).astype(np.float32)
+    lum = px[..., :3].max(axis=2) / 255.0
+    out = np.zeros_like(px); out[..., :3] = 248; out[..., 3] = px[..., 3] * lum
+    place_img = Image.fromarray(out.round().astype(np.uint8), 'RGBA')
     flats = [('ui', ui_img, ui_frame), ('place', place_img, place_frame)]
     imgs += [im for _, im, _ in flats]
 
