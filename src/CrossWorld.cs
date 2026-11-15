@@ -521,11 +521,15 @@ namespace MultiDockController
     /// #69 信号中转站的音效：借原版太空扫描仪（meteor_detector_kanim）的。
     ///
     /// 原版建筑的音效不写在代码里，而是一张表（GameAudioSheets）：「哪个动画文件的哪段动画播到第几帧，放哪个声音」，
-    /// 游戏播动画时按「文件名.动画名」去表里查（AnimEventManager.PlayAnim）。镜头离得远听不见、暂停不响、
-    /// 循环音在动画换段时停掉，都是那套系统自带的。所以这里不自己放声音，只把太空扫描仪那几行按对应的动画段
-    /// 抄一份到中转站名下。思路同 PLib 的 PGameUtils.CopySoundsToAnim（Sgt_Imalas 的 UtilLibs 里也有一份）；
-    /// 没直接调它，是因为它只会抄同名的动画段，而中转站的「中转中」叫 working_*、扫描仪的叫 detect_*，
-    /// 两边每段的帧数也不一样，要把帧号换算一下。
+    /// 游戏播动画时按「文件名.动画名」去表里查（AnimEventManager.PlayAnim）。镜头离得远听不见、暂停不响，
+    /// 都是那套系统自带的。所以这里不自己放声音，只往表里给中转站登记几行。思路同 PLib 的
+    /// PGameUtils.CopySoundsToAnim（Sgt_Imalas 的 UtilLibs 里也有一份）；没直接调它，是因为两边动画的长短和节拍
+    /// 完全不一样（扫描仪待命一圈五百多帧、每 30 帧一声；中转站一圈 60 帧），整行照抄会挤成一堆，
+    /// 所以声音用扫描仪的，放在第几帧按中转站自己的动作来定。
+    ///
+    /// 扫描仪在表里的原样（2026-11 的版本，从日志里读到的）：on_pre 第 0 帧 pre_short、第 36 帧 pre_long；
+    /// on 每 30 帧一声 beep_searching；on_pst 第 0 帧 pst_long、第 29 帧 pst_short；detect_pre 先几声 arm_finding、
+    /// 再连着五声 beep_found_first；detect_loop 每 21 帧左右一声 beep_found。
     /// </summary>
     internal static class RelaySounds
     {
@@ -533,16 +537,25 @@ namespace MultiDockController
 
         private const string Target = "rcplus_signal_relay_kanim";
 
-        /// <summary>中转站的动画段、它有几帧、循环不循环、借太空扫描仪的哪一段。</summary>
-        private static readonly (string anim, int frames, bool loop, string from)[] Clips =
+        /// <summary>中转站的哪段动画、第几帧、放扫描仪的哪个声音。</summary>
+        private static readonly (string anim, int frame, string sound)[] Cues =
         {
-            ("on_pre", 50, false, "on_pre"),
-            ("on", 60, true, "on"),
-            ("on_pst", 42, false, "on_pst"),
-            ("nosky_off", 36, false, "on_pst"),
-            ("working_pre", 18, false, "detect_pre"),
-            ("working_loop", 48, true, "detect_loop"),
-            ("working_pst", 26, false, "detect_pst"),
+            // 启动：通电「咔」一声，光环开始浮起时接上长的那声
+            ("on_pre", 0, "MeteorDetector_pre_short"),
+            ("on_pre", 9, "MeteorDetector_pre_long"),
+            // 待命：每圈（2 秒）灯球放电波的那一帧「嘀」一声
+            ("on", 24, "MeteorDetector_beep_searching"),
+            // 开始中转：光环一缩时机械声，弹开那一帧「发现了」
+            ("working_pre", 0, "MeteorDetector_arm_finding"),
+            ("working_pre", 6, "MeteorDetector_beep_found_first"),
+            // 中转中：0.8 秒一声，和原版扫描仪发现目标时差不多的节奏
+            ("working_loop", 0, "MeteorDetector_beep_found"),
+            ("working_loop", 24, "MeteorDetector_beep_found"),
+            // 关机：灯灭的长声，光环落到底座上时短的那声
+            ("on_pst", 0, "MeteorDetector_pst_long"),
+            ("on_pst", 18, "MeteorDetector_pst_short"),
+            ("nosky_off", 0, "MeteorDetector_pst_long"),
+            ("nosky_off", 13, "MeteorDetector_pst_short"),
         };
 
         private static bool installed;
@@ -564,7 +577,8 @@ namespace MultiDockController
                     Debug.LogWarning("[RemoteControllerPlus] relay sounds: audio sheets not available, the relay stays silent");
                     return;
                 }
-                List<string> copied = new List<string>();
+                // 扫描仪的每个声音在表里是什么类型、最短间隔多少：登记中转站的行时照着填。表里没有的声音就不登记。
+                Dictionary<string, (string type, float minInterval, string dlc)> known = new Dictionary<string, (string, float, string)>();
                 foreach (AudioSheet sheet in sheets.sheets)
                 {
                     if (sheet.soundInfos == null)
@@ -578,44 +592,33 @@ namespace MultiDockController
                             continue;
                         }
                         string type = string.IsNullOrEmpty(row.Type) ? sheet.defaultType : row.Type;
-                        foreach ((string anim, int frames, bool loop, string from) in Clips)
+                        foreach (string sound in new[] { row.Name0, row.Name1, row.Name2, row.Name3, row.Name4, row.Name5,
+                            row.Name6, row.Name7, row.Name8, row.Name9, row.Name10, row.Name11 })
                         {
-                            if (from != row.Anim)
+                            if (!string.IsNullOrEmpty(sound) && !known.ContainsKey(sound))
                             {
-                                continue;
-                            }
-                            foreach ((string sound, int frame) in Sounds(row))
-                            {
-                                // 两边动画长短不一样：循环段把帧号折回这一圈里（节奏照旧），过渡段超出去的压到最后一帧。
-                                int at = loop ? frame % frames : System.Math.Min(frame, frames - 1);
-                                create.Invoke(sheets, new object[] { Target, anim, type, row.MinInterval, sound, at, row.RequiredDlcId });
-                                copied.Add(anim + ":" + sound + "@" + at + (at != frame ? "(" + frame + ")" : "") + "[" + type + "]");
+                                known[sound] = (type, row.MinInterval, row.RequiredDlcId);
                             }
                         }
                     }
                 }
-                Debug.Log("[RemoteControllerPlus] relay sounds from " + Source + ": " + (copied.Count == 0 ? "none found" : string.Join(", ", copied)));
+                List<string> added = new List<string>(), missing = new List<string>();
+                foreach ((string anim, int frame, string sound) in Cues)
+                {
+                    if (!known.TryGetValue(sound, out (string type, float minInterval, string dlc) info))
+                    {
+                        missing.Add(sound);
+                        continue;
+                    }
+                    create.Invoke(sheets, new object[] { Target, anim, info.type, info.minInterval, sound, frame, info.dlc });
+                    added.Add(anim + ":" + sound + "@" + frame);
+                }
+                Debug.Log("[RemoteControllerPlus] relay sounds: " + (added.Count == 0 ? "none" : string.Join(", ", added))
+                    + (missing.Count == 0 ? "" : "; not in the game's sheet for " + Source + ": " + string.Join(", ", missing)));
             }
             catch (System.Exception e)
             {
                 Debug.LogWarning("[RemoteControllerPlus] relay sounds failed, the relay stays silent: " + e);
-            }
-        }
-
-        private static IEnumerable<(string sound, int frame)> Sounds(AudioSheet.SoundInfo row)
-        {
-            (string, int)[] all =
-            {
-                (row.Name0, row.Frame0), (row.Name1, row.Frame1), (row.Name2, row.Frame2), (row.Name3, row.Frame3),
-                (row.Name4, row.Frame4), (row.Name5, row.Frame5), (row.Name6, row.Frame6), (row.Name7, row.Frame7),
-                (row.Name8, row.Frame8), (row.Name9, row.Frame9), (row.Name10, row.Frame10), (row.Name11, row.Frame11),
-            };
-            foreach ((string sound, int frame) in all)
-            {
-                if (!string.IsNullOrEmpty(sound))
-                {
-                    yield return (sound, frame);
-                }
             }
         }
     }
