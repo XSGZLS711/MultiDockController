@@ -34,21 +34,24 @@ namespace MultiDockController.Components
         [Serialize]
         public bool restrictToSelected;
 
-        /// <summary>#65：面板里折叠起来的星球（WorldId）。</summary>
+        /// <summary>
+        /// #65：面板里展开着的星球（WorldId）。星球分组默认都折叠，点开过的才记在这里。
+        /// （只有一颗星球时面板不分组，用不到。）
+        /// </summary>
         [Serialize]
-        private List<int> collapsedWorlds = new List<int>();
+        private List<int> expandedWorlds = new List<int>();
 
-        public bool IsCollapsed(int worldId) => collapsedWorlds != null && collapsedWorlds.Contains(worldId);
+        public bool IsCollapsed(int worldId) => expandedWorlds == null || !expandedWorlds.Contains(worldId);
 
         public void ToggleCollapsed(int worldId)
         {
-            if (collapsedWorlds == null)
+            if (expandedWorlds == null)
             {
-                collapsedWorlds = new List<int>();
+                expandedWorlds = new List<int>();
             }
-            if (!collapsedWorlds.Remove(worldId))
+            if (!expandedWorlds.Remove(worldId))
             {
-                collapsedWorlds.Add(worldId);
+                expandedWorlds.Add(worldId);
             }
             ReevaluateNow();
         }

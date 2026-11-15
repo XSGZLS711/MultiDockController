@@ -396,5 +396,5 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 **磁盘容量**：`DataDiskOption.StripFromPrefab` 里把 `ManualDeliveryKG.capacity` 改成 20、`refillMass` 改成 10。
 
 **日志**：外星的连接或坞的状态变了，`MultiDockControllerComponent.LogRemoteDocks` 记一行 `cross-world: …`。
-**折叠**：`MultiDockControllerComponent.collapsedWorlds`（`[Serialize]`），点分组标题切换。
+**折叠**：星球分组默认都折叠；点开过的记在 `MultiDockControllerComponent.expandedWorlds`（`[Serialize]`），点分组标题切换。只有一颗星球时不分组，不受影响。
 **面板装饰**（`src/RowDecor.cs`）：勾选框、折叠箭头是代码画的小贴图（原版界面的深蓝灰），分组标题加一层浅底色；星球图标用 `ClusterGridEntity.GetUISprite()`（原版 `WorldSelector` 的取法）。标题上的勾选框挂 `Button`，点它整颗星球勾选（`SetChecked`），不触发标题行的折叠。重画时保存并放回 `ScrollRect.content.anchoredPosition.y`。
