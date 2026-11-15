@@ -1,0 +1,179 @@
+<title>信号中转站动画</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=ZCOOL+QingKe+HuangYou&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* 布局：左边一块游戏画面似的舞台，右边是控制台和动画段清单；窄屏时上下叠。只做一套暗色（霓虹炭黑就是这个建筑自己的颜色）。 */
+:root {
+  color-scheme: dark;
+  --bg: #121318; --panel: #1b1d24; --panel-2: #23262f; --line: #32353f;
+  --fg: #eceef4; --muted: #9b9fad; --magenta: #e44ae6; --magenta-soft: #f4a2f6; --cyan: #4fc6ff; --red: #ff6a4d;
+  --display: "ZCOOL QingKe HuangYou", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --body: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "WenQuanYi Zen Hei", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Consolas, monospace;
+}
+html, body { background: var(--bg); color: var(--fg); }
+body { font-family: var(--body); font-size: 15px; line-height: 1.6; }
+.wrap { max-width: 1120px; margin: 0 auto; padding-block: 28px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 22px; }
+.eyebrow { font-size: 12px; letter-spacing: .14em; color: var(--muted); }
+h1 { font-family: var(--display); font-weight: 400; font-size: clamp(30px, 5vw, 44px); line-height: 1.1; margin: 2px 0 6px; letter-spacing: .04em; text-wrap: balance; }
+h1 em { font-style: normal; color: var(--magenta-soft); text-shadow: 0 0 18px rgba(228,74,230,.55); }
+.lede { color: var(--muted); max-width: 46em; margin: 0; }
+.cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+@media (max-width: 860px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+.stage { position: relative; width: 100%; aspect-ratio: 520 / 496; max-width: 100%; border-radius: 10px; overflow: hidden; background: #0b0d1a; border: 1px solid var(--line); }
+.stage svg, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.cap { position: absolute; left: 0; right: 0; bottom: 3.2%; text-align: center; font-size: clamp(13px, 2.3vw, 19px); color: #f3f4f8; text-shadow: 0 2px 0 #08080a, 0 0 10px #08080a; padding: 0 12px; }
+.side { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.group { display: flex; flex-direction: column; gap: 8px; }
+.label { font-size: 12px; letter-spacing: .12em; color: var(--muted); }
+.states { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+button { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; cursor: pointer; text-align: left; transition: border-color .15s, background .15s; }
+button:hover { border-color: #565a68; }
+button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.states button { display: flex; align-items: center; gap: 10px; font-size: 16px; }
+.states button i { width: 10px; height: 10px; border-radius: 50%; background: #4a4d58; flex: none; }
+.states button[aria-pressed="true"] { background: var(--panel-2); border-color: var(--magenta); box-shadow: 0 0 0 1px var(--magenta), 0 0 18px rgba(228,74,230,.25); }
+.states button[data-s="on"][aria-pressed="true"] i, .states button[data-s="working"][aria-pressed="true"] i { background: var(--magenta); box-shadow: 0 0 8px var(--magenta); }
+.states button[data-s="nosky"][aria-pressed="true"] i { background: var(--red); box-shadow: 0 0 8px var(--red); }
+.what { margin: 0; color: var(--fg); min-height: 4.8em; }
+.now { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.now .row { display: flex; justify-content: space-between; gap: 10px; font-family: var(--mono); font-size: 13px; font-variant-numeric: tabular-nums; }
+.now .row b { color: var(--cyan); font-weight: 600; }
+.now .row span { color: var(--muted); }
+.bar { height: 6px; border-radius: 3px; background: #0d0e12; overflow: hidden; }
+.bar div { height: 100%; width: 0; background: linear-gradient(90deg, var(--cyan), var(--magenta)); }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tools button { padding: 6px 12px; font-size: 13px; }
+.tools button[aria-pressed="true"] { border-color: var(--cyan); color: var(--cyan); }
+.tools .sep { flex: 1 1 0; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font-weight: 400; color: var(--muted); font-size: 12px; letter-spacing: .08em; padding: 4px 8px 6px 0; border-bottom: 1px solid var(--line); }
+td { padding: 6px 8px 6px 0; border-bottom: 1px solid #23252d; vertical-align: top; }
+td:first-child { font-family: var(--mono); white-space: nowrap; }
+td.n { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+tr.live td:first-child { color: var(--cyan); }
+tr.live td { background: rgba(79,198,255,.06); }
+.tablewrap { overflow-x: auto; }
+.foot { color: var(--muted); font-size: 13px; margin: 0; max-width: 60em; }
+</style>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">远程控制器 PLUS · 新建筑</div>
+    <h1>信号<em>中转站</em></h1>
+    <p class="lede">霓虹炭黑信标塔的建筑动画。点右边的状态，看它怎么从一个状态过渡到另一个。</p>
+  </header>
+  <div class="cols">
+    <div class="stage" id="stage"><!--BG--><canvas id="cv" aria-label="信号中转站动画"></canvas><div class="cap" id="cap" hidden></div></div>
+    <div class="side">
+      <div class="group">
+        <div class="label">建筑状态</div>
+        <div class="states" id="states">
+          <button id="b-off" data-s="off" aria-pressed="false"><i></i>断电</button>
+          <button id="b-on" data-s="on" aria-pressed="false"><i></i>待命</button>
+          <button id="b-working" data-s="working" aria-pressed="false"><i></i>中转中</button>
+          <button id="b-nosky" data-s="nosky" aria-pressed="false"><i></i>看不见太空</button>
+        </div>
+        <p class="what" id="what"></p>
+      </div>
+      <div class="group">
+        <div class="label">正在播放</div>
+        <div class="now"><div class="row"><b id="clip">off</b><span id="frm">0 / 1</span></div><div class="bar"><div id="prog"></div></div><div class="row"><span id="queue">&nbsp;</span></div></div>
+        <div class="tools">
+          <button id="sp-1" data-sp="1" aria-pressed="true">原速</button><button id="sp-2" data-sp="0.5" aria-pressed="false">半速</button><button id="sp-4" data-sp="0.2" aria-pressed="false">慢放</button>
+          <span class="sep"></span>
+          <button id="pause" aria-pressed="false">暂停</button><button id="step">下一帧</button><button id="grid" aria-pressed="false">格子</button>
+        </div>
+      </div>
+      <div class="group">
+        <div class="label">动画段清单（30 帧/秒）</div>
+        <div class="tablewrap"><table id="clips"><thead><tr><th>名字</th><th>帧数</th><th>画面</th></tr></thead><tbody></tbody></table></div>
+      </div>
+    </div>
+  </div>
+  <p class="foot">建筑占 2 格宽、3 格高。画面由 21 个部件拼成，每帧只做移动、旋转、缩放、换帧和透明度，和原版建筑动画是同一种做法，所以这里看到的就是导进游戏后的样子。星空、地砖和远处那颗会回应的小行星只是预览用的布景，不在建筑里。</p>
+</div>
+<script>/*DATA*/</script>
+<script>/*RIG*/</script>
+<script>
+(() => {
+  const X0 = VIEW.x, Y0 = VIEW.y, W = VIEW.w, H = VIEW.h;
+  const { CLIPS, frame, nextClip, STATES } = Relay;
+  const $ = (id) => document.getElementById(id);
+  const cv = $('cv'), ctx = cv.getContext('2d'), stage = $('stage');
+  const SY = {}; let pending = 0, ready = false;
+  for (const [n, fr] of Object.entries(SYMS)) SY[n] = fr.map((f) => { const img = new Image(); pending++; img.onload = img.onerror = () => { if (--pending === 0) { ready = true; draw(); } }; img.src = f.u; return { ...f, img }; });
+
+  const WHAT = {
+    off: '没电，或者被停用了。两个光环躺在底座上，灯球缩在塔尖的套筒里。',
+    on: '有电、看得见太空，但暂时没有控制器在用它。光环慢慢转着浮在半空；每两秒有一格亮光顺着灯带爬上塔尖，灯球一闪，往天上放一圈电波。',
+    working: '有控制器正通过它操作别的星球上的作业坞。光环加速对转、像陀螺一样晃，亮光一格接一格往上跑，电波一圈接一圈，塔身跟着一抻一抻。',
+    nosky: '有电，但头顶被挡住了。光环黯淡地垂下来，灯球变红；亮光照样爬上去，可放出去的电波撞到头顶，断成几截掉下来。',
+  };
+  const DESC = {
+    off: '断电的样子，静止', on_pre: '启动：灯带充能，光环浮起，灯球弹出点亮', on: '待命循环', on_pst: '关机：灯灭，光环掉回底座弹两下',
+    working_pre: '开始中转：光环一缩一弹，转速拉起来', working_loop: '中转中循环', working_pst: '中转结束：慢下来回到待命',
+    nosky_pre: '被挡住：灯球转红，光环垂下', nosky: '看不见太空循环', nosky_pst: '重新看见太空：回到待命',
+  };
+  const tb = document.querySelector('#clips tbody');
+  for (const [n, c] of Object.entries(CLIPS)) { const tr = document.createElement('tr'); tr.id = 'row-' + n; tr.innerHTML = `<td>${n}</td><td class="n">${c.n}${c.loop && c.n > 1 ? ' 循环' : ''}</td><td>${DESC[n]}</td>`; tb.appendChild(tr); }
+
+  // 状态机：和游戏里 Queue 的规矩一样，循环段播完当前这一圈才切到过渡段
+  let state = 'off', clip = 'off', f = 0, target = 'off', going = null, ceil = 0, far = 0, grid = false;
+  function advance() {
+    f++;
+    if (f >= CLIPS[clip].n) {
+      f = 0;
+      if (going) { state = going; clip = STATES[state]; going = null; }
+      const nx = nextClip(state, target);
+      if (nx) { clip = nx[0]; going = nx[1]; }
+    }
+    ceil += ((target === 'nosky' ? 1 : 0) - ceil) * 0.22; if (Math.abs(ceil - (target === 'nosky' ? 1 : 0)) < 0.004) ceil = target === 'nosky' ? 1 : 0;
+    far *= 0.86;
+  }
+  function draw() {
+    if (!ready) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3), w = Math.round(stage.clientWidth * dpr), h = Math.round(stage.clientHeight * dpr);
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    const k = w / W;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, h);
+    ctx.setTransform(k, 0, 0, k, -X0 * k, -Y0 * k);
+    const els = frame(clip, f);
+    // 远处小行星上的回应
+    for (const e of els) if (e.sym === 'wave' && e.fr === 0 && e.a > 0.55 && e.m[0] > 1.25 && e.m[0] < 1.5) far = 1;
+    if (far > 0.02) { const g = ctx.createRadialGradient(FAR.x, FAR.y, 0, FAR.x, FAR.y, 26); g.addColorStop(0, `rgba(248,180,251,${0.95 * far})`); g.addColorStop(0.25, `rgba(228,74,230,${0.6 * far})`); g.addColorStop(1, 'rgba(228,74,230,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(FAR.x, FAR.y, 26, 0, 7); ctx.fill(); }
+    if (grid) { ctx.strokeStyle = 'rgba(255,255,255,.28)'; ctx.lineWidth = 1; ctx.setLineDash([6, 6]); ctx.beginPath(); for (let x = 0; x <= 200; x += 100) { ctx.moveTo(x, 0); ctx.lineTo(x, 300); } for (let y = 0; y <= 300; y += 100) { ctx.moveTo(0, y); ctx.lineTo(200, y); } ctx.stroke(); ctx.setLineDash([]); }
+    for (const e of els) { const s = SY[e.sym][e.fr]; ctx.save(); ctx.transform(e.m[0], e.m[1], e.m[2], e.m[3], e.m[4], e.m[5]); ctx.globalAlpha = e.a; ctx.drawImage(s.img, s.x, s.y, s.w, s.h); ctx.restore(); }
+    ctx.globalAlpha = 1;
+    const c = document.getElementById('ceil'); if (c) { c.setAttribute('transform', `translate(0 ${(-170 * (1 - ceil)).toFixed(2)})`); c.setAttribute('opacity', Math.min(1, ceil * 1.6).toFixed(3)); }
+    $('clip').textContent = clip; $('frm').textContent = `${f + 1} / ${CLIPS[clip].n}`; $('prog').style.width = (100 * (f + 1) / CLIPS[clip].n) + '%';
+    const want = STATES[target];
+    $('queue').textContent = going && going !== target ? `接着回到 ${STATES[going]}，再去 ${want}` : going ? `接着进入 ${want}` : (state !== target ? `等这一圈播完，再去 ${want}` : ' ');
+    for (const tr of tb.children) tr.classList.toggle('live', tr.id === 'row-' + clip);
+  }
+  function setTarget(s) {
+    target = s;
+    for (const b of $('states').children) b.setAttribute('aria-pressed', b.dataset.s === s ? 'true' : 'false');
+    $('what').textContent = WHAT[s];
+  }
+  $('states').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setTarget(b.dataset.s); });
+  let speed = 1, paused = false, acc = 0, last = 0;
+  for (const b of document.querySelectorAll('[data-sp]')) b.addEventListener('click', () => { speed = +b.dataset.sp; for (const o of document.querySelectorAll('[data-sp]')) o.setAttribute('aria-pressed', o === b ? 'true' : 'false'); });
+  $('pause').addEventListener('click', () => { paused = !paused; $('pause').setAttribute('aria-pressed', paused); $('pause').textContent = paused ? '继续' : '暂停'; });
+  $('step').addEventListener('click', () => { if (!paused) $('pause').click(); advance(); draw(); });
+  $('grid').addEventListener('click', () => { grid = !grid; $('grid').setAttribute('aria-pressed', grid); draw(); });
+  function loop(t) {
+    if (window.__manual) return;
+    const dt = Math.min(100, t - last); last = t;
+    if (!paused) { acc += dt * speed; let n = 0; while (acc >= 1000 / 30 && n < 4) { advance(); acc -= 1000 / 30; n++; } if (n) draw(); }
+    requestAnimationFrame(loop);
+  }
+  window.addEventListener('resize', draw);
+  setTarget('off');
+  // 打开时自己先演一遍启动，之后停在待命
+  const auto = setTimeout(() => { if (target === 'off' && !window.__manual) setTarget('on'); }, 900);
+  $('states').addEventListener('click', () => clearTimeout(auto), { once: true });
+  requestAnimationFrame((t) => { last = t; loop(t); });
+  // 出预览视频用：一帧一帧手动推进
+  window.__relay = { advance, draw, setTarget, get: () => ({ state, clip, f, target, going }), cap: (s) => { const c = $('cap'); c.hidden = !s; c.textContent = s || ''; }, ready: () => ready };
+})();
+</script>
