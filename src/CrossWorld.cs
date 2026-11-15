@@ -474,7 +474,6 @@ namespace MultiDockController
             BuildingDef def = BuildingTemplates.CreateBuildingDef(ID, Width, Height, "rcplus_signal_relay_kanim", 30, 60f,
                 new float[] { 200f }, MATERIALS.REFINED_METALS, 1600f, BuildLocationRule.OnFloor,
                 BUILDINGS.DECOR.PENALTY.TIER0, NOISE_POLLUTION.NOISY.TIER0);
-            def.Floodable = false;
             def.Overheatable = false;
             def.Entombable = true;
             def.AudioCategory = "Metal";
