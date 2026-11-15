@@ -94,6 +94,13 @@ namespace MultiDockController
             /// <summary>侧边栏状态区：标题、说明、模式行。</summary>
             public string StatusTitle = "";
             public string StatusDetail = "";
+            /// <summary>
+            /// 状态区说的那件活的优先级（正在做的，或待命时下一项的）。面板把它画成原版的优先级图标，
+            /// 这时说明文字用 StatusDetailShort（不带「优先级 N」）。
+            /// </summary>
+            public bool HasStatusPriority;
+            public PrioritySetting StatusPriority;
+            public string StatusDetailShort = "";
             /// <summary>当前远程任务进度 0~1；没有在干活时为 -1（进度条隐藏）。</summary>
             public float Progress = -1f;
             /// <summary>不截断名字的完整版本，放悬停提示。</summary>
@@ -461,6 +468,8 @@ namespace MultiDockController
                 ? ((string)MdcStrings.UI.MODE_LINE_RESTRICT).Replace("{Checked}", checkedCount.ToString()).Replace("{Count}", snap.Entries.Count.ToString())
                 : "";
 
+            snap.HasStatusPriority = false;
+            snap.StatusDetailShort = "";
             RemoteWorkerDock current = terminal.CurrentDock;
             if (current != null)
             {
@@ -475,6 +484,12 @@ namespace MultiDockController
                         : ((string)MdcStrings.UI.STATUS_WORKING_DETAIL)
                             .Replace("{Task}", name(TaskName(chore)))
                             .Replace("{Priority}", PriorityText(chore.masterPriority));
+                    if (chore != null)
+                    {
+                        snap.HasStatusPriority = true;
+                        snap.StatusPriority = chore.masterPriority;
+                        snap.StatusDetailShort = ((string)MdcStrings.UI.STATUS_WORKING_DETAIL_SHORT).Replace("{Task}", name(TaskName(chore)));
+                    }
                     return;
                 }
                 snap.StatusTitle = ((string)MdcStrings.UI.STATUS_STANDBY).Replace("{Dock}", dockName);
@@ -484,6 +499,12 @@ namespace MultiDockController
                         .Replace("{Task}", name(TaskName(cur.Best.chore)))
                         .Replace("{Priority}", PriorityText(cur.Best.masterPriority))
                     : "";
+                if (cur != null && cur.HasWork)
+                {
+                    snap.HasStatusPriority = true;
+                    snap.StatusPriority = cur.Best.masterPriority;
+                    snap.StatusDetailShort = ((string)MdcStrings.UI.STATUS_STANDBY_DETAIL_SHORT).Replace("{Task}", name(TaskName(cur.Best.chore)));
+                }
                 return;
             }
             if (allowedCount == 0)

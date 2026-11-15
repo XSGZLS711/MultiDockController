@@ -17,9 +17,12 @@ namespace MultiDockController
             // 状态区
             public static LocString STATUS_WORKING = "Using: {Dock}";
             public static LocString STATUS_WORKING_DETAIL = "{Task} · Priority {Priority}";
+            /// <summary>优先级用原版图标画在右边时的写法（不带「优先级 N」）。</summary>
+            public static LocString STATUS_WORKING_DETAIL_SHORT = "{Task}";
             public static LocString STATUS_STARTING_DETAIL = "Worker is heading out";
             public static LocString STATUS_STANDBY = "Standby: {Dock}";
             public static LocString STATUS_STANDBY_DETAIL = "Next: {Task} · Priority {Priority}";
+            public static LocString STATUS_STANDBY_DETAIL_SHORT = "Next: {Task}";
             public static LocString STATUS_WAITING = "Standby";
             public static LocString STATUS_ALL_BUSY_DETAIL = "All docks are being used by other controllers";
             public static LocString STATUS_IDLE = "Idle";
@@ -62,16 +65,15 @@ namespace MultiDockController
             // #65 跨星球：分组标题
             public static LocString GROUP_HOME = "{World}";
             public static LocString GROUP_REMOTE = "{World}";
-            public static LocString GROUP_SUMMARY = "{Count} docks · {Tasks} with work waiting";
-            public static LocString GROUP_SUMMARY_NONE = "{Count} docks · no work waiting";
-            public static LocString TIP_GROUP_CLICK = "Click to collapse / expand.";
-            public static LocString TIP_GROUP_CHECK = "Click the checkbox to check / uncheck every dock on this planetoid.";
+            public static LocString GROUP_COUNT = "{Count} docks";
+            public static LocString GROUP_WAITING = "{Tasks} with work";
+            public static LocString GROUP_EMPTY = "No docks";
             public static LocString LINK_ONLINE = "Relay online";
             public static LocString LINK_OFFLINE = "Relay offline";
             public static LocString LINK_NO_SKY = "Relay can't see space";
             public static LocString LINK_OUT_OF_RANGE = "Out of range";
             public static LocString TIP_GROUP_HOME = "Remote Worker Docks on the controller's own planetoid. On equal priority they go first.";
-            public static LocString TIP_GROUP_REMOTE = "A Remote Signal Relay on this planetoid lets this controller use its docks.\nIt needs power, a view of space and to be within {Range} tiles of the controller's planetoid on the starmap.\nThe Agent gets hungry twice as fast on these jobs.";
+            public static LocString TIP_GROUP_REMOTE = "The Agent gets hungry twice as fast working on this planetoid.";
             public static LocString BUTTON_RESTRICT_TOOLTIP = "Currently only uses the checked docks.\nClick to switch to Auto: use every dock on this planetoid.";
         }
 
@@ -138,9 +140,11 @@ namespace MultiDockController
             ["UI.TIP_STATUS_CLICK"] = "点击跳转到这个作业坞。",
             ["UI.STATUS_WORKING"] = "正在使用：{Dock}",
             ["UI.STATUS_WORKING_DETAIL"] = "{Task} · 优先级 {Priority}",
+            ["UI.STATUS_WORKING_DETAIL_SHORT"] = "{Task}",
             ["UI.STATUS_STARTING_DETAIL"] = "机器人正在出发",
             ["UI.STATUS_STANDBY"] = "待命：{Dock}",
             ["UI.STATUS_STANDBY_DETAIL"] = "下一项：{Task} · 优先级 {Priority}",
+            ["UI.STATUS_STANDBY_DETAIL_SHORT"] = "下一项：{Task}",
             ["UI.STATUS_WAITING"] = "待命",
             ["UI.STATUS_ALL_BUSY_DETAIL"] = "作业坞都在被其他控制器使用",
             ["UI.STATUS_IDLE"] = "空闲",
@@ -201,16 +205,15 @@ namespace MultiDockController
             ["UI.LIST_HEADER_AUTO_ALL"] = "作业坞（{Count}）",
             ["UI.GROUP_HOME"] = "{World}",
             ["UI.GROUP_REMOTE"] = "{World}",
-            ["UI.GROUP_SUMMARY"] = "{Count} 个作业坞 · {Tasks} 个有活要做",
-            ["UI.GROUP_SUMMARY_NONE"] = "{Count} 个作业坞 · 暂时没活",
-            ["UI.TIP_GROUP_CLICK"] = "点击折叠 / 展开。",
-            ["UI.TIP_GROUP_CHECK"] = "点勾选框可以把这颗星球的作业坞全部勾上 / 取消。",
+            ["UI.GROUP_COUNT"] = "{Count} 个作业坞",
+            ["UI.GROUP_WAITING"] = "{Tasks} 个有活要做",
+            ["UI.GROUP_EMPTY"] = "没有作业坞",
             ["UI.LINK_ONLINE"] = "中继器在线",
             ["UI.LINK_OFFLINE"] = "中继器离线",
             ["UI.LINK_NO_SKY"] = "中继器看不见太空",
             ["UI.LINK_OUT_OF_RANGE"] = "超出范围",
             ["UI.TIP_GROUP_HOME"] = "控制器所在星球的作业坞。优先级相同时先派这里的活。",
-            ["UI.TIP_GROUP_REMOTE"] = "这颗星球上有远程信号中继器，控制器可以使用它的作业坞。\n中继器要通电、头顶看得见太空，并且在星图上离控制器所在星球不超过 {Range} 格。\n干这里的活大肥鱼饿得快一倍。",
+            ["UI.TIP_GROUP_REMOTE"] = "大肥鱼在这颗星球干活，饿得快一倍。",
             ["HOLOGRAM.NO_DISKS"] = "大肥鱼：缺少大白饭",
             ["HOLOGRAM.NO_DISKS_TOOLTIP"] = "没有数据磁盘了，复制人照常来操作。",
             ["DOCK_STATUS.NAME"] = "正被操控：{Controller}",

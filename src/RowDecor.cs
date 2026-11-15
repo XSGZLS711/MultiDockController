@@ -8,7 +8,7 @@ namespace MultiDockController
     /// 侧边栏行上的小装饰（#65）：勾选框、折叠箭头、分组标题的底色。
     /// 图用的是原版界面里现成的（经 PLib 的 PUITuning.Images 按名字取：勾选框边框、对勾、半选、向下 / 向右箭头），
     /// 搭法照 PLib 的 PCheckBox：白底 + 深色边框 + 深色对勾，和 mod 设置界面里的勾选框是同一套。
-    /// 行是复用的，所以每次填行都要把这三样重新设一遍（不用的隐藏）。
+    /// 行是复用的，所以每次填行都要把这几样重新设一遍（不用的隐藏）。
     /// </summary>
     internal static class RowDecor
     {
@@ -35,19 +35,24 @@ namespace MultiDockController
         /// <summary>勾选框占掉的宽度（含间距），算文字宽度时要扣。</summary>
         public const float CheckChrome = 26f;
         public const float ArrowChrome = 22f;
+        /// <summary>行右边的图标（状态区的优先级图标）：框的宽高，和它占掉的宽度。</summary>
+        public const float BadgeWidth = 26f;
+        public const float BadgeHeight = 38f;
+        public const float BadgeChrome = 34f;
 
         private const string CheckName = "MDC_Check";
         private const string BorderName = "Border";
         private const string MarkName = "Mark";
         private const string ArrowName = "MDC_Arrow";
         private const string ShadeName = "MDC_Shade";
+        private const string BadgeName = "MDC_Badge";
 
         /// <summary>原版界面的深蓝灰。</summary>
         private static readonly Color Ink = new Color32(62, 67, 87, 255);
         private static readonly Color ShadeColor = new Color(0.24f, 0.26f, 0.34f, 0.13f);
 
         /// <summary>给一行设装饰。这些图都不接鼠标：点击由整行接，点在不在勾选框上用 PointerOnCheck 判断。</summary>
-        public static void Apply(GameObject row, Check check, Arrow arrow, bool shade)
+        public static void Apply(GameObject row, Check check, Arrow arrow, bool shade, Sprite badge = null)
         {
             Transform line = Line(row);
             if (line == null)
@@ -80,6 +85,17 @@ namespace MultiDockController
                 tip.color = Ink;
                 tip.preserveAspect = true;
                 tip.raycastTarget = false;
+            }
+
+            // 行最右边的一张图（原样的颜色，按比例缩进框里）。
+            Image badgeImage = FindOrAdd(line, BadgeName, BadgeWidth, badge != null, BadgeHeight);
+            if (badgeImage != null && badge != null)
+            {
+                badgeImage.transform.SetAsLastSibling();
+                badgeImage.sprite = badge;
+                badgeImage.color = Color.white;
+                badgeImage.preserveAspect = true;
+                badgeImage.raycastTarget = false;
             }
 
             Transform shadeT = row.transform.Find(ShadeName);
@@ -175,8 +191,12 @@ namespace MultiDockController
             rt.offsetMax = Vector2.zero;
         }
 
-        private static Image FindOrAdd(Transform parent, string name, float size, bool wanted)
+        private static Image FindOrAdd(Transform parent, string name, float size, bool wanted, float height = 0f)
         {
+            if (height <= 0f)
+            {
+                height = size;
+            }
             Transform t = parent.Find(name);
             if (t == null)
             {
@@ -186,13 +206,13 @@ namespace MultiDockController
                 }
                 GameObject go = new GameObject(name, typeof(RectTransform));
                 go.transform.SetParent(parent, false);
-                ((RectTransform)go.transform).sizeDelta = new Vector2(size, size);
+                ((RectTransform)go.transform).sizeDelta = new Vector2(size, height);
                 LayoutElement le = go.AddComponent<LayoutElement>();
                 le.minWidth = size;
                 le.preferredWidth = size;
                 le.flexibleWidth = 0f;
-                le.minHeight = size;
-                le.preferredHeight = size;
+                le.minHeight = height;
+                le.preferredHeight = height;
                 le.flexibleHeight = 0f;
                 go.AddComponent<Image>();
                 t = go.transform;

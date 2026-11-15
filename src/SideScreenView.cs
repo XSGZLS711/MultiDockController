@@ -68,8 +68,11 @@ namespace MultiDockController
                 ScrollToTop(scroll);
             }
 
+            // 优先级：有原版的优先级图标就画在状态区右边，文字里不再写「优先级 N」；拿不到图标时照旧写字。
+            Sprite priorityArt = snap.HasStatusPriority ? PriorityArt.For(snap.StatusPriority) : null;
+            string statusDetail = priorityArt != null ? snap.StatusDetailShort : snap.StatusDetail;
             string statusText = "<b>" + snap.StatusTitle + "</b>"
-                + (string.IsNullOrEmpty(snap.StatusDetail) ? "" : "\n" + snap.StatusDetail);
+                + (string.IsNullOrEmpty(statusDetail) ? "" : "\n" + statusDetail);
             // 悬停提示里放完整文字（名字被截断时也能看全）。
             string statusTooltip = snap.StatusTitleFull
                 + (string.IsNullOrEmpty(snap.StatusDetailFull) ? "" : "\n" + snap.StatusDetailFull)
@@ -92,7 +95,8 @@ namespace MultiDockController
                     Icon = terminalIcon,
                     Tooltip = currentDock != null ? statusTooltip + "\n" + MdcStrings.UI.TIP_STATUS_CLICK : statusTooltip,
                     OnClick = currentDock != null ? (System.Action)(() => Focus(currentDock)) : null,
-                    Chrome = StatusCardChrome,
+                    Badge = priorityArt,
+                    Chrome = StatusCardChrome + (priorityArt != null ? RowDecor.BadgeChrome : 0f),
                     MinHeight = StatusCardMinHeight,
                 });
                 UpdateProgressBar(screen, card, snap.Progress);
@@ -106,7 +110,8 @@ namespace MultiDockController
                     Text = statusText,
                     Icon = terminalIcon,
                     Tooltip = statusTooltip,
-                    Chrome = StatusCardChrome,
+                    Badge = priorityArt,
+                    Chrome = StatusCardChrome + (priorityArt != null ? RowDecor.BadgeChrome : 0f),
                     MinHeight = StatusCardMinHeight,
                 });
             }
@@ -366,31 +371,32 @@ namespace MultiDockController
                     }
                 }
                 text = "<b>" + ((string)MdcStrings.UI.GROUP_REMOTE).Replace("{World}", world) + "</b>  " + LinkBadge(state);
-                tooltip = ((string)MdcStrings.UI.TIP_GROUP_REMOTE).Replace("{Range}", LogicBroadcaster.RANGE.ToString());
+                // 悬停只说一件事；中继器的要求（通电、看得见太空、星图距离）写在中继器自己的介绍里。
+                tooltip = MdcStrings.UI.TIP_GROUP_REMOTE;
             }
-            if (collapsed)
+            // 第二行：这颗星球有几个坞、其中几个有活等着做，画成和坞那几行一样的小标签。
+            // 折叠和展开都显示同样的内容，所以这一行的高度不变，点折叠 / 展开时图标和底色不会跟着跳。
+            // （不数「在工作」的：一台控制器同时只能干一个活，那个数最多是 1，没意义。）
+            int count = 0;
+            int waiting = 0;
+            foreach (DockPool.Entry e in snap.Entries)
             {
-                // 折叠时的一行小字：这颗星球有几个坞、其中几个有活等着做。
-                // （不数「在工作」的：一台控制器同时只能干一个活，那个数最多是 1，没意义。）
-                int count = 0;
-                int waiting = 0;
-                foreach (DockPool.Entry e in snap.Entries)
+                if (e.WorldId == worldId)
                 {
-                    if (e.WorldId == worldId)
+                    count++;
+                    if (e.HasTopTask)
                     {
-                        count++;
-                        if (e.HasTopTask)
-                        {
-                            waiting++;
-                        }
+                        waiting++;
                     }
                 }
-                string summary = waiting > 0
-                    ? ((string)MdcStrings.UI.GROUP_SUMMARY).Replace("{Tasks}", waiting.ToString())
-                    : (string)MdcStrings.UI.GROUP_SUMMARY_NONE;
-                text += "\n<color=" + ColorDim + "><size=85%>" + summary.Replace("{Count}", count.ToString()) + "</size></color>";
             }
-            tooltip += "\n" + MdcStrings.UI.TIP_GROUP_CLICK;
+            text += "\n" + (count > 0
+                ? Tag("#9a9a9a44", "#555555", ((string)MdcStrings.UI.GROUP_COUNT).Replace("{Count}", count.ToString()))
+                : Tag("#9a9a9a44", "#555555", MdcStrings.UI.GROUP_EMPTY));
+            if (waiting > 0)
+            {
+                text += " " + Tag("#4a90d955", "#1d4f8a", ((string)MdcStrings.UI.GROUP_WAITING).Replace("{Tasks}", waiting.ToString()));
+            }
 
             // 指定模式：标题上的勾选框管整颗星球（全勾 / 部分 / 没勾），点它不折叠。
             RowDecor.Check check = RowDecor.Check.None;
@@ -415,7 +421,6 @@ namespace MultiDockController
                     bool all = checkedCount == docks.Count;
                     check = all ? RowDecor.Check.Checked : checkedCount > 0 ? RowDecor.Check.Partial : RowDecor.Check.Empty;
                     onCheck = () => owner.SetChecked(docks, !all);
-                    tooltip += "\n" + MdcStrings.UI.TIP_GROUP_CHECK;
                 }
             }
 
@@ -595,6 +600,8 @@ namespace MultiDockController
             /// <summary>这一行里文字以外占掉的宽度。</summary>
             public float Chrome;
             public float MinHeight;
+            /// <summary>行最右边的一张图（状态区的优先级图标）。</summary>
+            public Sprite Badge;
         }
 
         /// <summary>记在行上的「上次画成了什么样」。</summary>
@@ -622,6 +629,7 @@ namespace MultiDockController
                 .Append('|').Append((int)spec.Check).Append(spec.OnCheckClick != null ? 'c' : '-')
                 .Append('|').Append((int)spec.Arrow).Append(spec.Shade ? 's' : '-')
                 .Append('|').Append(spec.Chrome).Append('|').Append(spec.MinHeight).Append('|').Append((int)panelWidth)
+                .Append('|').Append(spec.Badge != null ? spec.Badge.GetInstanceID() : 0)
                 .ToString();
             RowState state = row.GetComponent<RowState>() ?? row.AddComponent<RowState>();
             MultiToggle toggle = row.GetComponent<MultiToggle>();
@@ -657,7 +665,7 @@ namespace MultiDockController
                 }
 
                 // 行是复用的：勾选框、箭头、底色每次都按这一行要的重新设（不要的隐藏）。
-                RowDecor.Apply(row, spec.Check, spec.Arrow, spec.Shade);
+                RowDecor.Apply(row, spec.Check, spec.Arrow, spec.Shade, spec.Badge);
 
                 if (toggle != null)
                 {
