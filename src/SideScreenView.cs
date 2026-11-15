@@ -182,14 +182,18 @@ namespace MultiDockController
                 }
                 bool dim = restrict && !entry.Checked;
                 string name = Shorten(UI.StripLinkFormatting(dock.GetProperName()));
-                string task = entry.HasTopTask
-                    ? ((string)MdcStrings.UI.ROW_TASK)
-                        .Replace("{Task}", Shorten(DockPool.TaskName(entry.TopTask.chore)))
-                        .Replace("{Priority}", DockPool.PriorityText(entry.TopTask.masterPriority))
-                    : (string)MdcStrings.UI.NO_TASK;
+                // 第一行名字；第二行状态标签 + 等着做的活。活的优先级用游戏里的数字图标画在行的右边
+                // （拿不到图标时照旧把数字写在活的名字后面）。
+                Sprite rowPriority = entry.HasTopTask ? PriorityArt.For(entry.TopTask.masterPriority) : null;
+                string task = !entry.HasTopTask
+                    ? "<color=" + ColorDim + ">" + MdcStrings.UI.NO_TASK + "</color>"
+                    : "<color=" + ColorWork + ">" + (rowPriority != null
+                        ? Shorten(DockPool.TaskName(entry.TopTask.chore))
+                        : ((string)MdcStrings.UI.ROW_TASK)
+                            .Replace("{Task}", Shorten(DockPool.TaskName(entry.TopTask.chore)))
+                            .Replace("{Priority}", DockPool.PriorityText(entry.TopTask.masterPriority))) + "</color>";
                 string label = (dim ? "<color=" + ColorOff + ">" + name + "</color>" : name)
-                    + "  <color=" + ColorDim + "><size=85%>" + task + "</size></color>"
-                    + "\n" + Badge(entry);
+                    + "\n" + Badge(entry) + " <size=85%>" + task + "</size>";
                 string tooltip = UI.StripLinkFormatting(dock.GetProperName()) + "\n" + StateTooltip(entry) + "\n"
                     + (restrict ? (string)MdcStrings.UI.TIP_CLICK_TOGGLE : (string)MdcStrings.UI.TIP_CLICK_FOCUS);
                 System.Action onClick = restrict
@@ -206,7 +210,11 @@ namespace MultiDockController
                     OnDoubleClick = () => { Focus(dock); return true; },
                     // 指定模式：最左边一个勾选框（整行都能点，框只是显示）。
                     Check = restrict ? (entry.Checked ? RowDecor.Check.Checked : RowDecor.Check.Empty) : RowDecor.Check.None,
-                    Chrome = DockRowChrome + (restrict ? RowDecor.CheckChrome : 0f),
+                    Badge = rowPriority,
+                    // 分了组时，坞往右缩一点，看得出是星球下面的。
+                    Indent = grouped ? RowDecor.IndentWidth : 0f,
+                    Chrome = DockRowChrome + (restrict ? RowDecor.CheckChrome : 0f) + (rowPriority != null ? RowDecor.BadgeChrome : 0f)
+                        + (grouped ? RowDecor.IndentChrome : 0f),
                     MinHeight = DockRowMinHeight,
                 });
             }
@@ -352,15 +360,9 @@ namespace MultiDockController
         /// <summary>分组标题里的星球图标比坞的图标（原版 40）小一圈。</summary>
         private const float GroupIconSize = 28f;
         private const float RowIconSize = 40f;
-        private const float GroupRowMinHeight = 30f;
-        /// <summary>分组标题上下的留白（普通行是 12）和两行字之间的行距（百分比）。</summary>
-        private const float GroupRowPadY = 20f;
-        private const int GroupLineHeight = 135;
-        /// <summary>分组标题第二行小字的颜色：普通、分隔点、有活要做、连不上。</summary>
-        private const string ColorMuted = "#6b7285";
-        private const string ColorSeparator = "#a3a8b5";
+        private const float GroupRowMinHeight = 38f;
+        /// <summary>等着做的活的名字用的蓝色。</summary>
         private const string ColorWork = "#2f6fb5";
-        private const string ColorWarn = "#b3601f";
 
         private static void GroupHeader(RemoteWorkTerminalSidescreen screen, int idx, DockPool.Snapshot snap,
             MultiDockControllerComponent owner, int worldId)
@@ -391,8 +393,8 @@ namespace MultiDockController
                 tooltip = LinkText(state) + "\n" + MdcStrings.UI.TIP_GROUP_REMOTE;
             }
 
-            // 第二行：这颗星球有几个坞、其中几个有活等着做。一行小字，不加底色块，靠颜色区分（有活的那半句是蓝的）。
-            // 折叠和展开都显示同样的内容，所以这一行的高度不变，点折叠 / 展开时图标和底色不会跟着跳。
+            // 标题只有一行：星球名在左，右边一个小标签写「有活的 / 一共」（原版储物箱筛选列表的样子）。
+            // 折叠和展开显示的内容一样，所以行高不变。
             // （不数「在工作」的：一台控制器同时只能干一个活，那个数最多是 1，没意义。）
             int count = 0;
             int waiting = 0;
@@ -407,27 +409,28 @@ namespace MultiDockController
                     }
                 }
             }
-            string second;
+            string side;
             if (remote && state != CrossWorld.LinkState.Online)
             {
-                // 连不上的外星没有坞可列，第二行直接写原因。
-                second = "<color=" + (state == CrossWorld.LinkState.Offline ? ColorMuted : ColorWarn) + ">" + LinkText(state) + "</color>";
+                // 连不上的外星没有坞可列，标签直接写原因。
+                side = state == CrossWorld.LinkState.Offline
+                    ? Tag("#9a9a9a44", "#555555", LinkText(state))
+                    : Tag("#e0803a55", "#7a3a0a", LinkText(state));
             }
             else if (count == 0)
             {
-                second = "<color=" + ColorMuted + ">" + MdcStrings.UI.GROUP_EMPTY + "</color>";
+                side = Tag("#9a9a9a44", "#555555", MdcStrings.UI.GROUP_EMPTY);
+            }
+            else if (waiting > 0)
+            {
+                side = Tag("#4a90d955", "#1d4f8a", ((string)MdcStrings.UI.GROUP_WAITING)
+                    .Replace("{Tasks}", waiting.ToString()).Replace("{Count}", count.ToString()));
             }
             else
             {
-                second = "<color=" + ColorMuted + ">" + ((string)MdcStrings.UI.GROUP_COUNT).Replace("{Count}", count.ToString()) + "</color>";
-                if (waiting > 0)
-                {
-                    second += "<color=" + ColorSeparator + ">  ·  </color><color=" + ColorWork + ">"
-                        + ((string)MdcStrings.UI.GROUP_WAITING).Replace("{Tasks}", waiting.ToString()) + "</color>";
-                }
+                side = Tag("#9a9a9a44", "#555555", ((string)MdcStrings.UI.GROUP_COUNT).Replace("{Count}", count.ToString()));
             }
-            // 两行之间的行距比默认大一些（line-height 管的是后面换行时的行距）。
-            string text = "<line-height=" + GroupLineHeight + "%><b>" + world + "</b>\n<size=85%>" + second + "</size>";
+            string text = "<b>" + world + "</b>";
 
             // 指定模式：标题上的勾选框管整颗星球（全勾 / 部分 / 没勾），点它不折叠。
             RowDecor.Check check = RowDecor.Check.None;
@@ -467,7 +470,7 @@ namespace MultiDockController
                 Arrow = collapsed ? RowDecor.Arrow.Right : RowDecor.Arrow.Down,
                 Shade = true,
                 Dot = dot,
-                PadY = GroupRowPadY,
+                SideText = side,
                 Chrome = GroupRowChrome + RowDecor.ArrowChrome + (check != RowDecor.Check.None ? RowDecor.CheckChrome : 0f),
                 MinHeight = GroupRowMinHeight,
             });
@@ -616,6 +619,55 @@ namespace MultiDockController
         /// （原版行 prefab 的文字列固定 150 宽、整行固定 50 高，长文字会溢出边框。）
         /// </summary>
         private const float DefaultPadY = 12f;
+        private const string SideTextName = "MDC_Side";
+
+        /// <summary>
+        /// 行右边靠右的一小段字：照着这一行的文字栏再做一个，排在文字栏后面，宽度刚好够放下它。
+        /// 返回它占掉的宽度（含间距），算主文字宽度时要扣。
+        /// </summary>
+        private static float SetSideText(GameObject row, LocText label, string text)
+        {
+            Transform line = label.transform.parent;
+            Transform t = line.Find(SideTextName);
+            bool wanted = !string.IsNullOrEmpty(text);
+            if (t == null)
+            {
+                if (!wanted)
+                {
+                    return 0f;
+                }
+                GameObject go = UnityEngine.Object.Instantiate(label.gameObject, line);
+                go.name = SideTextName;
+                go.transform.SetSiblingIndex(label.transform.GetSiblingIndex() + 1);
+                t = go.transform;
+            }
+            if (t.gameObject.activeSelf != wanted)
+            {
+                t.gameObject.SetActive(wanted);
+            }
+            if (!wanted)
+            {
+                return 0f;
+            }
+            LocText side = t.GetComponent<LocText>();
+            side.textWrappingMode = TextWrappingModes.NoWrap;
+            side.overflowMode = TextOverflowModes.Overflow;
+            side.alignment = TextAlignmentOptions.MidlineRight;
+            side.raycastTarget = false;
+            side.text = text;
+            float width = Mathf.Ceil(side.GetPreferredValues(text).x) + 2f;
+            LayoutElement le = side.GetComponent<LayoutElement>();
+            if (le == null)
+            {
+                le = side.gameObject.AddComponent<LayoutElement>();
+            }
+            le.minWidth = width;
+            le.preferredWidth = width;
+            le.flexibleWidth = 0f;
+            le.minHeight = -1f;
+            le.preferredHeight = -1f;
+            return width + 6f;
+        }
 
         private static void FitHeight(GameObject card, float panelWidth, float chrome, float minHeight, float padY)
         {
@@ -714,6 +766,10 @@ namespace MultiDockController
             public UnityEngine.Color? Dot;
             /// <summary>文字上下一共留多少空；0 = 用默认的 12。</summary>
             public float PadY;
+            /// <summary>行最左边空出多少（分组里的作业坞往右缩）。</summary>
+            public float Indent;
+            /// <summary>行右边靠右对齐的一小段字（分组标题上的数量标签）；空 = 没有。</summary>
+            public string SideText;
         }
 
         /// <summary>记在行上的「上次画成了什么样」。</summary>
@@ -742,6 +798,8 @@ namespace MultiDockController
                 .Append('|').Append((int)spec.Arrow).Append(spec.Shade ? 's' : '-')
                 .Append('|').Append(spec.Chrome).Append('|').Append(spec.MinHeight).Append('|').Append((int)panelWidth)
                 .Append('|').Append(spec.Badge != null ? spec.Badge.GetInstanceID() : 0)
+                .Append('|').Append(spec.SideText)
+                .Append('|').Append(spec.Indent)
                 .Append('|').Append(spec.Dot.HasValue ? ((Color32)spec.Dot.Value).ToString() : "-").Append('|').Append(spec.PadY)
                 .ToString();
             RowState state = row.GetComponent<RowState>() ?? row.AddComponent<RowState>();
@@ -778,7 +836,7 @@ namespace MultiDockController
                 }
 
                 // 行是复用的：勾选框、箭头、底色每次都按这一行要的重新设（不要的隐藏）。
-                RowDecor.Apply(row, spec.Check, spec.Arrow, spec.Shade, spec.Badge, spec.Dot);
+                RowDecor.Apply(row, spec.Check, spec.Arrow, spec.Shade, spec.Badge, spec.Dot, spec.Indent);
 
                 if (toggle != null)
                 {
@@ -791,7 +849,8 @@ namespace MultiDockController
                 {
                     row.SetActive(true);
                 }
-                FitHeight(row, panelWidth, spec.Chrome, spec.MinHeight, spec.PadY > 0f ? spec.PadY : DefaultPadY);
+                float sideWidth = SetSideText(row, label, spec.SideText);
+                FitHeight(row, panelWidth, spec.Chrome + sideWidth, spec.MinHeight, spec.PadY > 0f ? spec.PadY : DefaultPadY);
             }
 
             // 回调每次都换：同样的文字也可能对应另一个坞。

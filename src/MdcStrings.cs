@@ -65,8 +65,8 @@ namespace MultiDockController
             // #65 跨星球：分组标题
             public static LocString GROUP_HOME = "{World}";
             public static LocString GROUP_REMOTE = "{World}";
-            public static LocString GROUP_COUNT = "{Count} docks";
-            public static LocString GROUP_WAITING = "{Tasks} with work";
+            public static LocString GROUP_COUNT = "{Count}";
+            public static LocString GROUP_WAITING = "{Tasks} / {Count} with work";
             public static LocString GROUP_EMPTY = "No docks";
             public static LocString LINK_ONLINE = "Relay online";
             public static LocString LINK_OFFLINE = "Relay offline";
@@ -205,8 +205,8 @@ namespace MultiDockController
             ["UI.LIST_HEADER_AUTO_ALL"] = "作业坞（{Count}）",
             ["UI.GROUP_HOME"] = "{World}",
             ["UI.GROUP_REMOTE"] = "{World}",
-            ["UI.GROUP_COUNT"] = "{Count} 个作业坞",
-            ["UI.GROUP_WAITING"] = "{Tasks} 个有活要做",
+            ["UI.GROUP_COUNT"] = "{Count} 个",
+            ["UI.GROUP_WAITING"] = "{Tasks} / {Count} 有活",
             ["UI.GROUP_EMPTY"] = "没有作业坞",
             ["UI.LINK_ONLINE"] = "中继器在线",
             ["UI.LINK_OFFLINE"] = "中继器离线",

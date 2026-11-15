@@ -397,6 +397,6 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 
 **日志**：外星的连接或坞的状态变了，`MultiDockControllerComponent.LogRemoteDocks` 记一行 `cross-world: …`。
 **折叠**：星球分组默认都折叠；点开过的记在 `MultiDockControllerComponent.expandedWorlds`（`[Serialize]`），点分组标题切换。只有一颗星球时不分组，不受影响。
-**分组标题**：两行，第二行是一行小字（坞的数量 · 有活的数量，不加底色，有活的半句是蓝的），折叠和展开内容一样，所以行高不变。外星的连接状态画成星球图标右下角的小圆点（`RowSpec.Dot`，`RowDecor.ApplyDot`），连不上时第二行写原因。悬停提示：状态一句 + 饿得更快一句。
+**分组标题**（方案 C，贴近原版树形列表）：一行，箭头在最左，星球图标 + 名字，右边一个靠右的小标签（`RowSpec.SideText`，`SetSideText` 照文字栏再做一个）写「有活的 / 一共」，连不上时写原因。折叠和展开内容一样，所以行高不变。外星的连接状态画成星球图标右下角的小圆点（`RowSpec.Dot`，`RowDecor.ApplyDot`）。分组里的作业坞行左边空 10（`RowSpec.Indent`）；作业坞行第二行是状态标签 + 活的名字，优先级用 `PriorityArt` 的图标画在行右边。悬停提示：状态一句 + 饿得更快一句。
 **优先级图标**（`src/PriorityArt.cs`）：把原版 `PrioritizableRenderer` 用的贴图 `priority_overlay_atlas`（横 10 格：1–9 和「!」）切成 Sprite，状态区右边显示（`RowSpec.Badge`）；拿不到贴图时退回写「优先级 N」。
 **面板装饰**（`src/RowDecor.cs`）：勾选框、折叠箭头是代码画的小贴图（原版界面的深蓝灰），分组标题加一层浅底色；星球图标用 `ClusterGridEntity.GetUISprite()`（原版 `WorldSelector` 的取法）。标题上的勾选框挂 `Button`，点它整颗星球勾选（`SetChecked`），不触发标题行的折叠。重画时保存并放回 `ScrollRect.content.anchoredPosition.y`。

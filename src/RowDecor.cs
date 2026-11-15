@@ -47,6 +47,10 @@ namespace MultiDockController
         private const string ShadeName = "MDC_Shade";
         private const string BadgeName = "MDC_Badge";
         private const string DotName = "MDC_Dot";
+        private const string IndentName = "MDC_Indent";
+        /// <summary>分组里的作业坞往右缩多少，和它占掉的宽度（含间距）。</summary>
+        public const float IndentWidth = 10f;
+        public const float IndentChrome = 14f;
         private const string DotFillName = "Fill";
         /// <summary>图标角上的小圆点：外面一圈白边，里面是颜色。</summary>
         private const float DotRingSize = 12f;
@@ -57,7 +61,7 @@ namespace MultiDockController
         private static readonly Color ShadeColor = new Color(0.24f, 0.26f, 0.34f, 0.13f);
 
         /// <summary>给一行设装饰。这些图都不接鼠标：点击由整行接，点在不在勾选框上用 PointerOnCheck 判断。</summary>
-        public static void Apply(GameObject row, Check check, Arrow arrow, bool shade, Sprite badge = null, Color? dot = null)
+        public static void Apply(GameObject row, Check check, Arrow arrow, bool shade, Sprite badge = null, Color? dot = null, float indent = 0f)
         {
             Transform line = Line(row);
             if (line == null)
@@ -85,11 +89,33 @@ namespace MultiDockController
             Image tip = FindOrAdd(line, ArrowName, ArrowSize, arrow != Arrow.None);
             if (tip != null && arrow != Arrow.None)
             {
-                tip.transform.SetAsLastSibling();
+                // 箭头在最左边（原版树形列表的样子）。
+                tip.transform.SetSiblingIndex(0);
                 tip.sprite = arrow == Arrow.Down ? PUITuning.Images.Contract : PUITuning.Images.Expand;
                 tip.color = Ink;
                 tip.preserveAspect = true;
                 tip.raycastTarget = false;
+            }
+
+            // 行最左边的空白（分组里的作业坞往右缩）：一个不画东西的占位，排在最前面。
+            Transform gap = line.Find(IndentName);
+            if (gap == null && indent > 0f)
+            {
+                GameObject go = new GameObject(IndentName, typeof(RectTransform));
+                go.transform.SetParent(line, false);
+                LayoutElement le = go.AddComponent<LayoutElement>();
+                le.minWidth = indent;
+                le.preferredWidth = indent;
+                le.flexibleWidth = 0f;
+                gap = go.transform;
+            }
+            if (gap != null)
+            {
+                if (gap.gameObject.activeSelf != indent > 0f)
+                {
+                    gap.gameObject.SetActive(indent > 0f);
+                }
+                gap.SetSiblingIndex(0);
             }
 
             // 行最右边的一张图（原样的颜色，按比例缩进框里）。
