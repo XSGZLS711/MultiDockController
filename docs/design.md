@@ -384,6 +384,7 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 **做法**（`src/CrossWorld.cs`）：
 - `DockPool.WorldDocks` 改成 `CrossWorld.Docks`：本星球的坞在前，后面接上「有在线中继器」的外星的坞（按星球编号）。调度器、大肥鱼、速度恢复都走这一个入口。
 - 新建筑 `RCPlusRemoteRelay`（`RemoteSignalRelayConfig` + `RemoteSignalRelay`），照原版 `LogicInterasteroidSenderConfig` / `LogicBroadcaster`：同一个 kanim、同样的看天规则（`Grid.ExposedToSunlight > 0`，火箭舱内永远算看得见，看不见时用原版 `NoSurfaceSight` 状态并置 `Operational` 标志）、同样的距离规则（`AxialUtil.GetDistance(两颗星球的星图位置) <= LogicBroadcaster.RANGE`）。多了 60 W 耗电。`GetRequiredDlcIds = EXPANSION1`。
+- #69 起它叫「信号中转站」，有自己的外观和动画（kanim `rcplus_signal_relay`，画法和动画在 `tools/relay-anim/`，`pack_relay.py` 直接写出 build / anim / 图集）：2×3 格、120 W、精炼金属 200 kg、自动化输入口（`LogicOperationalController`，端口在右下那格）。看天改成占的两列都要看得见。`RemoteSignalRelay` 里一个小状态机按「断电 off / 待命 on / 中转中 working_loop / 看不见太空 nosky」播：每段播完（`onAnimComplete`）再决定下一段，循环段也一圈一圈地播，别的切换都经过 on，所以首尾总能接上。「中转中」= 有别的星球上的控制器正在操作这颗星球的坞（`MultiDockControllerComponent.AnyRemoteSession`）；「看不见太空」= `Operational` 的其它条件都满足、只差 `SpaceVisible`。没有新增 Harmony 补丁。
 - 科技：`Techs.Init` 后缀里加进原版 `AdvancedScanners`。建造菜单：`GeneratedBuildings.LoadGeneratedBuildings` 前缀（和 P22a 同一个补丁类）登记名字并 `ModUtil.AddBuildingToPlanScreen("Automation", …, "transmissions", "LogicInterasteroidReceiver")`。
 - `DockPool.PickTarget`：优先级相同且一个在本星球、一个在外星时选本星球；防抖也不会把控制器留在外星的同级活上。
 - 中继器断开：外星的坞从列表里消失，没有会话时调度器下一秒就换坞；大肥鱼正在操作的话 `HologramOperator.TickSession` 发现 `!CrossWorld.Connected` 立刻收工。复制人正在操作时让他把这一单做完。

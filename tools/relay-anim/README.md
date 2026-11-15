@@ -11,6 +11,9 @@
 - `bg.mjs`、`page.src.html`、`mkpage.mjs`：拼出单文件的互动预览页（星空和地砖只是布景）。
 - `video.mjs`：用预览页一帧一帧出预览视频的画面。
 - `sheet.mjs`：把指定的帧排成一张对比图，自查用。`check.mjs`：检查各段接缝处有没有跳。
+- `export.mjs`、`pack_relay.py`：导出成游戏用的 kanim（`anim/assets/rcplus_signal_relay/`，一张图集 + build + anim）。
+  游戏里 1 格 = 200 个动画单位，原点在建筑底边正中；建造菜单图标取 build 里名叫 `ui` 的部件，所以把那一帧整个画成一张图。
+- `check_kanim.py`：把写出的 kanim 读回来画一遍，和 `sheet.mjs` 的同一批帧对着看。
 
 ```
 node build.mjs /tmp/relay/sym --scale 3
@@ -19,6 +22,12 @@ node check.mjs
 node sheet.mjs /tmp/relay/sym /tmp/relay/pre.png on_pre:/2 --px 1.5 --cols 9
 node video.mjs /tmp/relay/page.html /tmp/relay/vf --width 992
 ffmpeg -framerate 30 -i /tmp/relay/vf/f%04d.png -c:v libx264 -pix_fmt yuv420p -crf 16 out.mp4
+
+# 导出给游戏（改了画法或动画都要重跑）
+node build.mjs /tmp/relay/sym2 --scale 2
+node export.mjs /tmp/relay/anims.json
+python3 pack_relay.py /tmp/relay/sym2 /tmp/relay/anims.json ../../anim/assets
+python3 check_kanim.py ../../anim/assets /tmp/relay/kcheck.png off:0,on:30,working_loop:3,nosky:32,ui:0
 ```
 
 ## 动画段
@@ -39,4 +48,4 @@ ffmpeg -framerate 30 -i /tmp/relay/vf/f%04d.png -c:v libx264 -pix_fmt yuv420p -c
 状态怎么接：`off ─on_pre→ on ─on_pst→ off`，`on ─working_pre→ working_loop ─working_pst→ on`，
 `on ─nosky_pre→ nosky ─nosky_pst→ on`。别的切换都经过 `on`。
 
-还没做的：导出成游戏用的 kanim（部件图集 + build/anim），以及 `RemoteSignalRelay` 里按状态播放。
+游戏里怎么播见 `src/CrossWorld.cs` 的 `RemoteSignalRelay`：每段播完再决定下一段，和预览页的状态机是同一套规矩。

@@ -176,14 +176,30 @@ namespace MultiDockController
     }
 
     /// <summary>
-    /// #65 远程信号中继器的逻辑，照原版 LogicBroadcaster：每帧看头顶能不能看见太空（火箭舱内永远算看得见），
-    /// 看不见就用原版的「无太空视野」状态并让建筑不运行；运行时播 on 动画，停下播 off。
+    /// #65 信号中转站（原「远程信号中继器」）的逻辑，照原版 LogicBroadcaster：每 0.2 秒看头顶能不能看见太空
+    /// （火箭舱内永远算看得见），看不见就用原版的「无太空视野」状态并让建筑不运行。
+    ///
+    /// #69 自己的外观和动画（rcplus_signal_relay，画法和动画在 tools/relay-anim）。四个稳定的样子：
+    /// 断电 off、待命 on、中转中 working_loop、看不见太空 nosky；中间靠过渡段接起来，别的切换都经过 on：
+    ///   off ─on_pre→ on ─on_pst→ off；on ─working_pre→ working_loop ─working_pst→ on；on ─nosky_pre→ nosky ─nosky_pst→ on
+    /// 每段都播完整再决定下一段（循环段也是一圈一圈地播），所以首尾总能接上，不会跳。
     /// </summary>
     public sealed class RemoteSignalRelay : KMonoBehaviour, ISim200ms
     {
         public static readonly List<RemoteSignalRelay> All = new List<RemoteSignalRelay>();
 
         public static readonly Operational.Flag SpaceVisible = new Operational.Flag("rcplusRelaySpaceVisible", Operational.Flag.Type.Requirement);
+
+        /// <summary>建筑的样子。数值就是 LoopAnims 的下标。</summary>
+        private enum Look
+        {
+            Off = 0,
+            On = 1,
+            Working = 2,
+            NoSky = 3,
+        }
+
+        private static readonly string[] LoopAnims = { "off", "on", "working_loop", "nosky" };
 
 #pragma warning disable CS0649 // 由游戏注入
         [MyCmpGet]
@@ -196,9 +212,18 @@ namespace MultiDockController
         private KSelectable selectable;
 #pragma warning restore CS0649
 
-        private bool wasOperational;
         private bool spaceVisible;
         private Guid noSkyStatus = Guid.Empty;
+
+        /// <summary>现在停在哪个稳定的样子上（播过渡段时是出发的那个）。</summary>
+        private Look node = Look.Off;
+
+        /// <summary>过渡段播完后到哪个样子。</summary>
+        private Look going = Look.Off;
+
+        private bool inTransition;
+        private string clip;
+        private bool switching;
 
         protected override void OnSpawn()
         {
@@ -207,17 +232,24 @@ namespace MultiDockController
             CrossWorld.InvalidateLinks();
             Subscribe((int)GameHashes.OperationalChanged, OnOperationalChanged);
             UpdateSky();
-            wasOperational = !operational.IsOperational;
-            OnOperationalChanged(null);
+            animController.onAnimComplete += OnAnimComplete;
+            // 读档进来直接摆成该有的样子，不演过渡。
+            node = Target();
+            PlayLoop();
         }
 
         protected override void OnCleanUp()
         {
+            if (animController != null)
+            {
+                animController.onAnimComplete -= OnAnimComplete;
+            }
             All.Remove(this);
             CrossWorld.InvalidateLinks();
             base.OnCleanUp();
         }
 
+        /// <summary>占的两列头顶都要看得见太空（火箭舱内永远算看得见）。</summary>
         public bool IsSpaceVisible()
         {
             WorldContainer world = gameObject.GetMyWorld();
@@ -226,12 +258,25 @@ namespace MultiDockController
                 return true;
             }
             int cell = Grid.PosToCell(gameObject);
-            return Grid.IsValidCell(cell) && Grid.ExposedToSunlight[cell] > 0;
+            for (int x = 0; x < RemoteSignalRelayConfig.Width; x++)
+            {
+                int column = Grid.OffsetCell(cell, x, 0);
+                if (!Grid.IsValidCell(column) || Grid.ExposedToSunlight[column] <= 0)
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
         public void Sim200ms(float dt)
         {
             UpdateSky();
+            // 断电的样子是一帧静止画面，没有「播完」这回事：该亮了就直接起步。
+            if (!inTransition && node == Look.Off && Target() != Look.Off)
+            {
+                Advance();
+            }
         }
 
         private void UpdateSky()
@@ -249,7 +294,7 @@ namespace MultiDockController
             }
         }
 
-        /// <summary>对某个控制器所在的星球（位置 home）来说，这台中继器的状态。</summary>
+        /// <summary>对某个控制器所在的星球（位置 home）来说，这台中转站的状态。</summary>
         public CrossWorld.LinkState State(AxialI home)
         {
             if (!spaceVisible)
@@ -270,27 +315,90 @@ namespace MultiDockController
         private void OnOperationalChanged(object _)
         {
             CrossWorld.InvalidateLinks();
+        }
+
+        /// <summary>现在该是什么样子。</summary>
+        private Look Target()
+        {
             if (operational.IsOperational)
             {
-                if (!wasOperational)
+                return Components.MultiDockControllerComponent.AnyRemoteSession(gameObject.GetMyWorldId())
+                    ? Look.Working
+                    : Look.On;
+            }
+            return !spaceVisible && OnlySkyMissing() ? Look.NoSky : Look.Off;
+        }
+
+        /// <summary>别的条件（启用、通电、自动化信号）都满足，只差看不见太空。</summary>
+        private bool OnlySkyMissing()
+        {
+            foreach (KeyValuePair<Operational.Flag, bool> flag in operational.Flags)
+            {
+                if (!flag.Value && flag.Key != SpaceVisible)
                 {
-                    wasOperational = true;
-                    animController.Queue("on_pre");
-                    animController.Queue("on", KAnim.PlayMode.Loop);
+                    return false;
                 }
             }
-            else if (wasOperational)
+            return true;
+        }
+
+        private static string Transition(Look from, Look to)
+        {
+            if (from == Look.On)
             {
-                wasOperational = false;
-                animController.Queue("on_pst");
-                animController.Queue("off", KAnim.PlayMode.Loop);
+                return to == Look.Off ? "on_pst" : to == Look.Working ? "working_pre" : "nosky_pre";
             }
+            return from == Look.Off ? "on_pre" : from == Look.Working ? "working_pst" : "nosky_pst";
+        }
+
+        /// <summary>一段播完了（或者从断电起步）：已经是该有的样子就接着循环，否则往目标走一步（别的切换都经过待命）。</summary>
+        private void Advance()
+        {
+            Look target = Target();
+            if (target == node)
+            {
+                PlayLoop();
+                return;
+            }
+            going = node == Look.On ? target : Look.On;
+            inTransition = true;
+            PlayClip(Transition(node, going), KAnim.PlayMode.Once);
+        }
+
+        private void PlayLoop()
+        {
+            inTransition = false;
+            // 循环段也按一圈一圈地播：每圈播完回到 OnAnimComplete，要换状态时正好停在这一圈的结尾。
+            PlayClip(LoopAnims[(int)node], node == Look.Off ? KAnim.PlayMode.Loop : KAnim.PlayMode.Once);
+        }
+
+        private void PlayClip(string name, KAnim.PlayMode mode)
+        {
+            // Play 会先替被打断的那段发一次「播完」，这一下不算数。
+            switching = true;
+            clip = name;
+            animController.Play(name, mode);
+            switching = false;
+        }
+
+        private void OnAnimComplete(HashedString anim)
+        {
+            if (switching || clip == null || anim != new HashedString(clip))
+            {
+                return;
+            }
+            if (inTransition)
+            {
+                node = going;
+                inTransition = false;
+            }
+            Advance();
         }
     }
 
     /// <summary>
-    /// #65 远程信号中继器：1×1，外观借原版「自动化信号广播器」（inter_asteroid_automation_signal_sender_kanim）。
-    /// 精炼金属 30 kg（同原版广播器），耗电 60 W，只在眼冒金星 DLC 下出现。
+    /// #65 信号中转站（存档里的 ID 还是 RCPlusRemoteRelay）。#69 起有自己的外观：信标塔，2 格宽 3 格高，
+    /// 精炼金属 200 kg，耗电 120 W，带一个自动化输入口。只在眼冒金星 DLC 下出现。
     /// </summary>
     public sealed class RemoteSignalRelayConfig : IBuildingConfig
     {
@@ -299,7 +407,11 @@ namespace MultiDockController
         /// <summary>解锁它的原版科技：「高级扫描」（和自动化信号广播器 / 接收器同一项）。</summary>
         public const string TechId = "AdvancedScanners";
 
-        public const float Watts = 60f;
+        public const float Watts = 120f;
+
+        public const int Width = 2;
+
+        public const int Height = 3;
 
         public override string[] GetRequiredDlcIds()
         {
@@ -308,8 +420,8 @@ namespace MultiDockController
 
         public override BuildingDef CreateBuildingDef()
         {
-            BuildingDef def = BuildingTemplates.CreateBuildingDef(ID, 1, 1, "inter_asteroid_automation_signal_sender_kanim", 30, 30f,
-                BUILDINGS.CONSTRUCTION_MASS_KG.TIER2, MATERIALS.REFINED_METALS, 1600f, BuildLocationRule.OnFloor,
+            BuildingDef def = BuildingTemplates.CreateBuildingDef(ID, Width, Height, "rcplus_signal_relay_kanim", 30, 60f,
+                new float[] { 200f }, MATERIALS.REFINED_METALS, 1600f, BuildLocationRule.OnFloor,
                 BUILDINGS.DECOR.PENALTY.TIER0, NOISE_POLLUTION.NOISY.TIER0);
             def.Floodable = false;
             def.Overheatable = false;
@@ -320,6 +432,7 @@ namespace MultiDockController
             def.RequiresPowerInput = true;
             def.EnergyConsumptionWhenActive = Watts;
             def.PowerInputOffset = new CellOffset(0, 0);
+            def.LogicInputPorts = LogicOperationalController.CreateSingleInputPortList(new CellOffset(1, 0));
             def.ViewMode = OverlayModes.Power.ID;
             def.AlwaysOperational = false;
             return def;
@@ -335,14 +448,18 @@ namespace MultiDockController
 
         public override void DoPostConfigureUnderConstruction(GameObject go) => AddVisualizer(go);
 
-        public override void DoPostConfigureComplete(GameObject go) => AddVisualizer(go);
+        public override void DoPostConfigureComplete(GameObject go)
+        {
+            go.AddOrGet<LogicOperationalController>();
+            AddVisualizer(go);
+        }
 
-        /// <summary>放置时显示头顶那一格能不能看见太空（同原版广播器）。</summary>
+        /// <summary>放置时显示占的两列头顶能不能看见太空（同原版广播器，只是宽了一列）。</summary>
         private static void AddVisualizer(GameObject go)
         {
             SkyVisibilityVisualizer v = go.AddOrGet<SkyVisibilityVisualizer>();
             v.RangeMin = 0;
-            v.RangeMax = 0;
+            v.RangeMax = Width - 1;
             v.SkipOnModuleInteriors = true;
         }
 
