@@ -171,6 +171,9 @@ namespace MultiDockController
     [HarmonyPatch(typeof(GeneratedBuildings), nameof(GeneratedBuildings.LoadGeneratedBuildings))]
     internal static class GeneratedBuildings_LoadGeneratedBuildings_Patch
     {
+        /// <summary>#65：建筑名字在建 BuildingDef 时就读，中继器要先登记名字和建造菜单。</summary>
+        private static void Prefix() => RemoteSignalRelayConfig.Register();
+
         private static void Postfix() => MoreDevicesOption.AddToPrefabs();
     }
 

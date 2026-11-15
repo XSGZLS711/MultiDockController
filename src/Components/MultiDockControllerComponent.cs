@@ -34,6 +34,28 @@ namespace MultiDockController.Components
         [Serialize]
         public bool restrictToSelected;
 
+        /// <summary>
+        /// #65：面板里展开着的星球（WorldId）。星球分组默认都折叠，点开过的才记在这里。
+        /// （只有一颗星球时面板不分组，用不到。）
+        /// </summary>
+        [Serialize]
+        private List<int> expandedWorlds = new List<int>();
+
+        public bool IsCollapsed(int worldId) => expandedWorlds == null || !expandedWorlds.Contains(worldId);
+
+        public void ToggleCollapsed(int worldId)
+        {
+            if (expandedWorlds == null)
+            {
+                expandedWorlds = new List<int>();
+            }
+            if (!expandedWorlds.Remove(worldId))
+            {
+                expandedWorlds.Add(worldId);
+            }
+            ReevaluateNow();
+        }
+
         [Serialize]
         private int schemaVersion;
 
@@ -193,16 +215,30 @@ namespace MultiDockController.Components
 
         public void Sim1000ms(float dt)
         {
+            // #67：dt > 0 是游戏的每秒计算（开新一轮找活）；dt = 0 是面板上的点击（ReevaluateNow），沿用这一轮。
+            DockPool.BeginRound(dt > 0f);
+            PollStats.TickBegin(All.Count);
+            Tick();
+            PollStats.TickEnd();
+        }
+
+        private void Tick()
+        {
             RestoreSpeedOnceDocked();
+            // #73：有人（复制人或大肥鱼）在操作时算在运行，详情里的「运行时间」才有数，耗电也按原版 120 W 算。
+            BuildingUptime.Set(operational, Operating);
             DockPool.Snapshot snapshot = DockPool.Evaluate(this);
             LastSnapshot = snapshot;
             if (!snapshot.SessionActive && operational != null && !operational.IsOperational)
             {
                 // 控制器被禁用（或断电）：放开手上的坞，让别的控制器用；状态栏不显示「正在使用 / 待命」。
-                ApplyTarget(null);
-                snapshot = DockPool.Evaluate(this);
-                LastSnapshot = snapshot;
-                DockPool.RefreshStatus(terminal, snapshot);
+                if (terminal.CurrentDock != null)
+                {
+                    ApplyTarget(null);
+                    snapshot = DockPool.Evaluate(this);
+                    LastSnapshot = snapshot;
+                }
+                DockPool.RefreshStatus(terminal, snapshot, UiOpen);
                 UpdateDockStatus();
                 UpdateControllerStatus(null);
                 RefreshUiIfSelected(snapshot);
@@ -216,7 +252,7 @@ namespace MultiDockController.Components
                     rotateOnNextPick = false;
                 }
             }
-            DockPool.RefreshStatus(terminal, snapshot);
+            DockPool.RefreshStatus(terminal, snapshot, UiOpen);
             UpdateDockStatus();
             UpdateControllerStatus(snapshot.StatusText);
             RefreshUiIfSelected(snapshot);
@@ -313,6 +349,43 @@ namespace MultiDockController.Components
             return now - claimStartTime < ClaimGraceSeconds;
         }
 
+        /// <summary>控制器是不是正在操作作业坞：有复制人坐着，或者全息（大肥鱼）在操作。</summary>
+        public bool Operating
+        {
+            get
+            {
+                if (terminal == null)
+                {
+                    return false;
+                }
+                if (terminal.worker != null)
+                {
+                    return true;
+                }
+                HologramOperator hologram = terminal.GetComponent<HologramOperator>();
+                return hologram != null && hologram.Active;
+            }
+        }
+
+        /// <summary>#69：有没有别的星球上的控制器正在操作这颗星球上的作业坞（信号中转站据此播「中转中」）。</summary>
+        public static bool AnyRemoteSession(int worldId)
+        {
+            for (int i = 0; i < All.Count; i++)
+            {
+                MultiDockControllerComponent c = All[i];
+                if (c == null || c.terminal == null)
+                {
+                    continue;
+                }
+                RemoteWorkerDock dock = c.terminal.CurrentDock;
+                if (dock != null && dock.GetMyWorldId() == worldId && c.terminal.GetMyWorldId() != worldId && c.Operating)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         /// <summary>别的控制器是否已经把这个坞选为当前坞、且认领还有效。现算，不存表。</summary>
         public bool IsClaimedByOther(RemoteWorkerDock dock)
         {
@@ -364,6 +437,29 @@ namespace MultiDockController.Components
             ReevaluateNow();
         }
 
+        /// <summary>#65：一次勾上 / 取消一批坞（整颗星球）。</summary>
+        public void SetChecked(IEnumerable<RemoteWorkerDock> docks, bool on)
+        {
+            foreach (RemoteWorkerDock dock in docks)
+            {
+                if (dock == null)
+                {
+                    continue;
+                }
+                int cell = Grid.PosToCell(dock);
+                bool has = pairedDockCells.Contains(cell);
+                if (on && !has)
+                {
+                    pairedDockCells.Add(cell);
+                }
+                else if (!on && has)
+                {
+                    pairedDockCells.Remove(cell);
+                }
+            }
+            ReevaluateNow();
+        }
+
         /// <summary>侧边栏打开或设置变了时，立刻算一次，不等下一秒。</summary>
         public void ReevaluateNow()
         {
@@ -371,21 +467,33 @@ namespace MultiDockController.Components
             Sim1000ms(0f);
         }
 
+        /// <summary>这台控制器现在被选中着（侧边栏开着）：只有这时才算面板上的文字。</summary>
+        public bool UiOpen => selectable != null && selectable.IsSelected;
+
         public DockPool.Snapshot SnapshotForUi()
         {
             if (LastSnapshot == null)
             {
                 LastSnapshot = DockPool.Evaluate(this);
             }
+            if (!LastSnapshot.PanelBuilt)
+            {
+                // 上一秒算的时候面板还没开：把文字补上。
+                DockPool.BuildPanel(terminal, LastSnapshot);
+            }
             return LastSnapshot;
         }
 
         private void RefreshUiIfSelected(DockPool.Snapshot snapshot)
         {
-            if (selectable == null || !selectable.IsSelected)
+            if (!UiOpen)
             {
                 lastUiSignature = null;
                 return;
+            }
+            if (!snapshot.PanelBuilt)
+            {
+                DockPool.BuildPanel(terminal, snapshot);
             }
             string signature = snapshot.Signature();
             if (signature == lastUiSignature)
@@ -393,7 +501,12 @@ namespace MultiDockController.Components
                 return;
             }
             lastUiSignature = signature;
-            terminal.Trigger(UiRefreshEvent);
+            // 直接重画打开着的侧边栏。不发 UIRefresh 事件：原版 RootMenu 也订了它，会把整个详情面板重建一遍，
+            // 列表先跳回顶上再被放回去，看着一闪一闪。
+            if (!SideScreenView.RenderOpen(terminal))
+            {
+                terminal.Trigger(UiRefreshEvent);
+            }
         }
 
         // ---- 控制器自己状态栏里的一行：正在使用 / 待命 / 没有可用的作业坞；空闲时不显示 ----

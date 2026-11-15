@@ -11,7 +11,7 @@
 
 文件格式和 kanimal 写出来的一致（用仓库里旧的 rcplus_whale 做过读写往返核对）。
 """
-import sys, os, json, struct, hashlib
+import sys, os, json, struct, hashlib, shutil, subprocess
 import numpy as np
 from PIL import Image
 
@@ -33,8 +33,75 @@ BODY, TOP, HELMET, SPRING = 'jj', 'jj_top', 'helmet_int', 'spring2'
 HELMET_FRAMES = [(0, 1), (1, 1), (2, 1)]   # (sourceFrameNum, duration)
 SPRING_FRAMES = [(0, 2)]
 FPS = 30.0
+# 慢动作每两帧留一帧、按每秒 15 帧播（时长不变，图集小一半左右）。快的（「！」、甩头发、流程、干活）仍是 30 帧。
+# WhaleGirlView.Clips 里的帧数仍按 30 帧计时长，不用跟着改。
+HALF_RATE = {'idle_breathe', 'idle_look', 'idle_hum', 'idle_wave', 'idle_stretch', 'idle_doze', 'eat', 'mon_sleep'}
 GAP = 2
 MAXSIDE = 4096
+
+
+RING_COLORS = 16   # 调色板里留给「边缘外一圈全透明像素」的颜色数
+
+
+def quantize(png, atlas):
+    """用 pngquant 把图集压成调色板 PNG（文件约小四分之三，肉眼看不出差别；游戏读进来照样是 RGBA，不省运行内存）。
+
+    pngquant 会把所有全透明像素并成一种颜色，bleed() 抹进边缘外的颜色就没了，放大取样时边缘会泛出那种颜色。
+    所以只让它用 256 - RING_COLORS 种颜色，再把边缘外那一圈（alpha 0）的颜色聚成 RING_COLORS 种、
+    作为 alpha 0 的调色板项补回去。没装 pngquant 就留无损的。
+    """
+    exe = shutil.which('pngquant')
+    if not exe:
+        print('  没有 pngquant，图集不压缩')
+        return
+    tmp = png + '.q.png'
+    r = subprocess.run([exe, str(256 - RING_COLORS), '--quality=70-100', '--speed', '1', '--strip', '--force', '--output', tmp, png])
+    if r.returncode != 0:
+        print(f'  pngquant 返回 {r.returncode}，保留无损图集')
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        return
+    q = Image.open(tmp)
+    assert q.mode == 'P'
+    idx = np.array(q)
+    pal = list(q.getpalette()[:3 * 256])
+    n = (len(pal) // 3)
+    trns = q.info.get('transparency', b'')
+    alpha = list(trns) if isinstance(trns, (bytes, bytearray)) else [255] * n
+    used = int(idx.max()) + 1
+    pal, alpha = pal[:3 * used], (alpha + [255] * used)[:used]
+    # 边缘外一圈：原图 alpha 0、但离不透明像素不超过 bleed 的圈数
+    vis = atlas[..., 3] > 0
+    near = vis.copy()
+    for _ in range(2):
+        g = near.copy()
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                g |= np.roll(np.roll(near, dy, 0), dx, 1)
+        near = g
+    ring = near & ~vis
+    rgb = atlas[ring][:, :3].astype(np.float32)
+    if len(rgb):
+        k = min(RING_COLORS, 256 - used, len(rgb))
+        rng = np.random.default_rng(0)
+        sample = rgb[rng.choice(len(rgb), min(len(rgb), 60000), replace=False)]
+        cent = sample[rng.choice(len(sample), k, replace=False)]
+        for _ in range(20):
+            lab = np.argmin(((sample[:, None, :] - cent[None]) ** 2).sum(-1), 1)
+            for j in range(k):
+                if (lab == j).any():
+                    cent[j] = sample[lab == j].mean(0)
+        lab = np.concatenate([np.argmin(((rgb[i:i + 200000, None, :] - cent[None]) ** 2).sum(-1), 1)
+                              for i in range(0, len(rgb), 200000)])
+        base = used
+        for c in cent:
+            pal += [int(round(v)) for v in c]
+            alpha.append(0)
+        idx[ring] = (base + lab).astype(np.uint8)
+    out = Image.fromarray(idx, 'P')
+    out.putpalette(pal)
+    out.save(png, optimize=True, transparency=bytes(alpha))
+    os.remove(tmp)
 
 
 def khash(s):
@@ -84,11 +151,11 @@ def write_anim(anims, symbol_names, version=5, counts=True):
     return b''.join(out)
 
 
-def pack(sizes):
+def pack(sizes, widths=(512, 1024, 2048, 3072, 4096)):
     """货架式装箱。sizes: [(w, h)] → (W, H, [(x, y)])。挑总面积最小、两边都不超 MAXSIDE 的宽度。"""
     order = sorted(range(len(sizes)), key=lambda i: (-sizes[i][1], -sizes[i][0]))
     best = None
-    for W in (512, 1024, 2048, 3072, 4096):
+    for W in widths:
         if max(w for w, _ in sizes) + GAP * 2 > W:
             continue
         pos = [None] * len(sizes)
@@ -138,6 +205,8 @@ def main(src, dst):
         by_tag.setdefault(f['tag'], []).append(f)
     used = [t for ts in GROUPS.values() for t in ts]
     assert sorted(used) == sorted(by_tag), (sorted(set(by_tag) - set(used)), sorted(set(used) - set(by_tag)))
+    for t in HALF_RATE:
+        by_tag[t] = by_tag[t][::2]
     total = 0
     for gname, tags in GROUPS.items():
         name = PREFIX + gname
@@ -204,7 +273,7 @@ def main(src, dst):
                 else:
                     x0 = y0 = x1 = y1 = 0
                 frames.append(dict(box=((x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0), els=els))
-            anims.append((t, FPS, frames))
+            anims.append((t, FPS / 2 if t in HALF_RATE else FPS, frames))
         symbols = [(BODY, sym_frames[BODY])]
         if sym_frames[TOP]:
             symbols.append((TOP, sym_frames[TOP]))
@@ -214,12 +283,14 @@ def main(src, dst):
             symbols.append((SPRING, [ph(*x) for x in SPRING_FRAMES]))
         out = os.path.join(dst, name)
         os.makedirs(out, exist_ok=True)
-        Image.fromarray(atlas).save(os.path.join(out, name + '_0.png'), optimize=True)
+        png = os.path.join(out, name + '_0.png')
+        Image.fromarray(atlas).save(png, optimize=True)
+        quantize(png, atlas)
         open(os.path.join(out, name + '_build.bytes'), 'wb').write(write_build(name, symbols))
         open(os.path.join(out, name + '_anim.bytes'), 'wb').write(write_anim(anims, [s for s, _ in symbols]))
         kb = os.path.getsize(os.path.join(out, name + '_0.png')) // 1024
         total += W * H
-        print(f'{name}: {W}x{H}  {len(imgs)} 张图  {sum(len(f) for _, f in symbols)} 个 symbol 帧  ' + ' '.join(f'{t}:{len(by_tag[t])}' for t in tags) + f'  png {kb} KB')
+        print(f'{name}: {W}x{H}  {len(imgs)} 张图  {sum(len(f) for _, f in symbols)} 个 symbol 帧  ' + ' '.join(f'{t}:{len(by_tag[t])}' + ('@15' if t in HALF_RATE else '') for t in tags) + f'  png {kb} KB')
     print('图集合计 %.1f M 像素' % (total / 1e6))
 
 

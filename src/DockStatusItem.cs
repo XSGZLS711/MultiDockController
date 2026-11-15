@@ -37,16 +37,7 @@ namespace MultiDockController
         private static bool IsActive(object data)
         {
             MultiDockControllerComponent owner = data as MultiDockControllerComponent;
-            if (owner == null || owner.Terminal == null)
-            {
-                return false;
-            }
-            if (owner.Terminal.worker != null)
-            {
-                return true;
-            }
-            HologramOperator hologram = owner.Terminal.GetComponent<HologramOperator>();
-            return hologram != null && hologram.Active;
+            return owner != null && owner.Operating;
         }
 
         private static string Fill(string text, object data)

@@ -43,6 +43,9 @@ namespace MultiDockController
 
         private static volatile HashSet<RemoteWorkTerminal> controlled = new HashSet<RemoteWorkTerminal>();
 
+        /// <summary>现在由大肥鱼接管的控制器（只读，别改）。</summary>
+        public static IEnumerable<RemoteWorkTerminal> ControlledTerminals => controlled;
+
         public static bool IsControlled(RemoteWorkTerminal terminal) => terminal != null && controlled.Contains(terminal);
 
         public static void SetControlled(RemoteWorkTerminal terminal, bool on)
