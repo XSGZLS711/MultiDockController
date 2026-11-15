@@ -161,6 +161,7 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 | P35a | `GridRestrictionSerializer.OnPrefabInit` 后缀 | 门禁编号表（私有字段 `tagToId`）里给 `GameTags.Robots.Models.RemoteWorker` 登记编号 -711，并在这里调 `DoorPermission.PatchSideScreen()` 打 P35b（存档里存的就是这个数，不能改）；原版已登记过就不动 |
 | P35b | `AccessControlSideScreen.PopulateRows` 后缀（私有方法）；**不用特性，进存档时手动 `harmony.Patch`，只打一次**（#40） | DLC3 开着时，「机器人」分组在原版三行后面多列一行作业机，调原版私有的 `ConfigureRow(object)` 生成，再把图标换成作业机的头（`head_swap_kanim` 的 `headshape_006`；作业机自己的动画里没有 `ui` 图）。不能在 mod 加载时打：这个类的静态字段 `categoryNames` 初始化时把分组名拷成字符串，打补丁会触发静态初始化，而那时语言还没加载（`Localization.Initialize` 比 `OnAllModsLoaded` 还晚），表头就成了英文 |
 | P35c | `RemoteWorkerConfig.OnPrefabInit` 后缀（低优先级） | 没开「像复制人一样走」时，寻路能力从 `CreaturePathFinderAbilities` 换成原版机器人的 `RobotPathFinderAbilities`（会查门禁） |
+| P78 | `RemoteWorker.InternalStopWork` 前缀（受保护方法，按名字找） | 作业机停手时，原版会把开始干活前记下的状态栏主栏那一行（`StandardWorker.previousStatusItem`）贴回去；那一行属于一件已经不归它管的活（活已被设备取消，`driver` 不再是它）时清掉不恢复。否则回坞后一直挂着「正在前去制造」（#78）。只改作业机 |
 
 其余功能都不靠补丁（右下角模式按钮也不靠补丁，是组件自己订阅 `RefreshUserMenu` 加的）：
 - 调度用 `ISim1000ms`。
