@@ -2,7 +2,7 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
-## [Unreleased]
+## [3.3.0] - 2026-11-16
 
 ### 新增
 - 控制器能用别的星球上的作业坞（#65，眼冒金星 DLC）：
