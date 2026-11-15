@@ -350,6 +350,7 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 - **补丁**：
   - P12 / P13 `RemoteWorker.GetAttributes` / `GetAttributeConverter`：全息时取全息的属性。
   - P14 `ChorePreconditions` 构造函数：`HasSkillPerk` 认全息的技能。对象有两种：正在被全息操作的机器人（`HologramRegistry.Contains`），以及有磁盘的控制器所在星球上、没有复制人在操作的机器人（`HologramRegistry.IsHologramCandidate`，#32）。后一种是给调度器用的：它在会话开始前就替每个坞挑活，之前机器人还没登记，要技能的活在这一步就被筛掉了。
+    #75 同一个补丁里把 `IsNotARobot` 也放宽给这两种机器人：原版这条只看 `consumerState.resume != null`，复制人操作时作业机借他的履历能过，大肥鱼操作时履历被清空过不了。原版登记成远程任务、又带这条的只有熏炉清空（`FoodSmoker`）。
   - P15 `RemoteChore.CollectChores`：全息接管的控制器不给复制人任务。
   - 注册表都是写时复制，后台线程读也安全。
 - **状态栏**：「大肥鱼：操作中 / 待命 / 缺少大白饭」，都是中性信息（2026-11-13 Lucian 让把「全息投影」改成「大肥鱼」、去掉括号里的磁盘数；磁盘数挪到悬停提示里）。
