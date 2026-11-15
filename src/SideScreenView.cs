@@ -28,6 +28,11 @@ namespace MultiDockController
             AccessTools.FieldRefAccess<RemoteWorkTerminalSidescreen, RemoteWorkTerminal>("targetTerminal");
 
         private const string StatusCardName = "MDC_StatusCard";
+        /// <summary>包着状态区（和它下面的进度条）的一层，只负责左右留白，让状态区和下面列表里的卡片左右对齐。</summary>
+        private const string StatusWrapName = "MDC_StatusWrap";
+        /// <summary>左右留白的初始值（列表还没排过版、量不出来时用）；排过版后按列表的实际位置量。</summary>
+        private const int StatusInsetLeft = 8;
+        private const int StatusInsetRight = 23;
         private const float StatusCardMinHeight = 56f;
         /// <summary>状态区左右留白 + 图标宽度，算文字可用宽度时扣掉。</summary>
         private const float StatusCardChrome = 72f;
@@ -89,6 +94,7 @@ namespace MultiDockController
             {
                 // 正在用某个坞时，点状态区就把镜头移到那个坞。
                 RemoteWorkerDock currentDock = terminal.CurrentDock;
+                float inset = AlignStatusCard(screen, card);
                 SetRow(screen, card, new RowSpec
                 {
                     Text = statusText,
@@ -96,7 +102,7 @@ namespace MultiDockController
                     Tooltip = currentDock != null ? statusTooltip + "\n" + MdcStrings.UI.TIP_STATUS_CLICK : statusTooltip,
                     OnClick = currentDock != null ? (System.Action)(() => Focus(currentDock)) : null,
                     Badge = priorityArt,
-                    Chrome = StatusCardChrome + (priorityArt != null ? RowDecor.BadgeChrome : 0f),
+                    Chrome = StatusCardChrome + inset + (priorityArt != null ? RowDecor.BadgeChrome : 0f),
                     MinHeight = StatusCardMinHeight,
                 });
                 UpdateProgressBar(screen, card, snap.Progress);
@@ -506,7 +512,8 @@ namespace MultiDockController
             {
                 return null;
             }
-            Transform existing = root.Find(StatusCardName);
+            Transform existingWrap = root.Find(StatusWrapName);
+            Transform existing = existingWrap != null ? existingWrap.Find(StatusCardName) : null;
             if (existing != null)
             {
                 return existing.gameObject;
@@ -528,9 +535,27 @@ namespace MultiDockController
                 insertAt = 0;
             }
 
-            GameObject card = Util.KInstantiateUI(screen.rowPrefab, root.gameObject, force_active: true);
+            // 状态区不直接挂在最外层：最外层的纵向布局会把子节点拉到满宽，而下面列表里的卡片左右各缩进了一截
+            // （右边还让出了滚动条的位置），两块就对不齐。中间加一层只管左右留白的竖排布局，状态区和进度条都放在它里面。
+            VerticalLayoutGroup rootGroup = root.GetComponent<VerticalLayoutGroup>();
+            GameObject wrap = new GameObject(StatusWrapName, typeof(RectTransform));
+            wrap.transform.SetParent(root, false);
+            wrap.transform.SetSiblingIndex(insertAt);
+            VerticalLayoutGroup wrapGroup = wrap.AddComponent<VerticalLayoutGroup>();
+            wrapGroup.padding = new RectOffset(StatusInsetLeft, StatusInsetRight, 0, 0);
+            wrapGroup.spacing = 0f;
+            wrapGroup.childControlWidth = true;
+            wrapGroup.childControlHeight = true;
+            wrapGroup.childForceExpandWidth = true;
+            wrapGroup.childForceExpandHeight = false;
+            if (!rootGroup.childControlHeight)
+            {
+                // 最外层不管子节点的高度时，这一层自己跟着内容定高。
+                wrap.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            }
+
+            GameObject card = Util.KInstantiateUI(screen.rowPrefab, wrap, force_active: true);
             card.name = StatusCardName;
-            card.transform.SetSiblingIndex(insertAt);
             LayoutElement le = card.GetComponent<LayoutElement>() ?? card.AddComponent<LayoutElement>();
             le.minHeight = StatusCardMinHeight;
             le.preferredHeight = StatusCardMinHeight;
@@ -542,6 +567,48 @@ namespace MultiDockController
                 toggle.enabled = false;
             }
             return card;
+        }
+
+        private static readonly Vector3[] Corners = new Vector3[4];
+
+        /// <summary>
+        /// 让状态区的左右两边和列表里的卡片对齐：量出列表里的卡片在面板里的左右位置，
+        /// 设成状态区外面那一层的左右留白。返回左右留白之和（算状态区文字宽度时要扣）。
+        /// 列表还没排过版时量不出来，先用初始值。
+        /// </summary>
+        private static float AlignStatusCard(RemoteWorkTerminalSidescreen screen, GameObject card)
+        {
+            RectTransform wrap = card.transform.parent as RectTransform;
+            VerticalLayoutGroup group = wrap != null && wrap.name == StatusWrapName ? wrap.GetComponent<VerticalLayoutGroup>() : null;
+            if (group == null)
+            {
+                return 0f;
+            }
+            // 量列表里第一张卡片本身；列表是空的就量它所在的那一列。
+            RectTransform column = screen.rowContainer.parent as RectTransform;
+            for (int i = 0; i < screen.rowContainer.childCount; i++)
+            {
+                RectTransform row = screen.rowContainer.GetChild(i) as RectTransform;
+                if (row != null && row.gameObject.activeSelf && row.rect.width > 1f)
+                {
+                    column = row;
+                    break;
+                }
+            }
+            if (column != null && column.rect.width > 1f && wrap.rect.width > 1f)
+            {
+                column.GetWorldCorners(Corners);
+                int left = Mathf.RoundToInt(wrap.InverseTransformPoint(Corners[0]).x - wrap.rect.xMin);
+                int right = Mathf.RoundToInt(wrap.rect.xMax - wrap.InverseTransformPoint(Corners[2]).x);
+                // 量出来的数离谱（界面还在变、或者层级和预想的不一样）就不用。
+                if (left >= 0 && right >= 0 && left <= 60 && right <= 60
+                    && (group.padding.left != left || group.padding.right != right))
+                {
+                    group.padding = new RectOffset(left, right, 0, 0);
+                    Debug.Log("[MultiDockController] status card inset: left " + left + ", right " + right);
+                }
+            }
+            return group.padding.left + group.padding.right;
         }
 
         /// <summary>
