@@ -225,6 +225,8 @@ namespace MultiDockController.Components
         private void Tick()
         {
             RestoreSpeedOnceDocked();
+            // #73：有人（复制人或大肥鱼）在操作时算在运行，详情里的「运行时间」才有数，耗电也按原版 120 W 算。
+            BuildingUptime.Set(operational, Operating);
             DockPool.Snapshot snapshot = DockPool.Evaluate(this);
             LastSnapshot = snapshot;
             if (!snapshot.SessionActive && operational != null && !operational.IsOperational)
@@ -345,6 +347,43 @@ namespace MultiDockController.Components
             }
             float now = GameClock.Instance != null ? GameClock.Instance.GetTime() : 0f;
             return now - claimStartTime < ClaimGraceSeconds;
+        }
+
+        /// <summary>控制器是不是正在操作作业坞：有复制人坐着，或者全息（大肥鱼）在操作。</summary>
+        public bool Operating
+        {
+            get
+            {
+                if (terminal == null)
+                {
+                    return false;
+                }
+                if (terminal.worker != null)
+                {
+                    return true;
+                }
+                HologramOperator hologram = terminal.GetComponent<HologramOperator>();
+                return hologram != null && hologram.Active;
+            }
+        }
+
+        /// <summary>#69：有没有别的星球上的控制器正在操作这颗星球上的作业坞（信号中转站据此播「中转中」）。</summary>
+        public static bool AnyRemoteSession(int worldId)
+        {
+            for (int i = 0; i < All.Count; i++)
+            {
+                MultiDockControllerComponent c = All[i];
+                if (c == null || c.terminal == null)
+                {
+                    continue;
+                }
+                RemoteWorkerDock dock = c.terminal.CurrentDock;
+                if (dock != null && dock.GetMyWorldId() == worldId && c.terminal.GetMyWorldId() != worldId && c.Operating)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>别的控制器是否已经把这个坞选为当前坞、且认领还有效。现算，不存表。</summary>

@@ -118,12 +118,12 @@ namespace MultiDockController
             public static LocString NO_DISKS_TOOLTIP = "Out of Data Banks, so Duplicants operate this controller as usual.";
         }
 
-        /// <summary>#65 远程信号中继器（建筑名字由 RemoteSignalRelayConfig.Register 登记到 STRINGS.BUILDINGS）。</summary>
+        /// <summary>#65 信号中转站（原「远程信号中继器」；建筑名字由 RemoteSignalRelayConfig.Register 登记到 STRINGS.BUILDINGS）。</summary>
         public static class RELAY
         {
-            public static LocString NAME = "Remote Signal Relay";
-            public static LocString DESC = "Lets Remote Controllers on nearby planetoids reach the Remote Worker Docks here.";
-            public static LocString EFFECT = "Remote Controllers within 5 starmap tiles can use the Remote Worker Docks on this planetoid.\n\nNeeds power and a clear view of space (always counts as clear inside a rocket).";
+            public static LocString NAME = "Signal Relay Station";
+            public static LocString DESC = "With one of these, Duplicants can work on another planetoid without leaving home.";
+            public static LocString EFFECT = "Enables <link=\"REMOTEWORKTERMINAL\">Remote Controllers</link> on other planetoids within 5 tiles to operate the <link=\"REMOTEWORKERDOCK\">Remote Worker Docks</link> on this planetoid.\n\nMultiple Signal Relay Stations can pass the signal along to extend the range.\n\nBuilding must be exposed to space to function.";
         }
 
         public static class DOCK_STATUS
@@ -198,9 +198,9 @@ namespace MultiDockController
             ["HOLOGRAM.BEST_ATTRIBUTE"] = "大肥鱼（取复制人最高值）",
             ["HOLOGRAM.READY"] = "大肥鱼：待命",
             ["HOLOGRAM.READY_TOOLTIP"] = "饱腹：还能工作 {Fed} 秒",
-            ["RELAY.NAME"] = "远程信号中继器",
-            ["RELAY.DESC"] = "让附近星球上的远程控制器能用这里的远程作业坞。",
-            ["RELAY.EFFECT"] = "星图上 5 格以内的星球上的远程控制器，可以使用这颗星球上的远程作业坞。\n\n需要通电，头顶要能看见太空（火箭舱内永远算看得见）。",
+            ["RELAY.NAME"] = "信号中转站",
+            ["RELAY.DESC"] = "有了它，复制人坐在家里就能给别的星球干活。",
+            ["RELAY.EFFECT"] = "使 5 格范围内其他星球的<link=\"REMOTEWORKTERMINAL\">远程控制器</link>能够操作本星球的<link=\"REMOTEWORKERDOCK\">远程作业坞</link>。\n\n多座信号中转站可以接力传递信号，延长范围。\n\n建筑必须暴露在太空中才能运作。",
             ["UI.LIST_HEADER_ALL"] = "作业坞（{Checked} / {Count}）",
             ["UI.LIST_HEADER_AUTO_ALL"] = "作业坞（{Count}）",
             ["UI.GROUP_HOME"] = "{World}",
@@ -208,9 +208,9 @@ namespace MultiDockController
             ["UI.GROUP_COUNT"] = "{Count} 个",
             ["UI.GROUP_WAITING"] = "{Tasks} / {Count} 有活",
             ["UI.GROUP_EMPTY"] = "没有作业坞",
-            ["UI.LINK_ONLINE"] = "中继器在线",
-            ["UI.LINK_OFFLINE"] = "中继器离线",
-            ["UI.LINK_NO_SKY"] = "中继器看不见太空",
+            ["UI.LINK_ONLINE"] = "中转站在线",
+            ["UI.LINK_OFFLINE"] = "中转站离线",
+            ["UI.LINK_NO_SKY"] = "中转站看不见太空",
             ["UI.LINK_OUT_OF_RANGE"] = "超出范围",
             ["UI.TIP_GROUP_HOME"] = "控制器所在星球的作业坞。优先级相同时先派这里的活。",
             ["UI.TIP_GROUP_REMOTE"] = "大肥鱼在这颗星球干活，饿得快一倍。",
