@@ -308,6 +308,9 @@ namespace MultiDockController
             UpdateSky();
             // 看不见太空时再断电，「能不能运行」本来就是否，不会有 OperationalChanged，所以这里也查一次。
             CutPower();
+            // #73：正在中转（有别的星球的控制器在操作这颗星球的作业坞，播 working 那段）时算在运行，
+            // 详情里的「运行时间」才有数，120 W 也只在这时耗。
+            BuildingUptime.Set(operational, Target() == Look.Working);
             // 断电的样子是一帧静止画面，没有「播完」这回事：该亮了就直接起步。
             if (!inTransition && node == Look.Off && Target() != Look.Off)
             {

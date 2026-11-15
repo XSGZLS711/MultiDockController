@@ -225,6 +225,8 @@ namespace MultiDockController.Components
         private void Tick()
         {
             RestoreSpeedOnceDocked();
+            // #73：有人（复制人或大肥鱼）在操作时算在运行，详情里的「运行时间」才有数，耗电也按原版 120 W 算。
+            BuildingUptime.Set(operational, Operating);
             DockPool.Snapshot snapshot = DockPool.Evaluate(this);
             LastSnapshot = snapshot;
             if (!snapshot.SessionActive && operational != null && !operational.IsOperational)

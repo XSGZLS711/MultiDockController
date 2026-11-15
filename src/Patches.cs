@@ -70,11 +70,15 @@ namespace MultiDockController
         private static void Postfix(BuildingDef __result) => LubricantOption.AdjustDef(__result);
     }
 
-    /// <summary>P7（#5）：去掉作业坞的进油 / 排渣组件，挂上旧存档清理。</summary>
+    /// <summary>P7（#5）：去掉作业坞的进油 / 排渣组件，挂上旧存档清理；#73 挂上运行时间统计。</summary>
     [HarmonyPatch(typeof(RemoteWorkerDockConfig), nameof(RemoteWorkerDockConfig.DoPostConfigureComplete))]
     internal static class RemoteWorkerDockConfig_DoPostConfigureComplete_Patch
     {
-        private static void Postfix(GameObject go) => LubricantOption.AdjustPrefab(go);
+        private static void Postfix(GameObject go)
+        {
+            LubricantOption.AdjustPrefab(go);
+            go.AddOrGet<DockUptime>();
+        }
     }
 
     /// <summary>P8（#5）：机器人每秒耗油 / 产粘渣按开关跳过。</summary>
