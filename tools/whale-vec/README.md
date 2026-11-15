@@ -38,5 +38,7 @@ node render.mjs frames /tmp/pv --flow --scale 1 --nobg
 python3 check_kanim.py ../../anim/assets /tmp/pv <原版数据目录> /tmp/check.png   # 读回来和预览逐帧比
 ```
 
+慢动作（`pack_kanim.py` 的 `HALF_RATE`）隔一帧取一帧、按每秒 15 帧播，`WhaleGirlView.Clips` 里的帧数仍按 30 帧算时长。图集最后用 pngquant 压成调色板 PNG（`apt install pngquant`；没装就留无损的）。
+
 各段叫什么、放在哪个 kanim 里见 `pack_kanim.py` 的 `GROUPS`，游戏里怎么接见 `src/WhaleGirlView.cs`。改了动作要三步都重跑，再把 `WhaleGirlView.Clips` 里的帧数对一下。
 

@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'build-kanim', 'skin'))
 import kanim_render as KR
-from pack_kanim import GROUPS, PREFIX
+from pack_kanim import GROUPS, PREFIX, HALF_RATE
 
 W, H, OX, OY = 294, 307, 164, 293
 BG = (0x8a, 0x8f, 0x9c, 255)
@@ -59,7 +59,8 @@ def main(assets, pv, data, sheet=None):
                 img = Image.open(os.path.join(data, 'symbols', f)).convert('RGBA')
                 bld[s] = [dict(fn=0, dur=99, x=x, y=y, w=w, h=h, img=img)]
         for t in names:
-            for i, els in enumerate(anims[t]):
+            for j, els in enumerate(anims[t]):
+                i = j * 2 if t in HALF_RATE else j   # 15 帧的段每帧对应预览里隔一帧
                 if (t, i) not in pv_of or t in ('settle', 'helmet_off') and i >= 27:
                     continue
                 cv = Image.new('RGBA', (W, H), BG)

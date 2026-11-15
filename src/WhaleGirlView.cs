@@ -66,7 +66,7 @@ namespace MultiDockController
             }
         }
 
-        /// <summary>动画名 → 在哪个 kanim 里、多少帧。和 tools/whale-vec/pack_kanim.py 的 GROUPS 对应。</summary>
+        /// <summary>动画名 → 在哪个 kanim 里、多少帧（按 30 帧算的时长；慢动作在 kanim 里是 15 帧、帧数减半，时长一样）。和 tools/whale-vec/pack_kanim.py 的 GROUPS 对应。</summary>
         private static readonly Dictionary<string, Clip> Clips = new Dictionary<string, Clip>
         {
             { "wake", new Clip("flow", 16) },
