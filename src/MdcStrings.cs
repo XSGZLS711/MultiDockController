@@ -11,14 +11,18 @@ namespace MultiDockController
     {
         public static class UI
         {
-            public static LocString TITLE = "Remote Controller · Docks";
+            public static LocString TITLE = "Multi-Dock Controller";
+            public static LocString TIP_STATUS_CLICK = "Click to move the camera to this dock.";
 
             // 状态区
             public static LocString STATUS_WORKING = "Using: {Dock}";
             public static LocString STATUS_WORKING_DETAIL = "{Task} · Priority {Priority}";
+            /// <summary>优先级用原版图标画在右边时的写法（不带「优先级 N」）。</summary>
+            public static LocString STATUS_WORKING_DETAIL_SHORT = "{Task}";
             public static LocString STATUS_STARTING_DETAIL = "Worker is heading out";
             public static LocString STATUS_STANDBY = "Standby: {Dock}";
             public static LocString STATUS_STANDBY_DETAIL = "Next: {Task} · Priority {Priority}";
+            public static LocString STATUS_STANDBY_DETAIL_SHORT = "Next: {Task}";
             public static LocString STATUS_WAITING = "Standby";
             public static LocString STATUS_ALL_BUSY_DETAIL = "All docks are being used by other controllers";
             public static LocString STATUS_IDLE = "Idle";
@@ -32,8 +36,10 @@ namespace MultiDockController
             public static LocString PRIORITY_EMERGENCY = "!";
 
             // 指定模式列表
-            public static LocString LIST_HEADER = "Docks on this planetoid (check the ones to use)";
+            public static LocString LIST_HEADER = "Docks on this planetoid ({Checked} / {Count})";
             public static LocString LIST_HEADER_AUTO = "Docks on this planetoid ({Count})";
+            public static LocString LIST_HEADER_ALL = "Docks ({Checked} / {Count})";
+            public static LocString LIST_HEADER_AUTO_ALL = "Docks ({Count})";
             public static LocString NO_TASK = "No task";
             public static LocString ROW_TASK = "{Task} {Priority}";
             public static LocString BADGE_IDLE = "Idle";
@@ -56,6 +62,18 @@ namespace MultiDockController
             public static LocString BUTTON_AUTO = "Docks: Auto";
             public static LocString BUTTON_AUTO_TOOLTIP = "Currently uses every Remote Worker Dock on this planetoid.\nClick to switch to Selected: only use the docks you check.";
             public static LocString BUTTON_RESTRICT = "Docks: Selected";
+            // #65 跨星球：分组标题
+            public static LocString GROUP_HOME = "{World}";
+            public static LocString GROUP_REMOTE = "{World}";
+            public static LocString GROUP_COUNT = "{Count} docks";
+            public static LocString GROUP_WAITING = "{Tasks} with work";
+            public static LocString GROUP_EMPTY = "No docks";
+            public static LocString LINK_ONLINE = "Relay online";
+            public static LocString LINK_OFFLINE = "Relay offline";
+            public static LocString LINK_NO_SKY = "Relay can't see space";
+            public static LocString LINK_OUT_OF_RANGE = "Out of range";
+            public static LocString TIP_GROUP_HOME = "Remote Worker Docks on the controller's own planetoid. On equal priority they go first.";
+            public static LocString TIP_GROUP_REMOTE = "The Agent gets hungry twice as fast working on this planetoid.";
             public static LocString BUTTON_RESTRICT_TOOLTIP = "Currently only uses the checked docks.\nClick to switch to Auto: use every dock on this planetoid.";
         }
 
@@ -92,12 +110,20 @@ namespace MultiDockController
         public static class HOLOGRAM
         {
             public static LocString RUNNING = "Agent: operating";
-            public static LocString RUNNING_TOOLTIP = "The Agent is operating this controller instead of a Duplicant. It eats 12 Data Banks a day as tokens; {Disks} left.";
+            public static LocString RUNNING_TOOLTIP = "Fed: {Fed} s of work left";
             public static LocString BEST_ATTRIBUTE = "Agent (best Duplicant)";
             public static LocString READY = "Agent: standing by";
-            public static LocString READY_TOOLTIP = "While there are Data Banks, the Agent operates this controller and Duplicants stay away. {Disks} left.";
+            public static LocString READY_TOOLTIP = "Fed: {Fed} s of work left";
             public static LocString NO_DISKS = "Agent: out of tokens";
             public static LocString NO_DISKS_TOOLTIP = "Out of Data Banks, so Duplicants operate this controller as usual.";
+        }
+
+        /// <summary>#65 远程信号中继器（建筑名字由 RemoteSignalRelayConfig.Register 登记到 STRINGS.BUILDINGS）。</summary>
+        public static class RELAY
+        {
+            public static LocString NAME = "Remote Signal Relay";
+            public static LocString DESC = "Lets Remote Controllers on nearby planetoids reach the Remote Worker Docks here.";
+            public static LocString EFFECT = "Remote Controllers within 5 starmap tiles can use the Remote Worker Docks on this planetoid.\n\nNeeds power and a clear view of space (always counts as clear inside a rocket).";
         }
 
         public static class DOCK_STATUS
@@ -110,12 +136,15 @@ namespace MultiDockController
 
         private static readonly Dictionary<string, string> Chinese = new Dictionary<string, string>
         {
-            ["UI.TITLE"] = "远程控制器 · 作业坞",
+            ["UI.TITLE"] = "多端控制器",
+            ["UI.TIP_STATUS_CLICK"] = "点击跳转到这个作业坞。",
             ["UI.STATUS_WORKING"] = "正在使用：{Dock}",
             ["UI.STATUS_WORKING_DETAIL"] = "{Task} · 优先级 {Priority}",
+            ["UI.STATUS_WORKING_DETAIL_SHORT"] = "{Task}",
             ["UI.STATUS_STARTING_DETAIL"] = "机器人正在出发",
             ["UI.STATUS_STANDBY"] = "待命：{Dock}",
             ["UI.STATUS_STANDBY_DETAIL"] = "下一项：{Task} · 优先级 {Priority}",
+            ["UI.STATUS_STANDBY_DETAIL_SHORT"] = "下一项：{Task}",
             ["UI.STATUS_WAITING"] = "待命",
             ["UI.STATUS_ALL_BUSY_DETAIL"] = "作业坞都在被其他控制器使用",
             ["UI.STATUS_IDLE"] = "空闲",
@@ -127,7 +156,7 @@ namespace MultiDockController
             ["UI.MODE_LINE_AUTO"] = "自动",
             ["UI.MODE_LINE_RESTRICT"] = "已勾选 {Checked} / {Count}",
             ["UI.PRIORITY_EMERGENCY"] = "!",
-            ["UI.LIST_HEADER"] = "本星球的作业坞（勾选要使用的）",
+            ["UI.LIST_HEADER"] = "本星球的作业坞（{Checked} / {Count}）",
             ["UI.LIST_HEADER_AUTO"] = "本星球的作业坞（{Count}）",
             ["UI.NO_TASK"] = "无任务",
             ["UI.ROW_TASK"] = "{Task} {Priority}",
@@ -165,10 +194,26 @@ namespace MultiDockController
             ["TECH.NAME"] = "远程控制",
             ["TECH.DESC"] = "在一台控制器前操作远处的远程作业坞。",
             ["HOLOGRAM.RUNNING"] = "大肥鱼：操作中",
-            ["HOLOGRAM.RUNNING_TOOLTIP"] = "大肥鱼正在代替复制人操作，每天吃 12 张数据磁盘，还剩 {Disks} 张。",
+            ["HOLOGRAM.RUNNING_TOOLTIP"] = "饱腹：还能工作 {Fed} 秒",
             ["HOLOGRAM.BEST_ATTRIBUTE"] = "大肥鱼（取复制人最高值）",
             ["HOLOGRAM.READY"] = "大肥鱼：待命",
-            ["HOLOGRAM.READY_TOOLTIP"] = "有数据磁盘时由大肥鱼操作，复制人不用来，还剩 {Disks} 张。",
+            ["HOLOGRAM.READY_TOOLTIP"] = "饱腹：还能工作 {Fed} 秒",
+            ["RELAY.NAME"] = "远程信号中继器",
+            ["RELAY.DESC"] = "让附近星球上的远程控制器能用这里的远程作业坞。",
+            ["RELAY.EFFECT"] = "星图上 5 格以内的星球上的远程控制器，可以使用这颗星球上的远程作业坞。\n\n需要通电，头顶要能看见太空（火箭舱内永远算看得见）。",
+            ["UI.LIST_HEADER_ALL"] = "作业坞（{Checked} / {Count}）",
+            ["UI.LIST_HEADER_AUTO_ALL"] = "作业坞（{Count}）",
+            ["UI.GROUP_HOME"] = "{World}",
+            ["UI.GROUP_REMOTE"] = "{World}",
+            ["UI.GROUP_COUNT"] = "{Count} 个作业坞",
+            ["UI.GROUP_WAITING"] = "{Tasks} 个有活要做",
+            ["UI.GROUP_EMPTY"] = "没有作业坞",
+            ["UI.LINK_ONLINE"] = "中继器在线",
+            ["UI.LINK_OFFLINE"] = "中继器离线",
+            ["UI.LINK_NO_SKY"] = "中继器看不见太空",
+            ["UI.LINK_OUT_OF_RANGE"] = "超出范围",
+            ["UI.TIP_GROUP_HOME"] = "控制器所在星球的作业坞。优先级相同时先派这里的活。",
+            ["UI.TIP_GROUP_REMOTE"] = "大肥鱼在这颗星球干活，饿得快一倍。",
             ["HOLOGRAM.NO_DISKS"] = "大肥鱼：缺少大白饭",
             ["HOLOGRAM.NO_DISKS_TOOLTIP"] = "没有数据磁盘了，复制人照常来操作。",
             ["DOCK_STATUS.NAME"] = "正被操控：{Controller}",
@@ -222,6 +267,7 @@ namespace MultiDockController
             Apply(typeof(OPTIONS), "OPTIONS.");
             Apply(typeof(HOLOGRAM), "HOLOGRAM.");
             Apply(typeof(DOCK_STATUS), "DOCK_STATUS.");
+            Apply(typeof(RELAY), "RELAY.");
             Apply(typeof(TECH), "TECH.");
         }
 

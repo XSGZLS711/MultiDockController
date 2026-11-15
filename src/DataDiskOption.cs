@@ -14,6 +14,9 @@ namespace MultiDockController
         /// <summary>#29 起固定：控制器本身不吃磁盘（不再是选项）。</summary>
         public static bool Disabled => true;
 
+        /// <summary>#65：控制器里最多存多少张数据磁盘（原版 10）。</summary>
+        public const float DiskCapacity = 20f;
+
         /// <summary>在 RemoteWorkTerminalConfig.DoPostConfigureComplete 之后调用（建筑定义，只在启动时生效）。</summary>
         public static void StripFromPrefab(GameObject go)
         {
@@ -26,6 +29,16 @@ namespace MultiDockController
             if (!HologramOperator.Enabled)
             {
                 DestroyIfPresent<ManualDeliveryKG>(go);
+            }
+            else
+            {
+                // #65：大肥鱼一顿吃 4 张，原版只存 10 张不够看：改成存 20 张，少于 10 张时叫人送。
+                ManualDeliveryKG delivery = go.GetComponent<ManualDeliveryKG>();
+                if (delivery != null)
+                {
+                    delivery.capacity = DiskCapacity;
+                    delivery.refillMass = DiskCapacity * 0.5f;
+                }
             }
             DestroyIfPresent<ElementConverterOperationalRequirement>(go);
             DestroyIfPresent<ElementConverter>(go);
