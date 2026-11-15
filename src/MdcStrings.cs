@@ -123,7 +123,7 @@ namespace MultiDockController
         {
             public static LocString NAME = "Signal Relay Station";
             public static LocString DESC = "Lets Remote Controllers on nearby planetoids reach the Remote Worker Docks here.";
-            public static LocString EFFECT = "Remote Controllers within 5 starmap tiles can use the Remote Worker Docks on this planetoid.\n\nNeeds power and a clear view of space (always counts as clear inside a rocket).";
+            public static LocString EFFECT = "Lets <link=\"REMOTEWORKTERMINAL\">Remote Controllers</link> on other planetoids within 5 starmap tiles operate the <link=\"REMOTEWORKERDOCK\">Remote Worker Docks</link> on this planetoid.\n\nBuilding must be exposed to space to function.";
         }
 
         public static class DOCK_STATUS
@@ -200,7 +200,7 @@ namespace MultiDockController
             ["HOLOGRAM.READY_TOOLTIP"] = "饱腹：还能工作 {Fed} 秒",
             ["RELAY.NAME"] = "信号中转站",
             ["RELAY.DESC"] = "让附近星球上的远程控制器能用这里的远程作业坞。",
-            ["RELAY.EFFECT"] = "星图上 5 格以内的星球上的远程控制器，可以使用这颗星球上的远程作业坞。\n\n需要通电，头顶要能看见太空（火箭舱内永远算看得见）。",
+            ["RELAY.EFFECT"] = "让星图上 5 格以内其他星球的<link=\"REMOTEWORKTERMINAL\">远程控制器</link>，可以跨星球操作这颗星球上的<link=\"REMOTEWORKERDOCK\">远程作业坞</link>。\n\n建筑必须暴露在太空中才能运作。",
             ["UI.LIST_HEADER_ALL"] = "作业坞（{Checked} / {Count}）",
             ["UI.LIST_HEADER_AUTO_ALL"] = "作业坞（{Count}）",
             ["UI.GROUP_HOME"] = "{World}",
