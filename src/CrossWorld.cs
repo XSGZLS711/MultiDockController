@@ -25,7 +25,7 @@ namespace MultiDockController
             Offline,
             /// <summary>中继器头顶看不见太空。</summary>
             NoSky,
-            /// <summary>太远（火箭飞远了也算）。</summary>
+            /// <summary>太远：直接够不着，也没有别的中转站能接力过来（火箭飞远了也算）。</summary>
             OutOfRange,
         }
 
@@ -104,8 +104,8 @@ namespace MultiDockController
             {
                 return cached.Links;
             }
+            // 每颗造了中转站的外星取最好的那台：能用（Online）、断电（Offline）还是看不见太空（NoSky）。
             List<Link> links = new List<Link>();
-            AxialI homeLocation = WorldLocation(home);
             foreach (RemoteSignalRelay relay in RemoteSignalRelay.All)
             {
                 if (relay == null)
@@ -117,7 +117,7 @@ namespace MultiDockController
                 {
                     continue;
                 }
-                LinkState state = relay.State(homeLocation);
+                LinkState state = relay.Status();
                 int i = links.FindIndex(l => l.WorldId == world);
                 if (i < 0)
                 {
@@ -126,6 +126,40 @@ namespace MultiDockController
                 else if (state < links[i].State)
                 {
                     links[i] = new Link { WorldId = world, State = state };
+                }
+            }
+            // 接力：信号从控制器所在的星球出发，每一跳不超过 RANGE 格，落脚点必须是有中转站在运行的星球或火箭。
+            // 所以相距 9 格的两颗星球，中间停一艘造了中转站的火箭就能连上。一圈圈往外扩，直到没有新的星球连上。
+            List<AxialI> reached = new List<AxialI> { WorldLocation(home) };
+            bool[] linked = new bool[links.Count];
+            bool grew = true;
+            while (grew)
+            {
+                grew = false;
+                for (int i = 0; i < links.Count; i++)
+                {
+                    if (linked[i] || links[i].State != LinkState.Online)
+                    {
+                        continue;
+                    }
+                    AxialI at = WorldLocation(links[i].WorldId);
+                    foreach (AxialI from in reached)
+                    {
+                        if (AxialUtil.GetDistance(from, at) <= LogicBroadcaster.RANGE)
+                        {
+                            linked[i] = true;
+                            reached.Add(at);
+                            grew = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            for (int i = 0; i < links.Count; i++)
+            {
+                if (!linked[i] && links[i].State == LinkState.Online)
+                {
+                    links[i] = new Link { WorldId = links[i].WorldId, State = LinkState.OutOfRange };
                 }
             }
             links.Sort((a, b) => a.WorldId.CompareTo(b.WorldId));
@@ -296,22 +330,14 @@ namespace MultiDockController
             }
         }
 
-        /// <summary>对某个控制器所在的星球（位置 home）来说，这台中转站的状态。</summary>
-        public CrossWorld.LinkState State(AxialI home)
+        /// <summary>这台中转站自己的状态（不管远近；够不够得着由 CrossWorld.Links 按接力来算）。</summary>
+        public CrossWorld.LinkState Status()
         {
             if (!spaceVisible)
             {
                 return CrossWorld.LinkState.NoSky;
             }
-            if (!operational.IsOperational)
-            {
-                return CrossWorld.LinkState.Offline;
-            }
-            if (AxialUtil.GetDistance(home, gameObject.GetMyWorldLocation()) > LogicBroadcaster.RANGE)
-            {
-                return CrossWorld.LinkState.OutOfRange;
-            }
-            return CrossWorld.LinkState.Online;
+            return operational.IsOperational ? CrossWorld.LinkState.Online : CrossWorld.LinkState.Offline;
         }
 
         private void OnOperationalChanged(object _)

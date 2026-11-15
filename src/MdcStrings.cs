@@ -123,7 +123,7 @@ namespace MultiDockController
         {
             public static LocString NAME = "Signal Relay Station";
             public static LocString DESC = "Lets Remote Controllers on nearby planetoids reach the Remote Worker Docks here.";
-            public static LocString EFFECT = "Lets <link=\"REMOTEWORKTERMINAL\">Remote Controllers</link> on other planetoids within 5 starmap tiles operate the <link=\"REMOTEWORKERDOCK\">Remote Worker Docks</link> on this planetoid.\n\nBuilding must be exposed to space to function.";
+            public static LocString EFFECT = "Lets <link=\"REMOTEWORKTERMINAL\">Remote Controllers</link> on other planetoids within 5 starmap tiles operate the <link=\"REMOTEWORKERDOCK\">Remote Worker Docks</link> on this planetoid. Stations pass the signal on to each other, so a rocket carrying one can bridge two planetoids that are too far apart.\n\nBuilding must be exposed to space to function.";
         }
 
         public static class DOCK_STATUS
@@ -200,7 +200,7 @@ namespace MultiDockController
             ["HOLOGRAM.READY_TOOLTIP"] = "饱腹：还能工作 {Fed} 秒",
             ["RELAY.NAME"] = "信号中转站",
             ["RELAY.DESC"] = "让附近星球上的远程控制器能用这里的远程作业坞。",
-            ["RELAY.EFFECT"] = "让星图上 5 格以内其他星球的<link=\"REMOTEWORKTERMINAL\">远程控制器</link>，可以跨星球操作这颗星球上的<link=\"REMOTEWORKERDOCK\">远程作业坞</link>。\n\n建筑必须暴露在太空中才能运作。",
+            ["RELAY.EFFECT"] = "让星图上 5 格以内其他星球的<link=\"REMOTEWORKTERMINAL\">远程控制器</link>，可以跨星球操作这颗星球上的<link=\"REMOTEWORKERDOCK\">远程作业坞</link>。中转站之间可以接力，两颗星球离得太远时，在中间停一艘造了中转站的火箭就能连上。\n\n建筑必须暴露在太空中才能运作。",
             ["UI.LIST_HEADER_ALL"] = "作业坞（{Checked} / {Count}）",
             ["UI.LIST_HEADER_AUTO_ALL"] = "作业坞（{Count}）",
             ["UI.GROUP_HOME"] = "{World}",
