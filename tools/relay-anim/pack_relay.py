@@ -21,7 +21,11 @@ import kanim_render as KR
 NAME = 'rcplus_signal_relay'
 OX, OY = 100.0, 300.0   # 画图坐标里建筑底边正中
 K = 2.0                  # 画图 1 格 = 100，游戏里 1 格 = 200 个动画单位
-UI_H = 280               # 建造菜单图标的高（像素）。游戏按图标的像素大小除以 4 来摆，原版图标大多 200 像素上下，太大就会撑出格子
+# 建造菜单图标的大小。游戏摆图标用的是 ui 部件外框的宽高（动画单位）除以 4，和贴图有多少像素无关
+# （Def.GetSpriteFromKAnimFile 按外框算 pixelsPerUnit，PlanBuildingToggle 再 SetNativeSize 后除以 4）。
+# 原版图标的外框大多 230–300 个单位；塔是竖长的，取 380 高，格子里上下都留得出边。
+UI_UNITS = 380
+UI_H = 320               # 图标贴图的高（像素），只影响清晰度
 
 
 def write_anim(anims, symbol_names, version=5):
@@ -91,8 +95,11 @@ def main(symdir, animjson, dst, bpdir=None):
 
     one = lambda name: [a for a in data['anims'] if a['name'] == name][0]['frames'][0]
     # 建造菜单的图标：游戏从 build 里名叫 ui 的部件取第 0 帧当图标（不是播 ui 动画），所以把 ui 那一帧整个画成一张图，
-    # 再缩到 UI_H 高（外框不变，只是贴图小了）。
+    # 外框缩到 UI_UNITS 高（这才是游戏里图标的大小），贴图缩到 UI_H 高。
     ui_img, ui_frame = flat(one('ui'))
+    k = UI_UNITS / ui_frame['h']
+    print(f"ui 外框 {ui_frame['w']:.0f}x{ui_frame['h']:.0f} -> {ui_frame['w'] * k:.0f}x{UI_UNITS}")
+    ui_frame = dict(ui_frame, x=ui_frame['x'] * k, y=ui_frame['y'] * k, w=ui_frame['w'] * k, h=ui_frame['h'] * k)
     ui_img = ui_img.resize((max(1, round(ui_img.width * UI_H / ui_img.height)), UI_H), Image.LANCZOS)
     # 放置预览 / 等待建造（place）：蓝图形态的线稿，同样画成一张图。
     bp = []
@@ -104,7 +111,7 @@ def main(symdir, animjson, dst, bpdir=None):
     flats = [('ui', ui_img, ui_frame), ('place', place_img, place_frame)]
     imgs += [im for _, im, _ in flats]
 
-    W, H, pos = pack([im.size for im in imgs])
+    W, H, pos = pack([im.size for im in imgs], widths=(1024, 2048, 4096))   # 不用 512 宽：会排成又窄又长的一条
     atlas = np.zeros((H, W, 4), np.uint8)
     for im, (x, y) in zip(imgs, pos):
         atlas[y:y + im.height, x:x + im.width] = np.asarray(im)

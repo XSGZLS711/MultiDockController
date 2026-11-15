@@ -47,7 +47,7 @@ python3 check_kanim.py ../../anim/assets /tmp/relay/kcheck.png off:0,on:30,worki
 | `nosky_pst` | 14 | 重新看见太空：回到待命 |
 | `nosky_off` | 36 | 看不见太空时断电：红灯闪两下灭，灯球缩回，垂着的光环掉回底座 |
 | `place` | 1 | 放置预览 / 等待建造：蓝图形态的线稿（`art.mjs` 的 `blueprint()` 把画好的部件换成浅灰蓝线稿） |
-| `ui` | 1 | 建造菜单图标（贴图缩到 280 像素高：游戏按图标像素大小除以 4 来摆，太大会撑出格子） |
+| `ui` | 1 | 建造菜单图标（`ui` 部件的外框缩到 380 个单位高：游戏按外框的宽高除以 4 来摆图标，和贴图像素无关，太大会撑出格子） |
 
 状态怎么接：`off ─on_pre→ on ─on_pst→ off`，`on ─working_pre→ working_loop ─working_pst→ on`，
 `on ─nosky_pre→ nosky ─nosky_pst→ on`。别的切换都经过 `on`。

@@ -84,11 +84,11 @@ def write_anim(anims, symbol_names, version=5, counts=True):
     return b''.join(out)
 
 
-def pack(sizes):
+def pack(sizes, widths=(512, 1024, 2048, 3072, 4096)):
     """货架式装箱。sizes: [(w, h)] → (W, H, [(x, y)])。挑总面积最小、两边都不超 MAXSIDE 的宽度。"""
     order = sorted(range(len(sizes)), key=lambda i: (-sizes[i][1], -sizes[i][0]))
     best = None
-    for W in (512, 1024, 2048, 3072, 4096):
+    for W in widths:
         if max(w for w, _ in sizes) + GAP * 2 > W:
             continue
         pos = [None] * len(sizes)
