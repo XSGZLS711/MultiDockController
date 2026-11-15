@@ -417,7 +417,7 @@ namespace MultiDockController
 
     /// <summary>
     /// #65 信号中转站（存档里的 ID 还是 RCPlusRemoteRelay）。#69 起有自己的外观：信标塔，2 格宽 3 格高，
-    /// 精炼金属 200 kg，耗电 120 W，带一个自动化输入口。只在眼冒金星 DLC 下出现。
+    /// 精炼金属 200 kg，耗电 120 W，带一个自动化输入口。要同时开着眼冒金星和仿生增强包才出现。
     /// </summary>
     public sealed class RemoteSignalRelayConfig : IBuildingConfig
     {
@@ -432,9 +432,15 @@ namespace MultiDockController
 
         public const int Height = 3;
 
+        /// <summary>
+        /// 要眼冒金星（才有别的星球）和仿生增强包（才有远程控制器和作业坞）。研究界面图标左上角的角标颜色
+        /// 取这个数组的最后一项（ResearchEntry），所以仿生增强包放最后，角标和远程控制器、作业坞一样是紫色。
+        /// </summary>
+        private static readonly string[] RequiredDlc = { DlcManager.EXPANSION1_ID, DlcManager.DLC3_ID };
+
         public override string[] GetRequiredDlcIds()
         {
-            return DlcManager.EXPANSION1;
+            return RequiredDlc;
         }
 
         public override BuildingDef CreateBuildingDef()
@@ -485,9 +491,9 @@ namespace MultiDockController
         /// <summary>建筑名字在建 BuildingDef 时就读，所以在 LoadGeneratedBuildings 之前登记，顺便加进建造菜单。</summary>
         public static void Register()
         {
-            if (!DlcManager.IsExpansion1Active())
+            if (!DlcManager.IsExpansion1Active() || !DlcManager.IsContentSubscribed(DlcManager.DLC3_ID))
             {
-                // 基础版没有这个建筑，建造菜单里也不放。
+                // 没有眼冒金星或没有仿生增强包就没有这个建筑，建造菜单里也不放。
                 return;
             }
             MdcStrings.EnsureLanguage();
@@ -495,7 +501,9 @@ namespace MultiDockController
             Strings.Add(root + "NAME", STRINGS.UI.FormatAsLink(MdcStrings.RELAY.NAME, ID));
             Strings.Add(root + "DESC", MdcStrings.RELAY.DESC);
             Strings.Add(root + "EFFECT", MdcStrings.RELAY.EFFECT);
-            ModUtil.AddBuildingToPlanScreen("Automation", ID, "transmissions", "LogicInterasteroidReceiver");
+            // 建造菜单：「站台」(Equipment) 里「operations」那一组，紧跟在原版远程作业坞后面。
+            ModUtil.AddBuildingToPlanScreen("Equipment", ID, "operations", RemoteWorkerDockConfig.ID);
+            RelaySounds.Install();
         }
 
         /// <summary>挂进本模组的「远程控制」科技（和远程控制器、远程作业坞一起解锁）。要在 RemoteControlTech.CreateTech 之后调。</summary>
@@ -505,6 +513,109 @@ namespace MultiDockController
             if (tech != null && !tech.unlockedItemIDs.Contains(ID))
             {
                 tech.unlockedItemIDs.Add(ID);
+            }
+        }
+    }
+
+    /// <summary>
+    /// #69 信号中转站的音效：借原版太空扫描仪（meteor_detector_kanim）的。
+    ///
+    /// 原版建筑的音效不写在代码里，而是一张表（GameAudioSheets）：「哪个动画文件的哪段动画播到第几帧，放哪个声音」，
+    /// 游戏播动画时按「文件名.动画名」去表里查（AnimEventManager.PlayAnim）。镜头离得远听不见、暂停不响、
+    /// 循环音在动画换段时停掉，都是那套系统自带的。所以这里不自己放声音，只把太空扫描仪那几行按对应的动画段
+    /// 抄一份到中转站名下。思路同 PLib 的 PGameUtils.CopySoundsToAnim（Sgt_Imalas 的 UtilLibs 里也有一份）；
+    /// 没直接调它，是因为它只会抄同名的动画段，而中转站的「中转中」叫 working_*、扫描仪的叫 detect_*，
+    /// 两边每段的帧数也不一样，要把帧号换算一下。
+    /// </summary>
+    internal static class RelaySounds
+    {
+        private const string Source = "meteor_detector_kanim";
+
+        private const string Target = "rcplus_signal_relay_kanim";
+
+        /// <summary>中转站的动画段、它有几帧、循环不循环、借太空扫描仪的哪一段。</summary>
+        private static readonly (string anim, int frames, bool loop, string from)[] Clips =
+        {
+            ("on_pre", 50, false, "on_pre"),
+            ("on", 60, true, "on"),
+            ("on_pst", 42, false, "on_pst"),
+            ("nosky_off", 36, false, "on_pst"),
+            ("working_pre", 18, false, "detect_pre"),
+            ("working_loop", 48, true, "detect_loop"),
+            ("working_pst", 26, false, "detect_pst"),
+        };
+
+        private static bool installed;
+
+        /// <summary>要在 GameAudioSheets.Initialize 之后调（Assets.OnPrefabInit 里它排在建筑登记前面）。</summary>
+        public static void Install()
+        {
+            if (installed)
+            {
+                return;
+            }
+            installed = true;
+            try
+            {
+                GameAudioSheets sheets = GameAudioSheets.Get();
+                System.Reflection.MethodInfo create = AccessTools.Method(typeof(AudioSheets), "CreateSound");
+                if (sheets == null || create == null)
+                {
+                    Debug.LogWarning("[RemoteControllerPlus] relay sounds: audio sheets not available, the relay stays silent");
+                    return;
+                }
+                List<string> copied = new List<string>();
+                foreach (AudioSheet sheet in sheets.sheets)
+                {
+                    if (sheet.soundInfos == null)
+                    {
+                        continue;
+                    }
+                    foreach (AudioSheet.SoundInfo row in sheet.soundInfos)
+                    {
+                        if (row.File != Source || !DlcManager.IsContentSubscribed(row.RequiredDlcId))
+                        {
+                            continue;
+                        }
+                        string type = string.IsNullOrEmpty(row.Type) ? sheet.defaultType : row.Type;
+                        foreach ((string anim, int frames, bool loop, string from) in Clips)
+                        {
+                            if (from != row.Anim)
+                            {
+                                continue;
+                            }
+                            foreach ((string sound, int frame) in Sounds(row))
+                            {
+                                // 两边动画长短不一样：循环段把帧号折回这一圈里（节奏照旧），过渡段超出去的压到最后一帧。
+                                int at = loop ? frame % frames : System.Math.Min(frame, frames - 1);
+                                create.Invoke(sheets, new object[] { Target, anim, type, row.MinInterval, sound, at, row.RequiredDlcId });
+                                copied.Add(anim + ":" + sound + "@" + at + (at != frame ? "(" + frame + ")" : "") + "[" + type + "]");
+                            }
+                        }
+                    }
+                }
+                Debug.Log("[RemoteControllerPlus] relay sounds from " + Source + ": " + (copied.Count == 0 ? "none found" : string.Join(", ", copied)));
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("[RemoteControllerPlus] relay sounds failed, the relay stays silent: " + e);
+            }
+        }
+
+        private static IEnumerable<(string sound, int frame)> Sounds(AudioSheet.SoundInfo row)
+        {
+            (string, int)[] all =
+            {
+                (row.Name0, row.Frame0), (row.Name1, row.Frame1), (row.Name2, row.Frame2), (row.Name3, row.Frame3),
+                (row.Name4, row.Frame4), (row.Name5, row.Frame5), (row.Name6, row.Frame6), (row.Name7, row.Frame7),
+                (row.Name8, row.Frame8), (row.Name9, row.Frame9), (row.Name10, row.Frame10), (row.Name11, row.Frame11),
+            };
+            foreach ((string sound, int frame) in all)
+            {
+                if (!string.IsNullOrEmpty(sound))
+                {
+                    yield return (sound, frame);
+                }
             }
         }
     }
