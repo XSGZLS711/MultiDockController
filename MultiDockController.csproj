@@ -12,6 +12,8 @@
     <GameManagedDir Condition="'$(GameManagedDir)' == ''">E:\steam\steamapps\common\OxygenNotIncluded\OxygenNotIncluded_Data\Managed</GameManagedDir>
     <!-- 编译结果拷到这个 Dev 目录（远程控制器 Plus 开发版），不碰原来的 Dev\MultiDockController 和 MultiDockController_v2 -->
     <ModDeployDir Condition="'$(ModDeployDir)' == ''">G:\Documents\Klei\OxygenNotIncluded\mods\Dev\RemoteControllerPlus_dev</ModDeployDir>
+    <!-- #67：-p:RcpPerf=true 编出带找活开销统计的测试版（每 30 秒往日志记一行，见 src/PollStats.cs）；正式版不要带 -->
+    <DefineConstants Condition="'$(RcpPerf)' == 'true'">$(DefineConstants);RCP_PERF</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
@@ -21,6 +23,7 @@
     <Reference Include="UnityEngine"><HintPath>$(GameManagedDir)\UnityEngine.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(GameManagedDir)\UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.UI"><HintPath>$(GameManagedDir)\UnityEngine.UI.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.UIModule"><HintPath>$(GameManagedDir)\UnityEngine.UIModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Unity.TextMeshPro"><HintPath>$(GameManagedDir)\Unity.TextMeshPro.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(GameManagedDir)\UnityEngine.TextRenderingModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Newtonsoft.Json"><HintPath>$(GameManagedDir)\Newtonsoft.Json.dll</HintPath><Private>false</Private></Reference>

@@ -225,7 +225,11 @@ namespace MultiDockController
     {
         private static void Prefix() => RemoteControlTech.RegisterStrings();
 
-        private static void Postfix(Database.Techs __instance) => RemoteControlTech.CreateTech(__instance);
+        private static void Postfix(Database.Techs __instance)
+        {
+            RemoteControlTech.CreateTech(__instance);
+            RemoteSignalRelayConfig.AddToTech(__instance);
+        }
     }
 
     [HarmonyPatch(typeof(Research), "OnDeserialized")]

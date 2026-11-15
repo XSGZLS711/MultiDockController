@@ -19,6 +19,7 @@ namespace MultiDockController
     /// <summary>
     /// 「作业坞大池子」的计算：列出本星球的坞、判断状态、找每个坞最该做的活、挑目标坞。
     /// 全部在主线程（Sim1000ms / 侧边栏）里调用，只读原版状态，不改任何东西。
+    /// #67：「每个坞最该做的活」不在 Evaluate 里算，谁用到谁才问（Entry.HasTopTask），一轮里每个坞最多扫一次。
     /// </summary>
     public static class DockPool
     {
@@ -29,18 +30,61 @@ namespace MultiDockController
             public bool Allowed;
             public bool Checked;
             public bool IsCurrent;
-            /// <summary>这个坞现在能做、优先级最高的活（不管坞的状态，列表里显示用）。</summary>
-            public bool HasTopTask;
-            public Chore.Precondition.Context TopTask;
-            /// <summary>可以作为本控制器的候选：允许 + 空闲 + 有活。</summary>
-            public bool HasWork;
-            public Chore.Precondition.Context Best;
             public int WorldIndex;
+            /// <summary>#65：坞在哪颗星球；Remote = 不在控制器这颗星球上（经中继器连着）。</summary>
+            public int WorldId;
+            public bool Remote;
+
+            // #67：「最该做的活」用到时才去问（见 DockPool.TopTask），问过就记在这条里，这份快照里不再变。
+            private bool asked;
+            private bool found;
+            private Chore.Precondition.Context top;
+
+            /// <summary>可以作为本控制器的候选：允许 + 空闲。</summary>
+            public bool Candidate => Allowed && State == DockState.Idle;
+
+            /// <summary>这个坞现在能做、优先级最高的活（不管坞的状态，列表里显示用）。</summary>
+            public bool HasTopTask
+            {
+                get
+                {
+                    Ask();
+                    return found;
+                }
+            }
+
+            public Chore.Precondition.Context TopTask
+            {
+                get
+                {
+                    Ask();
+                    return top;
+                }
+            }
+
+            /// <summary>候选坞并且有活。不是候选的坞不会去问。</summary>
+            public bool HasWork => Candidate && HasTopTask;
+
+            /// <summary>HasWork 为 true 时才有意义。</summary>
+            public Chore.Precondition.Context Best => TopTask;
+
+            private void Ask()
+            {
+                if (asked)
+                {
+                    return;
+                }
+                asked = true;
+                found = DockPool.TopTask(Dock, out top);
+            }
         }
 
         public sealed class Snapshot
         {
             public readonly List<Entry> Entries = new List<Entry>();
+            /// <summary>#65：控制器所在的星球，和造了中继器的外星（含离线的，面板分组用）。</summary>
+            public int HomeWorldId;
+            public List<CrossWorld.Link> Links = new List<CrossWorld.Link>();
             public bool SessionActive;
             public bool Restricted;
             /// <summary>本次选中的有活的坞；没有可做的活时为 null。</summary>
@@ -50,18 +94,31 @@ namespace MultiDockController
             /// <summary>侧边栏状态区：标题、说明、模式行。</summary>
             public string StatusTitle = "";
             public string StatusDetail = "";
+            /// <summary>
+            /// 状态区说的那件活的优先级（正在做的，或待命时下一项的）。面板把它画成原版的优先级图标，
+            /// 这时说明文字用 StatusDetailShort（不带「优先级 N」）。
+            /// </summary>
+            public bool HasStatusPriority;
+            public PrioritySetting StatusPriority;
+            public string StatusDetailShort = "";
             /// <summary>当前远程任务进度 0~1；没有在干活时为 -1（进度条隐藏）。</summary>
             public float Progress = -1f;
             /// <summary>不截断名字的完整版本，放悬停提示。</summary>
             public string StatusTitleFull = "";
             public string StatusDetailFull = "";
             public string ModeLine = "";
+            /// <summary>侧边栏的文字和进度算过没有。面板没开时不算（每秒拼几行没人看的字），打开时再补。</summary>
+            public bool PanelBuilt;
 
             public string Signature()
             {
                 StringBuilder sb = new StringBuilder(StatusTitle).Append('|').Append(StatusDetail).Append('|').Append(ModeLine)
                     .Append('|').Append(Progress < 0f ? -1 : (int)(Progress * 50f));
                 sb.Append('|').Append(Restricted ? 1 : 0);
+                foreach (CrossWorld.Link l in Links)
+                {
+                    sb.Append('|').Append('w').Append(l.WorldId).Append(':').Append((int)l.State);
+                }
                 foreach (Entry e in Entries)
                 {
                     sb.Append('|').Append(e.Dock.GetInstanceID()).Append(':').Append((int)e.State)
@@ -74,7 +131,8 @@ namespace MultiDockController
 
         public static List<RemoteWorkerDock> WorldDocks(RemoteWorkTerminal terminal)
         {
-            return global::Components.RemoteWorkerDocks.GetItems(terminal.GetMyWorldId());
+            // #65：本星球的坞在前，后面是经中继器连上的外星的坞。
+            return CrossWorld.Docks(terminal);
         }
 
         public static Snapshot Evaluate(MultiDockControllerComponent owner)
@@ -82,6 +140,8 @@ namespace MultiDockController
             RemoteWorkTerminal terminal = owner.Terminal;
             Snapshot snap = new Snapshot { Restricted = owner.restrictToSelected };
             snap.SessionActive = IsSessionActive(terminal);
+            snap.HomeWorldId = terminal.GetMyWorldId();
+            snap.Links = CrossWorld.Links(terminal);
 
             List<RemoteWorkerDock> docks = WorldDocks(terminal);
             for (int i = 0; i < docks.Count; i++)
@@ -98,22 +158,19 @@ namespace MultiDockController
                     Allowed = owner.IsAllowed(dock),
                     Checked = owner.IsChecked(dock),
                     IsCurrent = dock == terminal.CurrentDock,
+                    WorldId = dock.GetMyWorldId(),
                 };
+                e.Remote = e.WorldId != snap.HomeWorldId;
                 e.State = StateOf(owner, terminal, dock, e.IsCurrent);
-                if (TopTaskCached(dock, out Chore.Precondition.Context best))
-                {
-                    e.HasTopTask = true;
-                    e.TopTask = best;
-                    if (e.Allowed && e.State == DockState.Idle)
-                    {
-                        e.HasWork = true;
-                        e.Best = best;
-                    }
-                }
+                // #67：这里不找活。谁用到（选坞、面板、大肥鱼排下一单）谁才问，见 Entry.HasTopTask。
+                PollStats.OldLogicWouldScan(dock);
                 snap.Entries.Add(e);
             }
             snap.StatusText = BuildStatus(terminal, snap);
-            BuildPanel(terminal, snap);
+            if (owner.UiOpen)
+            {
+                BuildPanel(terminal, snap);
+            }
             return snap;
         }
 
@@ -161,28 +218,62 @@ namespace MultiDockController
 
         private struct TopTaskEntry
         {
-            public int Frame;
             public bool Found;
             public Chore.Precondition.Context Best;
         }
 
-        /// <summary>每个坞「最该做的活」按帧缓存：同一帧里所有控制器共用一次扫描（结果和是哪个控制器无关）。</summary>
-        private static readonly Dictionary<RemoteWorkerDock, TopTaskEntry> TopTaskCache = new Dictionary<RemoteWorkerDock, TopTaskEntry>();
+        /// <summary>
+        /// #67：这一轮里每个坞「最该做的活」。结果和是哪个控制器问的无关，所以所有控制器、大肥鱼、面板共用。
+        /// 一轮 = 控制器的一次每秒计算，到下一次为止（见 BeginRound）。
+        /// </summary>
+        private static readonly Dictionary<RemoteWorkerDock, TopTaskEntry> RoundCache = new Dictionary<RemoteWorkerDock, TopTaskEntry>();
 
-        private static bool TopTaskCached(RemoteWorkerDock dock, out Chore.Precondition.Context best)
+        private static int roundFrame = -1;
+        private static float roundRealTime = -1f;
+
+        /// <summary>面板上的点击（勾选、切模式、折叠）在这么多秒（真实时间）内沿用这一轮的结果，不重新问。</summary>
+        private const float ClickReuseSeconds = 1f;
+
+        /// <summary>
+        /// 控制器每次计算前调。tick = 游戏的每秒计算：原版把同一种组件的 Sim1000ms 放在同一帧里跑
+        /// （SimAndRenderScheduler 按类型分桶，不开 load balance 时一个类型一个桶），所以所有控制器在同一帧，
+        /// 第一台开新一轮，后面的接着用。
+        /// tick = false 是面板上的点击（ReevaluateNow）：点击不改变坞有什么活，沿用这一轮；
+        /// 只有离这一轮开始超过 1 秒（真实时间，比如游戏暂停着）才重新问。
+        /// </summary>
+        public static void BeginRound(bool tick)
         {
             int frame = UnityEngine.Time.frameCount;
-            if (TopTaskCache.TryGetValue(dock, out TopTaskEntry cached) && cached.Frame == frame)
+            if (frame == roundFrame)
+            {
+                return;
+            }
+            float now = UnityEngine.Time.unscaledTime;
+            if (!tick && now >= roundRealTime && now - roundRealTime < ClickReuseSeconds)
+            {
+                return;
+            }
+            roundFrame = frame;
+            roundRealTime = now;
+            RoundCache.Clear();
+            PollStats.Flush(now);
+        }
+
+        /// <summary>这个坞这一轮「最该做的活」：这一轮里已经问过就直接用，没问过才扫一次。</summary>
+        public static bool TopTask(RemoteWorkerDock dock, out Chore.Precondition.Context best)
+        {
+            if (dock == null)
+            {
+                best = default;
+                return false;
+            }
+            if (RoundCache.TryGetValue(dock, out TopTaskEntry cached))
             {
                 best = cached.Best;
                 return cached.Found;
             }
-            if (TopTaskCache.Count > 256)
-            {
-                TopTaskCache.Clear();
-            }
             bool found = TryFindBest(dock, out best);
-            TopTaskCache[dock] = new TopTaskEntry { Frame = frame, Found = found, Best = best };
+            RoundCache[dock] = new TopTaskEntry { Found = found, Best = best };
             return found;
         }
 
@@ -198,6 +289,7 @@ namespace MultiDockController
             {
                 return false;
             }
+            PollStats.ScanBegin();
             ListPool<Chore.Precondition.Context, Entry>.PooledList succeeded = ListPool<Chore.Precondition.Context, Entry>.Allocate();
             ListPool<Chore.Precondition.Context, Entry>.PooledList failed = ListPool<Chore.Precondition.Context, Entry>.Allocate();
             dock.CollectChores(robot.ConsumerState, succeeded, null, failed, false);
@@ -216,6 +308,7 @@ namespace MultiDockController
             }
             succeeded.Recycle();
             failed.Recycle();
+            PollStats.ScanEnd();
             return found;
         }
 
@@ -241,6 +334,15 @@ namespace MultiDockController
                     continue;
                 }
                 int cmp = e.Best.CompareTo(pick.Best);
+                if (cmp == 0 && e.Remote != pick.Remote)
+                {
+                    // #65：优先级一样时先派本星球的活。
+                    if (pick.Remote)
+                    {
+                        pick = e;
+                    }
+                    continue;
+                }
                 if (cmp > 0 || (cmp == 0 && RotationOrder(e, roundRobinIndex, n) < RotationOrder(pick, roundRobinIndex, n)))
                 {
                     pick = e;
@@ -250,7 +352,9 @@ namespace MultiDockController
             if (pick != null)
             {
                 // 防抖：当前坞本身有活且不比最好的差，就不换（刚收工时除外，好让同优先级轮流）。
-                if (!rotate && current != null && current.HasWork && current.Best.CompareTo(pick.Best) >= 0)
+                // #65：当前坞在外星、而本星球有同样优先级的活时照样换回本星球。
+                if (!rotate && current != null && current.HasWork && current.Best.CompareTo(pick.Best) >= 0
+                    && !(current.Remote && !pick.Remote))
                 {
                     pick = current;
                 }
@@ -288,7 +392,7 @@ namespace MultiDockController
         }
 
         /// <summary>选坞之后重新算一遍状态文字（选坞会改 CurrentDock）。</summary>
-        public static void RefreshStatus(RemoteWorkTerminal terminal, Snapshot snap)
+        public static void RefreshStatus(RemoteWorkTerminal terminal, Snapshot snap, bool panel)
         {
             snap.SessionActive = IsSessionActive(terminal);
             foreach (Entry e in snap.Entries)
@@ -296,7 +400,10 @@ namespace MultiDockController
                 e.IsCurrent = e.Dock == terminal.CurrentDock;
             }
             snap.StatusText = BuildStatus(terminal, snap);
-            BuildPanel(terminal, snap);
+            if (panel)
+            {
+                BuildPanel(terminal, snap);
+            }
         }
 
         public static string PriorityText(PrioritySetting p)
@@ -309,8 +416,9 @@ namespace MultiDockController
         public static string TaskName(Chore chore) => chore?.choreType?.Name ?? "?";
 
         /// <summary>侧边栏状态区的三行文字：一份名字完整（悬停提示用），一份名字截断（面板里显示）。</summary>
-        private static void BuildPanel(RemoteWorkTerminal terminal, Snapshot snap)
+        public static void BuildPanel(RemoteWorkTerminal terminal, Snapshot snap)
         {
+            snap.PanelBuilt = true;
             BuildPanelTexts(terminal, snap, s => s);
             snap.StatusTitleFull = snap.StatusTitle;
             snap.StatusDetailFull = snap.StatusDetail;
@@ -360,6 +468,8 @@ namespace MultiDockController
                 ? ((string)MdcStrings.UI.MODE_LINE_RESTRICT).Replace("{Checked}", checkedCount.ToString()).Replace("{Count}", snap.Entries.Count.ToString())
                 : "";
 
+            snap.HasStatusPriority = false;
+            snap.StatusDetailShort = "";
             RemoteWorkerDock current = terminal.CurrentDock;
             if (current != null)
             {
@@ -374,6 +484,12 @@ namespace MultiDockController
                         : ((string)MdcStrings.UI.STATUS_WORKING_DETAIL)
                             .Replace("{Task}", name(TaskName(chore)))
                             .Replace("{Priority}", PriorityText(chore.masterPriority));
+                    if (chore != null)
+                    {
+                        snap.HasStatusPriority = true;
+                        snap.StatusPriority = chore.masterPriority;
+                        snap.StatusDetailShort = ((string)MdcStrings.UI.STATUS_WORKING_DETAIL_SHORT).Replace("{Task}", name(TaskName(chore)));
+                    }
                     return;
                 }
                 snap.StatusTitle = ((string)MdcStrings.UI.STATUS_STANDBY).Replace("{Dock}", dockName);
@@ -383,6 +499,12 @@ namespace MultiDockController
                         .Replace("{Task}", name(TaskName(cur.Best.chore)))
                         .Replace("{Priority}", PriorityText(cur.Best.masterPriority))
                     : "";
+                if (cur != null && cur.HasWork)
+                {
+                    snap.HasStatusPriority = true;
+                    snap.StatusPriority = cur.Best.masterPriority;
+                    snap.StatusDetailShort = ((string)MdcStrings.UI.STATUS_STANDBY_DETAIL_SHORT).Replace("{Task}", name(TaskName(cur.Best.chore)));
+                }
                 return;
             }
             if (allowedCount == 0)

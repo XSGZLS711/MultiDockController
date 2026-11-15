@@ -122,6 +122,10 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
    - 充电中：`!Available || RequiresMaintnence`（包括回坞、充电、排污、加油）
    - 空闲：以上都不是
 3. **按优先级找活**：只看「空闲」的坞。以坞里机器人的身份调原版 `dock.CollectChores(robot.ConsumerState, ...)`，在主线程跑，所有前置条件都会完整执行。取成功列表里 `CompareTo` 最大的上下文，作为这个坞的「最好的活」。这个比较规则和复制人自己挑活用的是同一套：优先级类别 → 个人优先级 → 优先级数值 → 任务类型 → 路程。
+   - **谁用到谁才问（#67）**：`DockPool.Evaluate` 只列坞、判状态，不找活。`Entry.HasTopTask / HasWork` 第一次被读到时才调 `DockPool.TopTask(dock)`。会读它的只有三处：选坞（控制器不在会话中时，只问「允许 + 空闲」的坞）、面板（开着的那台控制器把所有坞问全，列表要显示）、大肥鱼原地等下一单时（`HologramOperator.TryQueueNext`，看别的坞有没有同样或更高优先级的活）。所以控制器都在会话中、面板也没开时，一次都不扫。
+   - **一轮只扫一次**：结果和是哪台控制器问的无关，放在 `DockPool.RoundCache` 里所有控制器、大肥鱼、面板共用。一轮 = 控制器的一次 `Sim1000ms` 到下一次为止（`DockPool.BeginRound`）。原版 `SimAndRenderScheduler` 按组件类型分桶（`KMonoBehaviour.simRenderLoadBalance` 默认 false 时一个类型一个桶），所以所有控制器的 `Sim1000ms` 在同一帧里跑，第一台开新一轮。面板上的点击（`ReevaluateNow`）不开新一轮，除非离这一轮开始已经超过 1 秒真实时间（暂停时）。
+   - 大肥鱼开工、给原地等着的机器人排下一单时，对自己那个坞照旧现扫一次（`DockPool.TryFindBest`），因为马上要按结果派活。
+   - 测试版用 `-p:RcpPerf=true` 编译会每 30 秒往日志记一行找活开销（`PollStats`）。
 4. **选坞**：
    - 在所有有活的坞里取「最好的活」最高的那个。
    - **优先级一样时**：从 `roundRobinIndex` 开始，按坞列表顺序轮流。每次会话结束（`Workable.WorkableEvent.WorkStopped`），把下标推到刚用过的坞的下一个。
@@ -372,3 +376,27 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 - **文件**：`anim/assets/rcplus_jiujiu_*`，9 个 kanim（idle_a / idle_b / idle_c / eat / flow / work_a / work_b / work_c / mon），每个一张图集（mod 的多张图集按文件系统顺序对号，不同系统不保证；单张不超过 4096），合计约 4600 万像素。每帧是一整张画好的图，位置记在 symbol 帧的外框里，anim 里是单位矩阵。由 `tools/whale-vec/render.mjs game` + `pack_kanim.py` 生成（自己写 kanim 二进制，和 kanimal 的输出逐字节核对过），`check_kanim.py` 把 kanim 读回来和预览逐帧比较。
 - **头盔**：原版美术不进仓库。戴头盔的帧分两层（头盔下面 `jj`、头盔上面拉头盔的手 `jj_top`），中间夹 `helmet_int` / `spring2` 两个占位 symbol（透明、帧数和原版一样）；运行时用 `SymbolOverrideController` 换成 `anim_interacts_remote_terminal_kanim` 里的那两个 symbol，变换用的是原版的矩阵加上她头的位置修正。换不上只是没有头盔，日志里有一条警告。
 - **每个 kanim 一个特效 controller**（`FXHelpers.CreateEffect`，带头盔的用 `CreateEffectOverride`），层级 `BuildingUse`（和复制人操作时同一层：在控制器前面、前栏杆后面），`VisibilityType.OffscreenUpdate`（镜头不在也照常播完，流程靠「播完了」往下走；另有超时兜底。不能用 `Always`：它走不受暂停影响的时间，游戏暂停了她还在动）。换 controller 时旧的晚一帧再关，免得空一帧。
+
+### 7.7 #65 跨星球作业坞（眼冒金星）和饱腹值
+
+**原版事实**：控制器和坞之间没有按星球绑定。`RemoteWorkTerminal.CurrentDock` 只是一个 `Ref`；`RemoteChore` 的前置条件只看坞的状态；子活由 `dock.CollectChores` 用作业机自己的 `ConsumerState` 在坞那颗星球上收，作业机也在那边走。限制只在列表：`Components.RemoteWorkerDocks` 按 `WorldId` 分组。`pairedDockCells` 存的格子编号在眼冒金星里全局唯一，存档不用改。
+
+**做法**（`src/CrossWorld.cs`）：
+- `DockPool.WorldDocks` 改成 `CrossWorld.Docks`：本星球的坞在前，后面接上「有在线中继器」的外星的坞（按星球编号）。调度器、大肥鱼、速度恢复都走这一个入口。
+- 新建筑 `RCPlusRemoteRelay`（`RemoteSignalRelayConfig` + `RemoteSignalRelay`），照原版 `LogicInterasteroidSenderConfig` / `LogicBroadcaster`：同一个 kanim、同样的看天规则（`Grid.ExposedToSunlight > 0`，火箭舱内永远算看得见，看不见时用原版 `NoSurfaceSight` 状态并置 `Operational` 标志）、同样的距离规则（`AxialUtil.GetDistance(两颗星球的星图位置) <= LogicBroadcaster.RANGE`）。多了 60 W 耗电。`GetRequiredDlcIds = EXPANSION1`。
+- 科技：`Techs.Init` 后缀里加进原版 `AdvancedScanners`。建造菜单：`GeneratedBuildings.LoadGeneratedBuildings` 前缀（和 P22a 同一个补丁类）登记名字并 `ModUtil.AddBuildingToPlanScreen("Automation", …, "transmissions", "LogicInterasteroidReceiver")`。
+- `DockPool.PickTarget`：优先级相同且一个在本星球、一个在外星时选本星球；防抖也不会把控制器留在外星的同级活上。
+- 中继器断开：外星的坞从列表里消失，没有会话时调度器下一秒就换坞；大肥鱼正在操作的话 `HologramOperator.TickSession` 发现 `!CrossWorld.Connected` 立刻收工。复制人正在操作时让他把这一单做完。
+- 面板：`Snapshot.Links` 非空时 `SideScreenView` 在每组坞前插一行标题（复用原版行 prefab，不可点）。
+
+**饱腹值**（替代 7.5 里 #46 的按钟点三餐，`Meals` 已删）：`HologramOperator.fedSeconds`（`[Serialize]`）。`EatMeal` 加 `SecondsPerMeal × 吃的张数 / DisksPerMeal`（200 秒 / 4 张）；`TickSession` 里作业机有活在做（`!dock.OnRemoteWorkTick`）时每秒扣 1，坞在外星扣 `RemoteWorldBurnMultiplier`（2）。`Fed = fedSeconds > 0`；`CanOperate = HasDisks || Fed`。开工要 `Fed`；饿了且调度器挑到了活（`WorkWaiting = LastSnapshot.Pick != null`）时 `WhaleGirlView` 才去吃。手上的活不会因为饿而中断，欠的时间下一顿扣掉。旧字段 `lastMealSlot` 留着不用。
+
+**技能提示**（新补丁 `MinionResume.AnyMinionHasPerk` 后缀）：原版设备的「这颗星球没有人掌握对应技能」只数本星球的复制人。`HologramCoverage` 每秒算一次大肥鱼照看得到的星球（她接管的控制器所在星球 + 在线中继器连着的星球），这些星球上大肥鱼会的技能算「有人会」；集合变了就发原版的技能变化事件（-1523247426）让设备重算提示。`worldId < 0`（研究用的全局检查）不动。
+
+**磁盘容量**：`DataDiskOption.StripFromPrefab` 里把 `ManualDeliveryKG.capacity` 改成 20、`refillMass` 改成 10。
+
+**日志**：外星的连接或坞的状态变了，`MultiDockControllerComponent.LogRemoteDocks` 记一行 `cross-world: …`。
+**折叠**：星球分组默认都折叠；点开过的记在 `MultiDockControllerComponent.expandedWorlds`（`[Serialize]`），点分组标题切换。只有一颗星球时不分组，不受影响。
+**分组标题**（方案 C，贴近原版树形列表）：一行，箭头在最左，星球图标 + 名字，右边一个靠右的小标签（`RowSpec.SideText`，`SetSideText` 照文字栏再做一个）写「有活的 / 一共」，连不上时写原因。折叠和展开内容一样，所以行高不变。外星的连接状态画成星球图标右下角的小圆点（`RowSpec.Dot`，`RowDecor.ApplyDot`）。分组里的作业坞行左边空 10（`RowSpec.Indent`）；作业坞行第二行是状态标签 + 活的名字，优先级用 `PriorityArt` 的图标画在行右边。悬停提示：状态一句 + 饿得更快一句。
+**优先级图标**（`src/PriorityArt.cs`）：把原版 `PrioritizableRenderer` 用的贴图 `priority_overlay_atlas`（横 10 格：1–9 和「!」）切成 Sprite，状态区右边显示（`RowSpec.Badge`）；拿不到贴图时退回写「优先级 N」。
+**面板装饰**（`src/RowDecor.cs`）：勾选框、折叠箭头是代码画的小贴图（原版界面的深蓝灰），分组标题加一层浅底色；星球图标用 `ClusterGridEntity.GetUISprite()`（原版 `WorldSelector` 的取法）。标题上的勾选框挂 `Button`，点它整颗星球勾选（`SetChecked`），不触发标题行的折叠。重画时保存并放回 `ScrollRect.content.anchoredPosition.y`。
