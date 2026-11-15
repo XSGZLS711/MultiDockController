@@ -46,13 +46,18 @@ namespace MultiDockController
         private const string ArrowName = "MDC_Arrow";
         private const string ShadeName = "MDC_Shade";
         private const string BadgeName = "MDC_Badge";
+        private const string DotName = "MDC_Dot";
+        private const string DotFillName = "Fill";
+        /// <summary>图标角上的小圆点：外面一圈白边，里面是颜色。</summary>
+        private const float DotRingSize = 12f;
+        private const float DotFillSize = 8f;
 
         /// <summary>原版界面的深蓝灰。</summary>
         private static readonly Color Ink = new Color32(62, 67, 87, 255);
         private static readonly Color ShadeColor = new Color(0.24f, 0.26f, 0.34f, 0.13f);
 
         /// <summary>给一行设装饰。这些图都不接鼠标：点击由整行接，点在不在勾选框上用 PointerOnCheck 判断。</summary>
-        public static void Apply(GameObject row, Check check, Arrow arrow, bool shade, Sprite badge = null)
+        public static void Apply(GameObject row, Check check, Arrow arrow, bool shade, Sprite badge = null, Color? dot = null)
         {
             Transform line = Line(row);
             if (line == null)
@@ -98,6 +103,8 @@ namespace MultiDockController
                 badgeImage.raycastTarget = false;
             }
 
+            ApplyDot(row, dot);
+
             Transform shadeT = row.transform.Find(ShadeName);
             if (shadeT == null && shade)
             {
@@ -115,6 +122,86 @@ namespace MultiDockController
             {
                 shadeT.gameObject.SetActive(shade);
             }
+        }
+
+        /// <summary>图标右下角的小圆点（像头像角上的在线状态点）。挂在图标下面，不参与排版。</summary>
+        private static void ApplyDot(GameObject row, Color? dot)
+        {
+            HierarchyReferences refs = row.GetComponent<HierarchyReferences>();
+            Image icon = refs != null ? refs.GetReference<Image>("icon") : null;
+            if (icon == null)
+            {
+                return;
+            }
+            Transform ring = icon.transform.Find(DotName);
+            if (ring == null)
+            {
+                if (!dot.HasValue)
+                {
+                    return;
+                }
+                GameObject ringGo = new GameObject(DotName, typeof(RectTransform));
+                ringGo.transform.SetParent(icon.transform, false);
+                RectTransform rt = (RectTransform)ringGo.transform;
+                rt.anchorMin = new Vector2(1f, 0f);
+                rt.anchorMax = new Vector2(1f, 0f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.sizeDelta = new Vector2(DotRingSize, DotRingSize);
+                rt.anchoredPosition = new Vector2(-3f, 3f);
+                ringGo.AddComponent<LayoutElement>().ignoreLayout = true;
+                Image ringImage = ringGo.AddComponent<Image>();
+                ringImage.sprite = Circle();
+                ringImage.color = Color.white;
+                ringImage.raycastTarget = false;
+
+                GameObject fillGo = new GameObject(DotFillName, typeof(RectTransform));
+                fillGo.transform.SetParent(ringGo.transform, false);
+                ((RectTransform)fillGo.transform).sizeDelta = new Vector2(DotFillSize, DotFillSize);
+                Image fillImage = fillGo.AddComponent<Image>();
+                fillImage.sprite = Circle();
+                fillImage.raycastTarget = false;
+                ring = ringGo.transform;
+            }
+            if (ring.gameObject.activeSelf != dot.HasValue)
+            {
+                ring.gameObject.SetActive(dot.HasValue);
+            }
+            if (dot.HasValue)
+            {
+                ring.Find(DotFillName).GetComponent<Image>().color = dot.Value;
+            }
+        }
+
+        private static Sprite circle;
+
+        /// <summary>一个抗锯齿的白色圆（用的时候再上色）。</summary>
+        private static Sprite Circle()
+        {
+            if (circle != null)
+            {
+                return circle;
+            }
+            const int n = 32;
+            Texture2D tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            Color32[] px = new Color32[n * n];
+            float radius = n / 2f - 1f;
+            for (int y = 0; y < n; y++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = x + 0.5f - n / 2f;
+                    float dy = y + 0.5f - n / 2f;
+                    float alpha = Mathf.Clamp01(radius - Mathf.Sqrt(dx * dx + dy * dy) + 0.5f);
+                    px[y * n + x] = new Color32(255, 255, 255, (byte)(alpha * 255f));
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            circle = Sprite.Create(tex, new Rect(0f, 0f, n, n), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
+            circle.name = "mdc_dot";
+            return circle;
         }
 
         /// <summary>勾选框四周多算这么多像素，好点一些。</summary>

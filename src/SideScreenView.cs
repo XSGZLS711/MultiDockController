@@ -347,22 +347,32 @@ namespace MultiDockController
         private const float GroupIconSize = 28f;
         private const float RowIconSize = 40f;
         private const float GroupRowMinHeight = 30f;
+        /// <summary>分组标题上下的留白（普通行是 12）和两行字之间的行距（百分比）。</summary>
+        private const float GroupRowPadY = 20f;
+        private const int GroupLineHeight = 135;
+        /// <summary>分组标题第二行小字的颜色：普通、分隔点、有活要做、连不上。</summary>
+        private const string ColorMuted = "#6b7285";
+        private const string ColorSeparator = "#a3a8b5";
+        private const string ColorWork = "#2f6fb5";
+        private const string ColorWarn = "#b3601f";
 
         private static void GroupHeader(RemoteWorkTerminalSidescreen screen, int idx, DockPool.Snapshot snap,
             MultiDockControllerComponent owner, int worldId)
         {
             bool collapsed = owner.IsCollapsed(worldId);
             string world = Shorten(CrossWorld.WorldName(worldId));
-            string text;
             string tooltip;
-            if (worldId == snap.HomeWorldId)
+            // 外星：中转站的状态不写在名字后面了，画成星球图标右下角的一个小圆点（绿 = 在线），文字放进悬停提示。
+            bool remote = worldId != snap.HomeWorldId;
+            CrossWorld.LinkState state = CrossWorld.LinkState.Online;
+            UnityEngine.Color? dot = null;
+            if (!remote)
             {
-                text = "<b>" + ((string)MdcStrings.UI.GROUP_HOME).Replace("{World}", world) + "</b>";
                 tooltip = MdcStrings.UI.TIP_GROUP_HOME;
             }
             else
             {
-                CrossWorld.LinkState state = CrossWorld.LinkState.Offline;
+                state = CrossWorld.LinkState.Offline;
                 foreach (CrossWorld.Link link in snap.Links)
                 {
                     if (link.WorldId == worldId)
@@ -370,11 +380,12 @@ namespace MultiDockController
                         state = link.State;
                     }
                 }
-                text = "<b>" + ((string)MdcStrings.UI.GROUP_REMOTE).Replace("{World}", world) + "</b>  " + LinkBadge(state);
-                // 悬停只说一件事；中继器的要求（通电、看得见太空、星图距离）写在中继器自己的介绍里。
-                tooltip = MdcStrings.UI.TIP_GROUP_REMOTE;
+                dot = LinkColor(state);
+                // 悬停：先一句中转站状态（解释那个圆点），再一句饿得更快；中转站的要求写在它自己的介绍里。
+                tooltip = LinkText(state) + "\n" + MdcStrings.UI.TIP_GROUP_REMOTE;
             }
-            // 第二行：这颗星球有几个坞、其中几个有活等着做，画成和坞那几行一样的小标签。
+
+            // 第二行：这颗星球有几个坞、其中几个有活等着做。一行小字，不加底色块，靠颜色区分（有活的那半句是蓝的）。
             // 折叠和展开都显示同样的内容，所以这一行的高度不变，点折叠 / 展开时图标和底色不会跟着跳。
             // （不数「在工作」的：一台控制器同时只能干一个活，那个数最多是 1，没意义。）
             int count = 0;
@@ -390,13 +401,27 @@ namespace MultiDockController
                     }
                 }
             }
-            text += "\n" + (count > 0
-                ? Tag("#9a9a9a44", "#555555", ((string)MdcStrings.UI.GROUP_COUNT).Replace("{Count}", count.ToString()))
-                : Tag("#9a9a9a44", "#555555", MdcStrings.UI.GROUP_EMPTY));
-            if (waiting > 0)
+            string second;
+            if (remote && state != CrossWorld.LinkState.Online)
             {
-                text += " " + Tag("#4a90d955", "#1d4f8a", ((string)MdcStrings.UI.GROUP_WAITING).Replace("{Tasks}", waiting.ToString()));
+                // 连不上的外星没有坞可列，第二行直接写原因。
+                second = "<color=" + (state == CrossWorld.LinkState.Offline ? ColorMuted : ColorWarn) + ">" + LinkText(state) + "</color>";
             }
+            else if (count == 0)
+            {
+                second = "<color=" + ColorMuted + ">" + MdcStrings.UI.GROUP_EMPTY + "</color>";
+            }
+            else
+            {
+                second = "<color=" + ColorMuted + ">" + ((string)MdcStrings.UI.GROUP_COUNT).Replace("{Count}", count.ToString()) + "</color>";
+                if (waiting > 0)
+                {
+                    second += "<color=" + ColorSeparator + ">  ·  </color><color=" + ColorWork + ">"
+                        + ((string)MdcStrings.UI.GROUP_WAITING).Replace("{Tasks}", waiting.ToString()) + "</color>";
+                }
+            }
+            // 两行之间的行距比默认大一些（line-height 管的是后面换行时的行距）。
+            string text = "<line-height=" + GroupLineHeight + "%><b>" + world + "</b>\n<size=85%>" + second + "</size>";
 
             // 指定模式：标题上的勾选框管整颗星球（全勾 / 部分 / 没勾），点它不折叠。
             RowDecor.Check check = RowDecor.Check.None;
@@ -435,19 +460,33 @@ namespace MultiDockController
                 OnCheckClick = onCheck,
                 Arrow = collapsed ? RowDecor.Arrow.Right : RowDecor.Arrow.Down,
                 Shade = true,
+                Dot = dot,
+                PadY = GroupRowPadY,
                 Chrome = GroupRowChrome + RowDecor.ArrowChrome + (check != RowDecor.Check.None ? RowDecor.CheckChrome : 0f),
                 MinHeight = GroupRowMinHeight,
             });
         }
 
-        private static string LinkBadge(CrossWorld.LinkState state)
+        private static string LinkText(CrossWorld.LinkState state)
         {
             switch (state)
             {
-                case CrossWorld.LinkState.Online: return Tag("#5fae5f55", "#1f5a1f", MdcStrings.UI.LINK_ONLINE);
-                case CrossWorld.LinkState.NoSky: return Tag("#e0803a55", "#7a3a0a", MdcStrings.UI.LINK_NO_SKY);
-                case CrossWorld.LinkState.OutOfRange: return Tag("#e0803a55", "#7a3a0a", MdcStrings.UI.LINK_OUT_OF_RANGE);
-                default: return Tag("#9a9a9a44", "#555555", MdcStrings.UI.LINK_OFFLINE);
+                case CrossWorld.LinkState.Online: return MdcStrings.UI.LINK_ONLINE;
+                case CrossWorld.LinkState.NoSky: return MdcStrings.UI.LINK_NO_SKY;
+                case CrossWorld.LinkState.OutOfRange: return MdcStrings.UI.LINK_OUT_OF_RANGE;
+                default: return MdcStrings.UI.LINK_OFFLINE;
+            }
+        }
+
+        /// <summary>星球图标角上那个小圆点的颜色：绿 = 在线，橙 = 看不见太空 / 超出范围，灰 = 离线。</summary>
+        private static UnityEngine.Color LinkColor(CrossWorld.LinkState state)
+        {
+            switch (state)
+            {
+                case CrossWorld.LinkState.Online: return new Color32(76, 176, 80, 255);
+                case CrossWorld.LinkState.NoSky:
+                case CrossWorld.LinkState.OutOfRange: return new Color32(224, 128, 58, 255);
+                default: return new Color32(154, 154, 154, 255);
             }
         }
 
@@ -509,7 +548,9 @@ namespace MultiDockController
         /// 文字栏吃满剩余宽度并换行，整行按文字高度撑开（不低于 minHeight）。
         /// （原版行 prefab 的文字列固定 150 宽、整行固定 50 高，长文字会溢出边框。）
         /// </summary>
-        private static void FitHeight(GameObject card, float panelWidth, float chrome, float minHeight)
+        private const float DefaultPadY = 12f;
+
+        private static void FitHeight(GameObject card, float panelWidth, float chrome, float minHeight, float padY)
         {
             LocText label = card.GetComponent<HierarchyReferences>().GetReference<LocText>("label");
             label.textWrappingMode = TextWrappingModes.Normal;
@@ -530,7 +571,7 @@ namespace MultiDockController
             LayoutElement cardLayout = card.GetComponent<LayoutElement>();
             if (cardLayout != null)
             {
-                float height = Mathf.Max(minHeight, textHeight + 12f);
+                float height = Mathf.Max(minHeight, textHeight + padY);
                 cardLayout.minHeight = height;
                 cardLayout.preferredHeight = height;
             }
@@ -602,6 +643,10 @@ namespace MultiDockController
             public float MinHeight;
             /// <summary>行最右边的一张图（状态区的优先级图标）。</summary>
             public Sprite Badge;
+            /// <summary>图标右下角的小圆点（外星分组标题上表示中转站状态）；null = 不画。</summary>
+            public UnityEngine.Color? Dot;
+            /// <summary>文字上下一共留多少空；0 = 用默认的 12。</summary>
+            public float PadY;
         }
 
         /// <summary>记在行上的「上次画成了什么样」。</summary>
@@ -630,6 +675,7 @@ namespace MultiDockController
                 .Append('|').Append((int)spec.Arrow).Append(spec.Shade ? 's' : '-')
                 .Append('|').Append(spec.Chrome).Append('|').Append(spec.MinHeight).Append('|').Append((int)panelWidth)
                 .Append('|').Append(spec.Badge != null ? spec.Badge.GetInstanceID() : 0)
+                .Append('|').Append(spec.Dot.HasValue ? ((Color32)spec.Dot.Value).ToString() : "-").Append('|').Append(spec.PadY)
                 .ToString();
             RowState state = row.GetComponent<RowState>() ?? row.AddComponent<RowState>();
             MultiToggle toggle = row.GetComponent<MultiToggle>();
@@ -665,7 +711,7 @@ namespace MultiDockController
                 }
 
                 // 行是复用的：勾选框、箭头、底色每次都按这一行要的重新设（不要的隐藏）。
-                RowDecor.Apply(row, spec.Check, spec.Arrow, spec.Shade, spec.Badge);
+                RowDecor.Apply(row, spec.Check, spec.Arrow, spec.Shade, spec.Badge, spec.Dot);
 
                 if (toggle != null)
                 {
@@ -678,7 +724,7 @@ namespace MultiDockController
                 {
                     row.SetActive(true);
                 }
-                FitHeight(row, panelWidth, spec.Chrome, spec.MinHeight);
+                FitHeight(row, panelWidth, spec.Chrome, spec.MinHeight, spec.PadY > 0f ? spec.PadY : DefaultPadY);
             }
 
             // 回调每次都换：同样的文字也可能对应另一个坞。
