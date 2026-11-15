@@ -3,7 +3,8 @@
 
   node build.mjs /tmp/relay/sym2 --scale 2
   node export.mjs /tmp/relay/anims.json
-  python3 pack_relay.py /tmp/relay/sym2 /tmp/relay/anims.json ../../anim/assets
+  node build.mjs /tmp/relay/symbp --scale 2 --blueprint
+  python3 pack_relay.py /tmp/relay/sym2 /tmp/relay/anims.json ../../anim/assets /tmp/relay/symbp
 
 和 whale-vec/pack_kanim.py 不同：这里是真正的「部件 + 变换」动画。build 里每个部件帧记自己的外框，
 anim 里每个元素带仿射矩阵和透明度。坐标从画图用的（x 0..200，y 0..300，地面 y=300）挪到游戏用的
@@ -20,6 +21,7 @@ import kanim_render as KR
 NAME = 'rcplus_signal_relay'
 OX, OY = 100.0, 300.0   # 画图坐标里建筑底边正中
 K = 2.0                  # 画图 1 格 = 100，游戏里 1 格 = 200 个动画单位
+UI_H = 280               # 建造菜单图标的高（像素）。游戏按图标的像素大小除以 4 来摆，原版图标大多 200 像素上下，太大就会撑出格子
 
 
 def write_anim(anims, symbol_names, version=5):
@@ -44,7 +46,7 @@ def write_anim(anims, symbol_names, version=5):
     return b''.join(out)
 
 
-def main(symdir, animjson, dst):
+def main(symdir, animjson, dst, bpdir=None):
     meta = json.load(open(os.path.join(symdir, 'symbols.json')))
     data = json.load(open(animjson))
     syms = meta['syms']
@@ -78,15 +80,29 @@ def main(symdir, animjson, dst):
     def frame_rect(f):
         return dict(x=K * (f['x'] + f['w'] / 2 - OX), y=K * (f['y'] + f['h'] / 2 - OY), w=K * f['w'], h=K * f['h'])
 
-    # 建造菜单的图标：游戏从 build 里名叫 ui 的部件取第 0 帧当图标（不是播 ui 动画），所以把 ui 那一帧整个画成一张图。
-    ui_src = [a for a in data['anims'] if a['name'] == 'ui'][0]['frames'][0]
-    tmp = {n: [dict(fn=i, dur=1, img=imgs[where[(n, i)]], **frame_rect(f)) for i, f in enumerate(syms[n])] for n in names}
-    cw, ch, ox, oy = 640, 960, 320, 860
-    cv = KR.render(Image.new('RGBA', (cw, ch), (0, 0, 0, 0)), [(tmp, None, convert(ui_src)['els'])], scale=1.0, origin=(ox, oy))
-    x0, y0, x1, y1 = cv.getbbox()
-    ui_img = cv.crop((x0, y0, x1, y1))
-    ui_frame = dict(fn=0, dur=1, x=(x0 + x1) / 2 - ox, y=(y0 + y1) / 2 - oy, w=float(x1 - x0), h=float(y1 - y0))
-    imgs.append(ui_img)
+    def flat(src, sheets=None):
+        """把一帧整个画成一张图（裁掉透明边），返回 图、它在游戏坐标里的外框。"""
+        sh = sheets or imgs
+        tmp = {n: [dict(fn=i, dur=1, img=sh[where[(n, i)]], **frame_rect(f)) for i, f in enumerate(syms[n])] for n in names}
+        cw, ch, ox, oy = 640, 960, 320, 860
+        cv = KR.render(Image.new('RGBA', (cw, ch), (0, 0, 0, 0)), [(tmp, None, convert(src)['els'])], scale=1.0, origin=(ox, oy))
+        x0, y0, x1, y1 = cv.getbbox()
+        return cv.crop((x0, y0, x1, y1)), dict(fn=0, dur=1, x=(x0 + x1) / 2 - ox, y=(y0 + y1) / 2 - oy, w=float(x1 - x0), h=float(y1 - y0))
+
+    one = lambda name: [a for a in data['anims'] if a['name'] == name][0]['frames'][0]
+    # 建造菜单的图标：游戏从 build 里名叫 ui 的部件取第 0 帧当图标（不是播 ui 动画），所以把 ui 那一帧整个画成一张图，
+    # 再缩到 UI_H 高（外框不变，只是贴图小了）。
+    ui_img, ui_frame = flat(one('ui'))
+    ui_img = ui_img.resize((max(1, round(ui_img.width * UI_H / ui_img.height)), UI_H), Image.LANCZOS)
+    # 放置预览 / 等待建造（place）：蓝图形态的线稿，同样画成一张图。
+    bp = []
+    for n in names:
+        for i, f in enumerate(syms[n]):
+            p = os.path.join(bpdir, f['file']) if bpdir else None
+            bp.append(Image.open(p).convert('RGBA') if p and os.path.exists(p) else imgs[where[(n, i)]])
+    place_img, place_frame = flat(one('place'), bp)
+    flats = [('ui', ui_img, ui_frame), ('place', place_img, place_frame)]
+    imgs += [im for _, im, _ in flats]
 
     W, H, pos = pack([im.size for im in imgs])
     atlas = np.zeros((H, W, 4), np.uint8)
@@ -100,14 +116,17 @@ def main(symdir, animjson, dst):
             x, y = pos[where[(n, i)]]
             frames.append(dict(fn=i, dur=1, uv=(x / W, y / H, (x + f['pw']) / W, (y + f['ph']) / H), **frame_rect(f)))
         symbols.append((n, frames))
-    x, y = pos[-1]
-    symbols.append(('ui', [dict(uv=(x / W, y / H, (x + ui_img.width) / W, (y + ui_img.height) / H), **ui_frame)]))
-    names = names + ['ui']
+    single = {}
+    for k, (n, im, f) in enumerate(flats):
+        x, y = pos[len(imgs) - len(flats) + k]
+        symbols.append((n, [dict(uv=(x / W, y / H, (x + im.width) / W, (y + im.height) / H), **f)]))
+        single[n] = f
+    names = names + [n for n, _, _ in flats]
     anims = []
     for a in data['anims']:
-        if a['name'] == 'ui':
-            f = ui_frame
-            frames = [dict(box=(f['x'], f['y'], f['w'], f['h']), els=[dict(sym='ui', fr=0, a=1.0, m=(1.0, 0.0, 0.0, 1.0, 0.0, 0.0))])]
+        if a['name'] in single:
+            f = single[a['name']]
+            frames = [dict(box=(f['x'], f['y'], f['w'], f['h']), els=[dict(sym=a['name'], fr=0, a=1.0, m=(1.0, 0.0, 0.0, 1.0, 0.0, 0.0))])]
         else:
             frames = [convert(fr) for fr in a['frames']]
         anims.append((a['name'], float(data['fps']), frames))
@@ -121,4 +140,4 @@ def main(symdir, animjson, dst):
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:4])
+    main(*sys.argv[1:5])

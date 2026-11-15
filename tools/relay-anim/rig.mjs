@@ -2,13 +2,14 @@
 // 30 帧/秒。循环段首尾相接；过渡段的首尾正好是相邻循环段的第 0 帧，所以游戏里用 Queue 接起来不会跳。
 //   off ──on_pre──▶ on ──working_pre──▶ working_loop ──working_pst──▶ on ──on_pst──▶ off
 //                   on ──nosky_pre───▶ nosky ─────────nosky_pst───▶ on
+// 断电不等：不管正播到哪，立刻切到关机段（亮着的用 on_pst，看不见太空那个样子用 nosky_off）。
 import { RINGS, ORB, PLATE, PHASES, NSEG } from './art.mjs';
 
 export const FPS = 30;
 export const CLIPS = {
   off: { n: 1, loop: true }, on_pre: { n: 50 }, on: { n: 60, loop: true }, on_pst: { n: 42 },
   working_pre: { n: 18 }, working_loop: { n: 48, loop: true }, working_pst: { n: 26 },
-  nosky_pre: { n: 16 }, nosky: { n: 60, loop: true }, nosky_pst: { n: 14 },
+  nosky_pre: { n: 16 }, nosky: { n: 60, loop: true }, nosky_pst: { n: 14 }, nosky_off: { n: 36 },
 };
 
 // ───── 小工具 ─────
@@ -263,7 +264,29 @@ function noskyPst(f) {
   return p;
 }
 
-const POSE = { off: () => OFF(), on, on_pre: onPre, on_pst: onPst, working_pre: workingPre, working_loop: workingLoop, working_pst: workingPst, nosky_pre: noskyPre, nosky, nosky_pst: noskyPst };
+// 看不见太空时断电（nosky_off）：红灯闪两下灭掉，灯球缩回，垂着的光环直接掉到底座上
+function noskyOff(f) {
+  const N = CLIPS.nosky_off.n, z = nosky(0), p = nosky(0);
+  p.hi = []; p.waves = []; p.sparks = [];
+  const fl = [1, 0.3, 0.8, 0.1, 0.3, 0];
+  p.red = z.red * at(fl, f); p.haloRed = z.haloRed * at(fl, f); p.haloRedS = z.haloRedS * (1 - 0.4 * clamp(f / 5));
+  p.rim = 0.35 * at([1, 0.4, 0.8, 0.2, 0], f); p.bars = 0;
+  p.big.lit = SAG.lit * at(fl, f); p.small.lit = SAG.lit * at(fl, f - 1);
+  p.strip = clamp(NSEG - Math.floor(f / 2), 0, NSEG);
+  const t = f - 5;
+  if (t >= 0) {
+    p.orbOff = ORB.retract * inQuad(t / 6);
+    if (t >= 6) { const b = exp(-(t - 6) / 1.8); p.orbSy = 1 - 0.22 * b; p.orbSx = 1 + 0.16 * b; }
+    else { p.orbSy = 1 + 0.1 * (t / 6); p.orbSx = 1 - 0.06 * (t / 6); }
+  }
+  drop(p.big, BIG, z.big.y, 3, f, p.sparks); drop(p.small, SML, z.small.y, 6, f, p.sparks);
+  if (f >= N - 1) return OFF();
+  const e = smooth((f - (N - 6)) / 5);
+  for (const k of ['big', 'small']) { p[k].tilt *= 1 - e; p[k].k = lerp(p[k].k, 1, e); }
+  return p;
+}
+
+const POSE = { off: () => OFF(), on, on_pre: onPre, on_pst: onPst, working_pre: workingPre, working_loop: workingLoop, working_pst: workingPst, nosky_pre: noskyPre, nosky, nosky_pst: noskyPst, nosky_off: noskyOff };
 export const pose = (clip, f) => POSE[clip](f);
 
 // ───── 姿势 → 一串部件 ─────
@@ -303,4 +326,9 @@ export function nextClip(state, target) {   // 当前在稳定状态 state，想
   if (state === target) return null;
   const via = state === 'on' ? target : 'on';
   return [EDGES[`${state}>${via}`], via];
+}
+// 断电：不等当前这段播完。正处在（或正要进入）看不见太空的样子就用 nosky_off，其它都用 on_pst。已经在关机或已经断电返回 null。
+export function cutClip(state, clip) {
+  if (clip === 'off' || clip === 'on_pst' || clip === 'nosky_off') return null;
+  return clip === 'nosky' || clip === 'nosky_pre' ? 'nosky_off' : 'on_pst';
 }

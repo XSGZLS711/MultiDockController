@@ -1,6 +1,6 @@
 // 自查：过渡段的最后一帧接到下一段第 0 帧、循环段的最后一帧接回第 0 帧时，每个部件挪了多少（太大就是会跳）。
 import { frame, CLIPS } from './rig.mjs';
-const pairs = [['on_pre', 'on'], ['on', 'on'], ['on', 'on_pst'], ['on_pst', 'off'], ['on', 'working_pre'], ['working_pre', 'working_loop'], ['working_loop', 'working_loop'], ['working_loop', 'working_pst'], ['working_pst', 'on'], ['on', 'nosky_pre'], ['nosky_pre', 'nosky'], ['nosky', 'nosky'], ['nosky', 'nosky_pst'], ['nosky_pst', 'on'], ['off', 'on_pre']];
+const pairs = [['on_pre', 'on'], ['on', 'on'], ['on', 'on_pst'], ['on_pst', 'off'], ['on', 'working_pre'], ['working_pre', 'working_loop'], ['working_loop', 'working_loop'], ['working_loop', 'working_pst'], ['working_pst', 'on'], ['on', 'nosky_pre'], ['nosky_pre', 'nosky'], ['nosky', 'nosky'], ['nosky', 'nosky_pst'], ['nosky_pst', 'on'], ['off', 'on_pre'], ['nosky', 'nosky_off'], ['nosky_off', 'off']];
 const key = (e) => e.sym.replace(/lit/, 'lit');
 function delta(A, B) {
   let worst = 0, who = '';

@@ -272,6 +272,8 @@ namespace MultiDockController
         public void Sim200ms(float dt)
         {
             UpdateSky();
+            // 看不见太空时再断电，「能不能运行」本来就是否，不会有 OperationalChanged，所以这里也查一次。
+            CutPower();
             // 断电的样子是一帧静止画面，没有「播完」这回事：该亮了就直接起步。
             if (!inTransition && node == Look.Off && Target() != Look.Off)
             {
@@ -315,6 +317,23 @@ namespace MultiDockController
         private void OnOperationalChanged(object _)
         {
             CrossWorld.InvalidateLinks();
+            CutPower();
+        }
+
+        /// <summary>
+        /// 断电、禁用、自动化关掉：不等当前这一段播完，立刻演关机。别的切换照旧等一段播完，首尾才接得上；
+        /// 断电是「啪」地一下，画面跳一点正合适。看不见太空的样子（红灯、光环垂着）有自己的关机段。
+        /// </summary>
+        private void CutPower()
+        {
+            if (clip == null || clip == "off" || clip == "on_pst" || clip == "nosky_off" || Target() != Look.Off)
+            {
+                return;
+            }
+            string shutdown = clip == "nosky" || clip == "nosky_pre" ? "nosky_off" : "on_pst";
+            going = Look.Off;
+            inTransition = true;
+            PlayClip(shutdown, KAnim.PlayMode.Once);
         }
 
         /// <summary>现在该是什么样子。</summary>
@@ -404,8 +423,8 @@ namespace MultiDockController
     {
         public const string ID = "RCPlusRemoteRelay";
 
-        /// <summary>解锁它的原版科技：「高级扫描」（和自动化信号广播器 / 接收器同一项）。</summary>
-        public const string TechId = "AdvancedScanners";
+        /// <summary>没有「远程控制」科技时（没开仿生增强包）退回的原版科技：「高级扫描」（和自动化信号广播器 / 接收器同一项）。</summary>
+        public const string FallbackTechId = "AdvancedScanners";
 
         public const float Watts = 120f;
 
@@ -479,10 +498,10 @@ namespace MultiDockController
             ModUtil.AddBuildingToPlanScreen("Automation", ID, "transmissions", "LogicInterasteroidReceiver");
         }
 
-        /// <summary>挂进原版「高级扫描」。基础版没有这项科技，什么都不做。</summary>
+        /// <summary>挂进本模组的「远程控制」科技（和远程控制器、远程作业坞一起解锁）。要在 RemoteControlTech.CreateTech 之后调。</summary>
         public static void AddToTech(Database.Techs techs)
         {
-            Tech tech = techs.TryGet(TechId);
+            Tech tech = techs.TryGet(RemoteControlTech.ID) ?? techs.TryGet(FallbackTechId);
             if (tech != null && !tech.unlockedItemIDs.Contains(ID))
             {
                 tech.unlockedItemIDs.Add(ID);

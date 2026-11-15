@@ -5,7 +5,7 @@
 
 - `art.mjs`：21 个部件的 SVG 画法（底座、线缆、信号格、塔身、灯带、灯球、套筒、两个光环的前后两半、电波、火花……）。
   坐标 1 格 = 100，建筑占 2×3 格，地面 y = 300。
-- `rig.mjs`：10 段动画（30 帧/秒）。`pose(clip, f)` 给出一帧的参数，`elements()` 把参数变成一串
+- `rig.mjs`：11 段动画（30 帧/秒）。`pose(clip, f)` 给出一帧的参数，`elements()` 把参数变成一串
   「部件 + 第几帧 + 仿射矩阵 + 透明度」。循环段首尾相接，过渡段的首尾正好是相邻循环段的第 0 帧。
 - `build.mjs`：用无头 Chromium 把每个部件帧画成透明 PNG（自动裁边），写 `symbols.json`。
 - `bg.mjs`、`page.src.html`、`mkpage.mjs`：拼出单文件的互动预览页（星空和地砖只是布景）。
@@ -25,8 +25,9 @@ ffmpeg -framerate 30 -i /tmp/relay/vf/f%04d.png -c:v libx264 -pix_fmt yuv420p -c
 
 # 导出给游戏（改了画法或动画都要重跑）
 node build.mjs /tmp/relay/sym2 --scale 2
+node build.mjs /tmp/relay/symbp --scale 2 --blueprint     # 蓝图形态的线稿，给 place 用
 node export.mjs /tmp/relay/anims.json
-python3 pack_relay.py /tmp/relay/sym2 /tmp/relay/anims.json ../../anim/assets
+python3 pack_relay.py /tmp/relay/sym2 /tmp/relay/anims.json ../../anim/assets /tmp/relay/symbp
 python3 check_kanim.py ../../anim/assets /tmp/relay/kcheck.png off:0,on:30,working_loop:3,nosky:32,ui:0
 ```
 
@@ -44,8 +45,12 @@ python3 check_kanim.py ../../anim/assets /tmp/relay/kcheck.png off:0,on:30,worki
 | `nosky_pre` | 16 | 被挡住：灯球转红，光环黯淡垂下 |
 | `nosky` | 60 循环 | 看不见太空：电波撞到头顶，断成几截掉下来 |
 | `nosky_pst` | 14 | 重新看见太空：回到待命 |
+| `nosky_off` | 36 | 看不见太空时断电：红灯闪两下灭，灯球缩回，垂着的光环掉回底座 |
+| `place` | 1 | 放置预览 / 等待建造：蓝图形态的线稿（`art.mjs` 的 `blueprint()` 把画好的部件换成浅灰蓝线稿） |
+| `ui` | 1 | 建造菜单图标（贴图缩到 280 像素高：游戏按图标像素大小除以 4 来摆，太大会撑出格子） |
 
 状态怎么接：`off ─on_pre→ on ─on_pst→ off`，`on ─working_pre→ working_loop ─working_pst→ on`，
 `on ─nosky_pre→ nosky ─nosky_pst→ on`。别的切换都经过 `on`。
+只有断电不等：不管正播到哪，立刻切到 `on_pst`（正处在看不见太空的样子就用 `nosky_off`）。
 
-游戏里怎么播见 `src/CrossWorld.cs` 的 `RemoteSignalRelay`：每段播完再决定下一段，和预览页的状态机是同一套规矩。
+游戏里怎么播见 `src/CrossWorld.cs` 的 `RemoteSignalRelay`：每段播完再决定下一段，断电立刻关机，和预览页的状态机是同一套规矩。

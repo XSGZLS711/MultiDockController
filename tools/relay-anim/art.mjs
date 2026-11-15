@@ -217,6 +217,22 @@ function ringDashes(R, front, phase) {   // 按角度均匀排的霓虹短条，
     + P(d, { stroke: '#ee63f0', sw: 3 }) + P(d, { stroke: '#fde0fe', sw: 1.15, op: 0.95 }) + '</g>';
 }
 
+// ───────── 蓝图形态（放置预览、等待建造时用）─────────
+// 原版的 place 画面是一张浅色线稿：浅灰蓝的面、灰蓝的线，没有颜色，游戏再给它染色（能放是白、不能放是红）。
+// 这里不重画一遍，直接把上面画好的部件换色：墨线换成灰蓝线，其它颜色按明暗换成一档浅灰蓝。
+const BP_LINE = '#55667a', BP_SHADE = '#7f93a8';
+function bpColor(hex, attr) {
+  let h = hex.slice(1).toLowerCase(); if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+  if (h === INK.slice(1)) return BP_LINE;
+  if (h === '000000') return BP_SHADE;
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255), v = (r + g + b) / 3;
+  if (attr === 'stroke' && v < 0.2) return '#8b9cb0';
+  const L = 0.8 + 0.2 * Math.min(1, Math.max(0, (v - 0.05) / 0.33));
+  const to = (x) => Math.round(255 * x).toString(16).padStart(2, '0');
+  return '#' + to(L * 0.93) + to(L * 0.965) + to(L);
+}
+export const blueprint = (svg) => svg.replace(/(fill|stroke|stop-color)="(#[0-9a-fA-F]{3,6})"/g, (_, a, c) => `${a}="${bpColor(c, a)}"`);
+
 // 部件表。box 是画的时候留的范围（会自动裁掉透明边）；pivot 只是给动画用的参考点。
 const B_ALL = [-40, -80, 280, 400];   // x y 宽 高
 export function symbols() {

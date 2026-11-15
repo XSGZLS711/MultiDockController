@@ -97,7 +97,7 @@ tr.live td { background: rgba(79,198,255,.06); }
 <script>
 (() => {
   const X0 = VIEW.x, Y0 = VIEW.y, W = VIEW.w, H = VIEW.h;
-  const { CLIPS, frame, nextClip, STATES } = Relay;
+  const { CLIPS, frame, nextClip, cutClip, STATES } = Relay;
   const $ = (id) => document.getElementById(id);
   const cv = $('cv'), ctx = cv.getContext('2d'), stage = $('stage');
   const SY = {}; let pending = 0, ready = false;
@@ -112,12 +112,12 @@ tr.live td { background: rgba(79,198,255,.06); }
   const DESC = {
     off: '断电的样子，静止', on_pre: '启动：灯带充能，光环浮起，灯球弹出点亮', on: '待命循环', on_pst: '关机：灯灭，光环掉回底座弹两下',
     working_pre: '开始中转：光环一缩一弹，转速拉起来', working_loop: '中转中循环', working_pst: '中转结束：慢下来回到待命',
-    nosky_pre: '被挡住：灯球转红，光环垂下', nosky: '看不见太空循环', nosky_pst: '重新看见太空：回到待命',
+    nosky_pre: '被挡住：灯球转红，光环垂下', nosky: '看不见太空循环', nosky_pst: '重新看见太空：回到待命', nosky_off: '看不见太空时断电：红灯灭，光环掉回底座',
   };
   const tb = document.querySelector('#clips tbody');
   for (const [n, c] of Object.entries(CLIPS)) { const tr = document.createElement('tr'); tr.id = 'row-' + n; tr.innerHTML = `<td>${n}</td><td class="n">${c.n}${c.loop && c.n > 1 ? ' 循环' : ''}</td><td>${DESC[n]}</td>`; tb.appendChild(tr); }
 
-  // 状态机：和游戏里 Queue 的规矩一样，循环段播完当前这一圈才切到过渡段
+  // 状态机：和游戏里的规矩一样，循环段播完当前这一圈才切到过渡段；只有断电不等，立刻关机
   let state = 'off', clip = 'off', f = 0, target = 'off', going = null, ceil = 0, far = 0, grid = false;
   function advance() {
     f++;
@@ -152,6 +152,8 @@ tr.live td { background: rgba(79,198,255,.06); }
   }
   function setTarget(s) {
     target = s;
+    // 断电不等这一段播完，立刻关机
+    if (s === 'off') { const c = cutClip(state, clip); if (c) { clip = c; f = 0; going = 'off'; } }
     for (const b of $('states').children) b.setAttribute('aria-pressed', b.dataset.s === s ? 'true' : 'false');
     $('what').textContent = WHAT[s];
   }
