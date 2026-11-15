@@ -46,7 +46,7 @@ python3 check_kanim.py ../../anim/assets /tmp/relay/kcheck.png off:0,on:30,worki
 | `nosky` | 60 循环 | 看不见太空：电波撞到头顶，断成几截掉下来 |
 | `nosky_pst` | 14 | 重新看见太空：回到待命 |
 | `nosky_off` | 36 | 看不见太空时断电：红灯闪两下灭，灯球缩回，垂着的光环掉回底座 |
-| `place` | 1 | 放置预览 / 等待建造：蓝图形态，和原版一样是白色线稿（只有线，面是透明的）。`art.mjs` 的 `blueprint()` 把画好的部件换成黑底白线，`pack_relay.py` 叠好后把黑算成透明 |
+| `place` | 1 | 放置预览 / 等待建造：蓝图形态，姿势和图标一样（光环浮着、灯球伸出来），造好以后才按实际状态播；和原版一样是白色线稿（只有线，面是透明的）。`art.mjs` 的 `blueprint()` 把画好的部件换成黑底白线，`pack_relay.py` 叠好后把黑算成透明 |
 | `ui` | 1 | 建造菜单图标（`ui` 部件的外框缩到 380 个单位高：游戏按外框的宽高除以 4 来摆图标，和贴图像素无关，太大会撑出格子） |
 
 状态怎么接：`off ─on_pre→ on ─on_pst→ off`，`on ─working_pre→ working_loop ─working_pst→ on`，
