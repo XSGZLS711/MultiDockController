@@ -305,7 +305,7 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 - **新增补丁**：
   - P57a `EntityConfigManager.LoadGeneratedEntities` 后缀：给能收获的植物挂组件。
   - P57b `PlantFiberProducer.OnHarvest` 前缀：收获者是作业机时，技能按大肥鱼（`HologramAbility.HasPerk`）或控制器上的复制人（`HomeDepot.GetActiveTerminalWorker()` 的 `MinionResume`）判断。
-  - P57c `SeedProducer.CropPickedInternal` 前缀：收获者是作业机时，照原版逻辑重算，属性用 `RemoteWorker.GetAttributeConverter`（已按大肥鱼 / 操作者给）。
+  - P57c `SeedProducer.CropPickedInternal(WorkerBase, bool)` 前缀：收获者是作业机时，照原版逻辑重算，属性用 `RemoteWorker.GetAttributeConverter`（已按大肥鱼 / 操作者给），`canMutate` 原样传给 `ProduceSeed`。U60-763796 起原版有两个同名重载，单参数的只是转调，所以补丁要写明参数类型（#80：只写名字时 Harmony 报 Ambiguous match，整个模组加载失败）。
 - 只做收获，不做照料作物（Lucian 选定）。
 
 ### 7.4 #24 作业机戴技能帽

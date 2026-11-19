@@ -593,7 +593,7 @@ namespace MultiDockController
                 SetActive(k, false);
                 return;
             }
-            GameScheduler.Instance.ScheduleNextFrame("RCPlusWhaleGirlHide", _ =>
+            GameScheduler.Instance.ScheduleNextGameTick("RCPlusWhaleGirlHide", _ =>
             {
                 // 这一帧里又用上了就不关。
                 if (k != null && k != current && !(k == monitor && state == State.Absent))
