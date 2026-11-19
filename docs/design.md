@@ -307,6 +307,10 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   - P57b `PlantFiberProducer.OnHarvest` 前缀：收获者是作业机时，技能按大肥鱼（`HologramAbility.HasPerk`）或控制器上的复制人（`HomeDepot.GetActiveTerminalWorker()` 的 `MinionResume`）判断。
   - P57c `SeedProducer.CropPickedInternal(WorkerBase, bool)` 前缀：收获者是作业机时，照原版逻辑重算，属性用 `RemoteWorker.GetAttributeConverter`（已按大肥鱼 / 操作者给），`canMutate` 原样传给 `ProduceSeed`。U60-763796 起原版有两个同名重载，单参数的只是转调，所以补丁要写明参数类型（#80：只写名字时 Harmony 报 Ambiguous match，整个模组加载失败）。
 - 只做收获，不做照料作物（Lucian 选定）。
+- **拿工具枪的活（#85）**：原版干活分两种。操作建筑的活 `Workable.GetAnim` 只给覆盖动画，原版作业机只做这种；`multitoolContext` 有值的活（收获、挖、建……）会新建 `MultitoolController`，一进来就 `root.ToggleSnapOn("dig")`，到干活的人身上找 `SnapOn` 把工具枪挂到右手，再播 `dig_*` 动作。作业机没有 `SnapOn`，原版 `Debug.LogError`（「RemoteWorker does not have component SnapOn」）后空引用，游戏崩溃——收获从 #57 起就会崩，当时没进游戏验证。`src/WorkerMultitool.cs`：
+  - P85a `RemoteWorkerConfig.CreatePrefab` 后缀：补 `anim_construction_default_kanim` / `anim_construction_firepole_kanim`（工具枪动作），挂 `SnapOn`，调原版 `BaseMinionConfig.SetupLaserEffects` 建光束。
+  - P85b `EntityConfigManager.LoadGeneratedEntities` 后缀：把复制人 prefab 上 `pointName == "dig"` 的挂点原样拷给作业机（这时复制人 prefab 一定建好了；不自己抄表）。
+  - 以后再把别的拿工具枪的活交给作业机，不用再补这些。`ArmTrapWorkable` 只有 `CanBeArmedAtLongDistance` 时才用工具枪，原版没有陷阱开这个，所以 #22 的陷阱不受影响。
 
 ### 7.4 #24 作业机戴技能帽
 
