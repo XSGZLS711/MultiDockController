@@ -1,0 +1,53 @@
+using HarmonyLib;
+using STRINGS;
+
+namespace MultiDockController
+{
+    /// <summary>
+    /// #84：复制人「任务」页里远程作业的原因写错、还是英文（比如「Remote Worker Already Busy」）。
+    ///
+    /// 原版 RemoteChore 有四个查坞的前置条件（有坞、坞里有作业机、坞没被别的控制器占、坞能运行），坞是空的时四个都不成立。
+    /// 原版控制器总是绑着一个坞，所以这不成问题；本模组没活时把控制器的 CurrentDock 设成空（DockPool），
+    /// 这时四个一起失败。原版 StandardChoreBase.GetPreconditions 用 List.Sort 按 sortOrder 排（不稳定排序，
+    /// 这四个 sortOrder 都是 0），排在前面的那个就是显示出来的原因，于是显示成「作业机已忙」。
+    /// 修法：没坞时只让「有坞」这一条失败，它的说明改成「作业坞没有可完成的任务」（模组下没坞就是没活可做）。
+    ///
+    /// 英文：这几个前置条件是 RemoteChore 的静态字段，说明文字在静态初始化时从 LocString 拷成 string。
+    /// 模组加载时打 RemoteChore 的补丁会让它提前初始化，早于游戏载入中文（和 #40 门禁表头同一个坑），拷到的是英文。
+    /// 所以在第一次造 RemoteChore 时（已经进了存档，语言早定了）重新读一遍文字。前置条件是结构体，造任务时按值拷进去，
+    /// 所以改静态字段只影响之后造的任务，必须赶在第一个任务造出来之前改。
+    /// </summary>
+    [HarmonyPatch(typeof(RemoteChore), MethodType.Constructor, typeof(RemoteWorkTerminal))]
+    internal static class RemoteChore_Ctor_Reasons_Patch
+    {
+        private static bool done;
+
+        private static void Prefix()
+        {
+            if (done)
+            {
+                return;
+            }
+            done = true;
+            MdcStrings.EnsureLanguage();
+            Set("RemoteTerminalHasDock", MdcStrings.REMOTE_CHORE.NO_WORK, passWithoutDock: false);
+            Set("RemoteDockHasWorker", DUPLICANTS.CHORES.PRECONDITIONS.REMOTE_CHORE_NO_REMOTE_WORKER, passWithoutDock: true);
+            Set("RemoteDockAvailable", DUPLICANTS.CHORES.PRECONDITIONS.REMOTE_CHORE_DOCK_UNAVAILABLE, passWithoutDock: true);
+            Set("RemoteDockOperational", DUPLICANTS.CHORES.PRECONDITIONS.REMOTE_CHORE_DOCK_INOPERABLE, passWithoutDock: true);
+            Set("RemoteChoreSubchorePreconditions", DUPLICANTS.CHORES.PRECONDITIONS.REMOTE_CHORE_SUBCHORE_PRECONDITIONS, passWithoutDock: false);
+        }
+
+        /// <param name="passWithoutDock">控制器没坞时这一条算通过，让「有坞」那条单独报原因。</param>
+        private static void Set(string field, string description, bool passWithoutDock)
+        {
+            ref Chore.Precondition condition = ref AccessTools.StaticFieldRefAccess<RemoteChore, Chore.Precondition>(field);
+            condition.description = description;
+            if (passWithoutDock)
+            {
+                Chore.PreconditionFn original = condition.fn;
+                condition.fn = (ref Chore.Precondition.Context context, object data) =>
+                    ((RemoteWorkTerminal)data).CurrentDock == null || original(ref context, data);
+            }
+        }
+    }
+}

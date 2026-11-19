@@ -162,6 +162,7 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 | P35b | `AccessControlSideScreen.PopulateRows` 后缀（私有方法）；**不用特性，进存档时手动 `harmony.Patch`，只打一次**（#40） | DLC3 开着时，「机器人」分组在原版三行后面多列一行作业机，调原版私有的 `ConfigureRow(object)` 生成，再把图标换成作业机的头（`head_swap_kanim` 的 `headshape_006`；作业机自己的动画里没有 `ui` 图）。不能在 mod 加载时打：这个类的静态字段 `categoryNames` 初始化时把分组名拷成字符串，打补丁会触发静态初始化，而那时语言还没加载（`Localization.Initialize` 比 `OnAllModsLoaded` 还晚），表头就成了英文 |
 | P35c | `RemoteWorkerConfig.OnPrefabInit` 后缀（低优先级） | 没开「像复制人一样走」时，寻路能力从 `CreaturePathFinderAbilities` 换成原版机器人的 `RobotPathFinderAbilities`（会查门禁） |
 | P78 | `RemoteWorker.InternalStopWork` 前缀（受保护方法，按名字找） | 作业机停手时，原版会把开始干活前记下的状态栏主栏那一行（`StandardWorker.previousStatusItem`）贴回去；那一行属于一件已经不归它管的活（活已被设备取消，`driver` 不再是它）时清掉不恢复。否则回坞后一直挂着「正在前去制造」（#78）。只改作业机 |
+| P84 | `RemoteChore` 构造函数前缀（只在第一次跑） | 复制人「任务」页里远程作业做不了的原因：①模组没活时把 `CurrentDock` 设成空，原版四个查坞的前置条件一起失败，`StandardChoreBase.GetPreconditions` 用不稳定的 `List.Sort` 排序，显示出来的常是「作业机已忙」；改成没坞时只有「有坞」那条失败，说明换成「作业坞没有可完成的任务」。②这些前置条件是 `RemoteChore` 的静态字段，模组加载时打补丁会让它提前静态初始化，说明文字拷成了英文；这里按当前语言重新读。前置条件是结构体，造任务时按值拷，所以必须在第一个任务造出来前改（#84） |
 
 其余功能都不靠补丁（右下角模式按钮也不靠补丁，是组件自己订阅 `RefreshUserMenu` 加的）：
 - 调度用 `ISim1000ms`。

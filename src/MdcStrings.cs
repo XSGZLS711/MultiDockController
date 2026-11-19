@@ -126,6 +126,12 @@ namespace MultiDockController
             public static LocString EFFECT = "Enables <link=\"REMOTEWORKTERMINAL\">Remote Controllers</link> on other planetoids within 5 tiles to operate the <link=\"REMOTEWORKERDOCK\">Remote Worker Docks</link> on this planetoid.\n\nMultiple Signal Relay Stations can pass the signal along to extend the range.\n\nBuilding must be exposed to space to function.";
         }
 
+        /// <summary>#84：复制人「任务」页里远程作业做不了的原因。</summary>
+        public static class REMOTE_CHORE
+        {
+            public static LocString NO_WORK = "No Dock Has Work";
+        }
+
         public static class DOCK_STATUS
         {
             public static LocString NAME = "Operated by: {Controller}";
@@ -216,6 +222,7 @@ namespace MultiDockController
             ["UI.TIP_GROUP_REMOTE"] = "大肥鱼在这颗星球干活，饿得快一倍。",
             ["HOLOGRAM.NO_DISKS"] = "大肥鱼：缺少大白饭",
             ["HOLOGRAM.NO_DISKS_TOOLTIP"] = "没有数据磁盘了，复制人照常来操作。",
+            ["REMOTE_CHORE.NO_WORK"] = "作业坞没有可完成的任务",
             ["DOCK_STATUS.NAME"] = "正被操控：{Controller}",
             ["DOCK_STATUS.NAME_STANDBY"] = "已被选用：{Controller}",
             ["DOCK_STATUS.TOOLTIP_ACTIVE"] = "{Controller} 正在操作这个作业坞。",
@@ -267,6 +274,7 @@ namespace MultiDockController
             Apply(typeof(OPTIONS), "OPTIONS.");
             Apply(typeof(HOLOGRAM), "HOLOGRAM.");
             Apply(typeof(DOCK_STATUS), "DOCK_STATUS.");
+            Apply(typeof(REMOTE_CHORE), "REMOTE_CHORE.");
             Apply(typeof(RELAY), "RELAY.");
             Apply(typeof(TECH), "TECH.");
         }
