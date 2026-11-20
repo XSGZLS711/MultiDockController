@@ -259,22 +259,3 @@ namespace MultiDockController
         }
     }
 }
-
-namespace MultiDockController
-{
-    /// <summary>
-    /// P15（#9）：控制器由全息接管（有磁盘）时，复制人收集不到它的远程任务，也就不会走过来。
-    /// 已经领了、正在走过来或者坐着的复制人不受影响，做完这一单。
-    /// </summary>
-    [HarmonyPatch(typeof(RemoteChore), nameof(RemoteChore.CollectChores))]
-    internal static class RemoteChore_CollectChores_Patch
-    {
-        private static readonly AccessTools.FieldRef<RemoteChore, RemoteWorkTerminal> Terminal =
-            AccessTools.FieldRefAccess<RemoteChore, RemoteWorkTerminal>("terminal");
-
-        private static bool Prefix(RemoteChore __instance)
-        {
-            return !HologramRegistry.IsControlled(Terminal(__instance));
-        }
-    }
-}

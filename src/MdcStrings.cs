@@ -130,6 +130,7 @@ namespace MultiDockController
         public static class REMOTE_CHORE
         {
             public static LocString NO_WORK = "No Dock Has Work";
+            public static LocString AGENT = "Agent operating";
         }
 
         public static class DOCK_STATUS
@@ -223,6 +224,7 @@ namespace MultiDockController
             ["HOLOGRAM.NO_DISKS"] = "大肥鱼：缺少大白饭",
             ["HOLOGRAM.NO_DISKS_TOOLTIP"] = "没有数据磁盘了，复制人照常来操作。",
             ["REMOTE_CHORE.NO_WORK"] = "作业坞没有可完成的任务",
+            ["REMOTE_CHORE.AGENT"] = "大肥鱼代理中",
             ["DOCK_STATUS.NAME"] = "正被操控：{Controller}",
             ["DOCK_STATUS.NAME_STANDBY"] = "已被选用：{Controller}",
             ["DOCK_STATUS.TOOLTIP_ACTIVE"] = "{Controller} 正在操作这个作业坞。",

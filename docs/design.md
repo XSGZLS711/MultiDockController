@@ -339,7 +339,7 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 
 - **代价**：数据磁盘，用的就是控制器原版的磁盘格和送磁盘任务。Lucian 定的，一开始做的食物 / 三角饭团方案已经放弃。
 - **优先级**：控制器里有磁盘（≥ 1 张）时由全息操作，复制人不来。
-  - 做法：组件每秒把「由全息接管的控制器」登记进 `HologramRegistry.SetControlled`；P15 `RemoteChore.CollectChores` 前缀看到是这些控制器，就不给复制人任何任务。
+  - 做法：组件每秒把「由全息接管的控制器」登记进 `HologramRegistry.SetControlled`；P15（#89 起）在 `RemoteChore` 构造函数后缀里给每件远程任务加一条前置条件「大肥鱼代理中」（sortOrder 2），这些控制器的任务复制人领不了，任务页里显示这个原因（以前是 `CollectChores` 前缀直接不给任务，复制人整行消失）。
   - 已经领了这单、正在走过来或已经坐下的复制人，做完这一单，然后全息接手（`DockPool.IsSessionActive` 为真时全息不开工）。
   - 没磁盘或开关关着时，复制人按原版操作。
 - **组件 `HologramOperator`**（每个控制器都挂，开关关着时什么都不做）当操作者，每秒一次：
@@ -364,7 +364,7 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   - P14 `ChorePreconditions` 构造函数：`HasSkillPerk` 认全息的技能。对象有两种：正在被全息操作的机器人（`HologramRegistry.Contains`），以及有磁盘的控制器所在星球上、没有复制人在操作的机器人（`HologramRegistry.IsHologramCandidate`，#32）。后一种是给调度器用的：它在会话开始前就替每个坞挑活，之前机器人还没登记，要技能的活在这一步就被筛掉了。
     #87：复制人操作（没有磁盘）的控制器也有同样的问题。`DockPool.TryFindBest` 扫描前把作业机的履历换成「正坐在用这个坞的控制器上的复制人」的；没人坐着就置空并标记 `DockPool.IsScanningForDuplicant`，这时 `HasSkillPerk` 按全体复制人技能合集（`HologramAbility.HasPerk`）、`IsNotARobot` 直接放行；扫完恢复原来的履历。原版里会这个技能的复制人才会来领，所以和原版派人的结果一致。
     #75 同一个补丁里把 `IsNotARobot` 也放宽给这两种机器人：原版这条只看 `consumerState.resume != null`，复制人操作时作业机借他的履历能过，大肥鱼操作时履历被清空过不了。原版登记成远程任务、又带这条的只有熏炉清空（`FoodSmoker`）。
-  - P15 `RemoteChore.CollectChores`：全息接管的控制器不给复制人任务。
+  - P15 `RemoteChore` 构造函数后缀：加前置条件「大肥鱼代理中」，全息接管的控制器复制人领不了任务。
   - 注册表都是写时复制，后台线程读也安全。
 - **状态栏**：「大肥鱼：操作中 / 待命 / 缺少大白饭」，都是中性信息（2026-11-13 Lucian 让把「全息投影」改成「大肥鱼」、去掉括号里的磁盘数；磁盘数挪到悬停提示里）。
 - **存档**：没有新的存档字段（磁盘就在原版的格里）。读档时如果全息正在会话中，会话不会恢复（原版的坞锁本来就不存档），机器人回坞后重新开始。

@@ -39,6 +39,29 @@ namespace MultiDockController
             Set("RemoteChoreSubchorePreconditions", DUPLICANTS.CHORES.PRECONDITIONS.REMOTE_CHORE_SUBCHORE_PRECONDITIONS, passWithoutDock: false, sortOrder: 9);
         }
 
+        /// <summary>
+        /// P15（#9，#89 起改成前置条件）：大肥鱼接管的控制器，复制人不来领它的远程任务；任务页显示「大肥鱼代理中」。
+        /// 以前是 CollectChores 前缀直接不给任务，任务页里复制人就整行消失。排在原版通用条件（未被允许等）后面、查坞的条件前面。
+        /// HologramRegistry 是写时复制的集合，后台线程可以读。
+        /// </summary>
+        private static Chore.Precondition hologramIdle;
+
+        private static void Postfix(RemoteChore __instance, RemoteWorkTerminal terminal)
+        {
+            if (hologramIdle.id == null)
+            {
+                hologramIdle = new Chore.Precondition
+                {
+                    id = "RCPlusNotAgentControlled",
+                    description = MdcStrings.REMOTE_CHORE.AGENT,
+                    sortOrder = 2,
+                    fn = (ref Chore.Precondition.Context context, object data) => !HologramRegistry.IsControlled((RemoteWorkTerminal)data),
+                    canExecuteOnAnyThread = true,
+                };
+            }
+            __instance.AddPrecondition(hologramIdle, terminal);
+        }
+
         /// <param name="passWithoutDock">控制器没坞时这一条算通过，让「有坞」那条单独报原因。</param>
         private static void Set(string field, string description, bool passWithoutDock, int sortOrder)
         {
