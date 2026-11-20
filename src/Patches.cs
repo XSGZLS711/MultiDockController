@@ -227,10 +227,12 @@ namespace MultiDockController
                     return true;
                 }
                 ChoreConsumer consumer = context.consumerState.consumer;
-                if (!HologramRegistry.Contains(consumer) && !HologramRegistry.IsHologramCandidate(consumer))
+                if (!HologramRegistry.Contains(consumer) && !HologramRegistry.IsHologramCandidate(consumer)
+                    && !DockPool.IsScanningForDuplicant(consumer))
                 {
                     return false;
                 }
+                // #87：复制人操作、没人坐着时调度器替坞挑活，「有复制人会」就算，用的是同一份全体复制人技能合集。
                 switch (data)
                 {
                     case Database.SkillPerk perk: return HologramAbility.HasPerk(new HashedString(perk.Id));
@@ -251,7 +253,8 @@ namespace MultiDockController
                     return true;
                 }
                 ChoreConsumer consumer = context.consumerState.consumer;
-                return HologramRegistry.Contains(consumer) || HologramRegistry.IsHologramCandidate(consumer);
+                return HologramRegistry.Contains(consumer) || HologramRegistry.IsHologramCandidate(consumer)
+                    || DockPool.IsScanningForDuplicant(consumer);
             };
         }
     }
