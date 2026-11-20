@@ -19,7 +19,9 @@ namespace MultiDockController
     /// </summary>
     internal static class PreconditionText
     {
-        private static readonly Dictionary<string, LocString> English = new Dictionary<string, LocString>();
+        /// <summary>英文原文 → 那条文字所在的字段。游戏载入语言时是给字段换一个新的 LocString（Localization.OverloadStrings 里 fieldInfo.SetValue），
+        /// 不是改原来那个对象，所以只能记字段，用时再读。</summary>
+        private static readonly Dictionary<string, FieldInfo> English = new Dictionary<string, FieldInfo>();
 
         /// <summary>Mod.OnLoad 一开始调用：这时 LocString 里还是英文。</summary>
         public static void CaptureEnglish()
@@ -33,7 +35,7 @@ namespace MultiDockController
             {
                 if (f.GetValue(null) is LocString loc && !string.IsNullOrEmpty(loc.text) && !English.ContainsKey(loc.text))
                 {
-                    English[loc.text] = loc;
+                    English[loc.text] = f;
                 }
             }
             foreach (Type nested in type.GetNestedTypes(BindingFlags.Public))
@@ -63,7 +65,8 @@ namespace MultiDockController
                         // 不少是 static readonly，用 Harmony 的引用访问直接改字段里的结构体。
                         var field = AccessTools.StaticFieldRefAccess<Chore.Precondition>(f);
                         ref Chore.Precondition p = ref field();
-                        if (p.description != null && English.TryGetValue(p.description, out LocString loc) && loc.text != p.description)
+                        if (p.description != null && English.TryGetValue(p.description, out FieldInfo source)
+                            && source.GetValue(null) is LocString loc && !string.IsNullOrEmpty(loc.text) && loc.text != p.description)
                         {
                             p.description = loc.text;
                             changed++;
@@ -75,10 +78,7 @@ namespace MultiDockController
                     }
                 }
             }
-            if (changed > 0)
-            {
-                Debug.Log($"[MultiDockController] relocalized {changed} chore precondition text(s)");
-            }
+            Debug.Log($"[MultiDockController] relocalized {changed} chore precondition text(s)");
         }
     }
 
