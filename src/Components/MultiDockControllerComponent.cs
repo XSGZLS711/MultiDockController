@@ -72,6 +72,9 @@ namespace MultiDockController.Components
 
         private static readonly List<MultiDockControllerComponent> All = new List<MultiDockControllerComponent>();
 
+        /// <summary>#87：所有控制器（只读）。调度器替坞挑活时要知道有没有复制人正坐在用这个坞的控制器上。</summary>
+        internal static IReadOnlyList<MultiDockControllerComponent> AllControllers => All;
+
 #pragma warning disable CS0649 // 由游戏注入
         [MyCmpReq]
         private RemoteWorkTerminal terminal;
