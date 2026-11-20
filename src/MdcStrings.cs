@@ -133,6 +133,14 @@ namespace MultiDockController
             public static LocString AGENT = "Agent operating";
         }
 
+        /// <summary>#89：给控制器送数据磁盘的活（只算「供应」）。</summary>
+        public static class AGENT_FETCH
+        {
+            public static LocString NAME = "Agent Supply";
+            public static LocString STATUS = "Bringing the Agent's tokens";
+            public static LocString TOOLTIP = "This Duplicant is delivering Data Banks to a Remote Controller for the Agent";
+        }
+
         public static class DOCK_STATUS
         {
             public static LocString NAME = "Operated by: {Controller}";
@@ -225,6 +233,9 @@ namespace MultiDockController
             ["HOLOGRAM.NO_DISKS_TOOLTIP"] = "没有数据磁盘了，复制人照常来操作。",
             ["REMOTE_CHORE.NO_WORK"] = "作业坞没有可完成的任务",
             ["REMOTE_CHORE.AGENT"] = "大肥鱼代理中",
+            ["AGENT_FETCH.NAME"] = "为大肥鱼送饭",
+            ["AGENT_FETCH.STATUS"] = "正在给大肥鱼送饭",
+            ["AGENT_FETCH.TOOLTIP"] = "这名复制人正在把数据磁盘送进远程控制器，给大肥鱼当饭",
             ["DOCK_STATUS.NAME"] = "正被操控：{Controller}",
             ["DOCK_STATUS.NAME_STANDBY"] = "已被选用：{Controller}",
             ["DOCK_STATUS.TOOLTIP_ACTIVE"] = "{Controller} 正在操作这个作业坞。",
@@ -277,6 +288,7 @@ namespace MultiDockController
             Apply(typeof(HOLOGRAM), "HOLOGRAM.");
             Apply(typeof(DOCK_STATUS), "DOCK_STATUS.");
             Apply(typeof(REMOTE_CHORE), "REMOTE_CHORE.");
+            Apply(typeof(AGENT_FETCH), "AGENT_FETCH.");
             Apply(typeof(RELAY), "RELAY.");
             Apply(typeof(TECH), "TECH.");
         }
