@@ -163,6 +163,7 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 | P35c | `RemoteWorkerConfig.OnPrefabInit` 后缀（低优先级） | 没开「像复制人一样走」时，寻路能力从 `CreaturePathFinderAbilities` 换成原版机器人的 `RobotPathFinderAbilities`（会查门禁） |
 | P78 | `RemoteWorker.InternalStopWork` 前缀（受保护方法，按名字找） | 作业机停手时，原版会把开始干活前记下的状态栏主栏那一行（`StandardWorker.previousStatusItem`）贴回去；那一行属于一件已经不归它管的活（活已被设备取消，`driver` 不再是它）时清掉不恢复。否则回坞后一直挂着「正在前去制造」（#78）。只改作业机 |
 | P84 | `RemoteChore` 构造函数前缀（只在第一次跑） | 复制人「任务」页里远程作业做不了的原因：①模组没活时把 `CurrentDock` 设成空，原版四个查坞的前置条件一起失败，`StandardChoreBase.GetPreconditions` 用不稳定的 `List.Sort` 排序，显示出来的常是「作业机已忙」；改成没坞时只有「有坞」那条失败，说明换成「作业坞没有可完成的任务」。②这些前置条件是 `RemoteChore` 的静态字段，模组加载时打补丁会让它提前静态初始化，说明文字拷成了英文；这里按当前语言重新读。前置条件是结构体，造任务时按值拷，所以必须在第一个任务造出来前改（#84） |
+| P86 | `RemoteWorkerSM.OnSpawn` 前缀（受保护方法，按名字找） | 状态机启动前先探一次路（`Navigator.UpdateProbe(forceUpdate: true)`）。原版作业机只靠状态机 `root` 每 4 秒探一次，刚生成时 `PathGrid` 还是空的，`uncontrolled` 的进入动作里 `Not(CanReachDepot)` 第一下就成立，新作业机先进 `incapacitated.lost`（求救 + 警告），探过路才恢复、绕回 `new_worker` 播组装（#86）；读档时也会闪一下 |
 
 其余功能都不靠补丁（右下角模式按钮也不靠补丁，是组件自己订阅 `RefreshUserMenu` 加的）：
 - 调度用 `ISim1000ms`。
