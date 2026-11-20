@@ -14,6 +14,8 @@ namespace MultiDockController
         public override void OnLoad(Harmony harmony)
         {
             HarmonyInstance = harmony;
+            // 先记下活的前置条件文字的英文原文（这时游戏还没载入中文），进存档时用来把提前拷成英文的换回来（#89）。
+            PreconditionText.CaptureEnglish();
             MdcStrings.Register();
             PUtil.InitLibrary();
             new POptions().RegisterOptions(this, typeof(PlusOptions));

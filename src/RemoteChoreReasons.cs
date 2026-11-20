@@ -30,18 +30,21 @@ namespace MultiDockController
             }
             done = true;
             MdcStrings.EnsureLanguage();
-            Set("RemoteTerminalHasDock", MdcStrings.REMOTE_CHORE.NO_WORK, passWithoutDock: false);
-            Set("RemoteDockHasWorker", DUPLICANTS.CHORES.PRECONDITIONS.REMOTE_CHORE_NO_REMOTE_WORKER, passWithoutDock: true);
-            Set("RemoteDockAvailable", DUPLICANTS.CHORES.PRECONDITIONS.REMOTE_CHORE_DOCK_UNAVAILABLE, passWithoutDock: true);
-            Set("RemoteDockOperational", DUPLICANTS.CHORES.PRECONDITIONS.REMOTE_CHORE_DOCK_INOPERABLE, passWithoutDock: true);
-            Set("RemoteChoreSubchorePreconditions", DUPLICANTS.CHORES.PRECONDITIONS.REMOTE_CHORE_SUBCHORE_PRECONDITIONS, passWithoutDock: false);
+            // 排在原版通用条件（未被允许、日程、到不了、控制器停用……，sortOrder 0~1）后面，彼此也定好先后：
+            // 原版这五条 sortOrder 都是 0，排序又不稳定，显示哪条全凭运气（#89：未被允许的复制人也显示成没活）。
+            Set("RemoteTerminalHasDock", MdcStrings.REMOTE_CHORE.NO_WORK, passWithoutDock: false, sortOrder: 5);
+            Set("RemoteDockOperational", DUPLICANTS.CHORES.PRECONDITIONS.REMOTE_CHORE_DOCK_INOPERABLE, passWithoutDock: true, sortOrder: 6);
+            Set("RemoteDockHasWorker", DUPLICANTS.CHORES.PRECONDITIONS.REMOTE_CHORE_NO_REMOTE_WORKER, passWithoutDock: true, sortOrder: 7);
+            Set("RemoteDockAvailable", DUPLICANTS.CHORES.PRECONDITIONS.REMOTE_CHORE_DOCK_UNAVAILABLE, passWithoutDock: true, sortOrder: 8);
+            Set("RemoteChoreSubchorePreconditions", DUPLICANTS.CHORES.PRECONDITIONS.REMOTE_CHORE_SUBCHORE_PRECONDITIONS, passWithoutDock: false, sortOrder: 9);
         }
 
         /// <param name="passWithoutDock">控制器没坞时这一条算通过，让「有坞」那条单独报原因。</param>
-        private static void Set(string field, string description, bool passWithoutDock)
+        private static void Set(string field, string description, bool passWithoutDock, int sortOrder)
         {
             ref Chore.Precondition condition = ref AccessTools.StaticFieldRefAccess<RemoteChore, Chore.Precondition>(field);
             condition.description = description;
+            condition.sortOrder = sortOrder;
             if (passWithoutDock)
             {
                 Chore.PreconditionFn original = condition.fn;
