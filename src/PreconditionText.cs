@@ -61,7 +61,8 @@ namespace MultiDockController
                     try
                     {
                         // 不少是 static readonly，用 Harmony 的引用访问直接改字段里的结构体。
-                        ref Chore.Precondition p = ref AccessTools.StaticFieldRefAccess<Chore.Precondition>(f);
+                        var field = AccessTools.StaticFieldRefAccess<Chore.Precondition>(f);
+                        ref Chore.Precondition p = ref field();
                         if (p.description != null && English.TryGetValue(p.description, out LocString loc) && loc.text != p.description)
                         {
                             p.description = loc.text;
