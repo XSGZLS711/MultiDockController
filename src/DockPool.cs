@@ -292,7 +292,35 @@ namespace MultiDockController
             PollStats.ScanBegin();
             ListPool<Chore.Precondition.Context, Entry>.PooledList succeeded = ListPool<Chore.Precondition.Context, Entry>.Allocate();
             ListPool<Chore.Precondition.Context, Entry>.PooledList failed = ListPool<Chore.Precondition.Context, Entry>.Allocate();
-            dock.CollectChores(robot.ConsumerState, succeeded, null, failed, false);
+            ChoreConsumerState state = robot.ConsumerState;
+            ChoreConsumer consumer = state.consumer;
+            bool forDuplicant = !HologramRegistry.Contains(consumer) && !HologramRegistry.IsHologramCandidate(consumer);
+            MinionResume previousResume = state.resume;
+            if (forDuplicant)
+            {
+                // #87：复制人操作的控制器。原版是复制人自己收远程任务（RemoteChore.CollectChores 用他的状态），
+                // 作业坞把他的履历借给作业机，所以「需要技能」「不能是机器人」按来操作的那个复制人算。
+                // 调度器在复制人来之前就要替控制器选坞：有人坐着就按他算；没人坐着就按「有复制人会」算
+                // （原版里会这个技能的复制人会来领，不会的不领），不能拿作业机身上上一次留下的履历（或空的）去判断。
+                state.resume = OperatorResume(dock);
+                if (state.resume == null)
+                {
+                    HologramAbility.Refresh();
+                    scanningForDuplicant = consumer;
+                }
+            }
+            try
+            {
+                dock.CollectChores(state, succeeded, null, failed, false);
+            }
+            finally
+            {
+                if (forDuplicant)
+                {
+                    scanningForDuplicant = null;
+                    state.resume = previousResume;
+                }
+            }
             bool found = false;
             foreach (Chore.Precondition.Context ctx in succeeded)
             {
@@ -310,6 +338,33 @@ namespace MultiDockController
             failed.Recycle();
             PollStats.ScanEnd();
             return found;
+        }
+
+        /// <summary>
+        /// #87：调度器正在替「复制人操作、现在没人坐着」的控制器给这台作业机挑活（只在主线程、只在扫描期间非空）。
+        /// P14 据此让「需要技能」按「有复制人会」、「不能是机器人」按「会有复制人来操作」判断。
+        /// </summary>
+        [System.ThreadStatic]
+        private static ChoreConsumer scanningForDuplicant;
+
+        public static bool IsScanningForDuplicant(ChoreConsumer consumer) => consumer != null && scanningForDuplicant == consumer;
+
+        /// <summary>#87：正坐在用这个坞的控制器上的复制人的履历；没有就是 null。</summary>
+        private static MinionResume OperatorResume(RemoteWorkerDock dock)
+        {
+            foreach (MultiDockControllerComponent c in MultiDockControllerComponent.AllControllers)
+            {
+                RemoteWorkTerminal t = c != null ? c.Terminal : null;
+                if (t != null && t.CurrentDock == dock && t.worker != null)
+                {
+                    MinionResume resume = t.worker.GetComponent<MinionResume>();
+                    if (resume != null)
+                    {
+                        return resume;
+                    }
+                }
+            }
+            return null;
         }
 
         /// <summary>挑目标坞。见 docs/design.md 3.3 第 4、5 步。</summary>

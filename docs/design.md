@@ -162,6 +162,8 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 | P35b | `AccessControlSideScreen.PopulateRows` 后缀（私有方法）；**不用特性，进存档时手动 `harmony.Patch`，只打一次**（#40） | DLC3 开着时，「机器人」分组在原版三行后面多列一行作业机，调原版私有的 `ConfigureRow(object)` 生成，再把图标换成作业机的头（`head_swap_kanim` 的 `headshape_006`；作业机自己的动画里没有 `ui` 图）。不能在 mod 加载时打：这个类的静态字段 `categoryNames` 初始化时把分组名拷成字符串，打补丁会触发静态初始化，而那时语言还没加载（`Localization.Initialize` 比 `OnAllModsLoaded` 还晚），表头就成了英文 |
 | P35c | `RemoteWorkerConfig.OnPrefabInit` 后缀（低优先级） | 没开「像复制人一样走」时，寻路能力从 `CreaturePathFinderAbilities` 换成原版机器人的 `RobotPathFinderAbilities`（会查门禁） |
 | P78 | `RemoteWorker.InternalStopWork` 前缀（受保护方法，按名字找） | 作业机停手时，原版会把开始干活前记下的状态栏主栏那一行（`StandardWorker.previousStatusItem`）贴回去；那一行属于一件已经不归它管的活（活已被设备取消，`driver` 不再是它）时清掉不恢复。否则回坞后一直挂着「正在前去制造」（#78）。只改作业机 |
+| P84 | `RemoteChore` 构造函数前缀（只在第一次跑） | 复制人「任务」页里远程作业做不了的原因：①模组没活时把 `CurrentDock` 设成空，原版四个查坞的前置条件一起失败，`StandardChoreBase.GetPreconditions` 用不稳定的 `List.Sort` 排序，显示出来的常是「作业机已忙」；改成没坞时只有「有坞」那条失败，说明换成「作业坞没有可完成的任务」。②这些前置条件是 `RemoteChore` 的静态字段，模组加载时打补丁会让它提前静态初始化，说明文字拷成了英文；这里按当前语言重新读。前置条件是结构体，造任务时按值拷，所以必须在第一个任务造出来前改（#84） |
+| P89 | `Game.OnPrefabInit` 前缀（只跑一次）；`Mod.OnLoad` 一开始记下 `STRINGS.DUPLICANTS.CHORES` 下的英文原文 | 原版几十个前置条件放在静态字段里（`FetchChore.IsFetchTargetAvailable` 等），说明文字在静态初始化时拷成 string；有模组加载时触发了静态初始化就会拷成英文（任务页「No pending deliveries」）。进存档、还没造任何活时扫原版程序集所有静态 `Chore.Precondition` 字段（很多是 readonly，用 `AccessTools.StaticFieldRefAccess` 改），说明还是英文原文的换成当前语言。P84 另把远程作业五条前置条件的 sortOrder 定成 5～9（有坞、坞能运行、有作业机、没被占、子活），排在「未被允许」等原版通用条件（0～1）之后（#89） |
 | P86 | `RemoteWorkerSM.OnSpawn` 前缀（受保护方法，按名字找） | 状态机启动前先探一次路（`Navigator.UpdateProbe(forceUpdate: true)`）。原版作业机只靠状态机 `root` 每 4 秒探一次，刚生成时 `PathGrid` 还是空的，`uncontrolled` 的进入动作里 `Not(CanReachDepot)` 第一下就成立，新作业机先进 `incapacitated.lost`（求救 + 警告），探过路才恢复、绕回 `new_worker` 播组装（#86）；读档时也会闪一下 |
 
 其余功能都不靠补丁（右下角模式按钮也不靠补丁，是组件自己订阅 `RefreshUserMenu` 加的）：
@@ -337,7 +339,7 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 
 - **代价**：数据磁盘，用的就是控制器原版的磁盘格和送磁盘任务。Lucian 定的，一开始做的食物 / 三角饭团方案已经放弃。
 - **优先级**：控制器里有磁盘（≥ 1 张）时由全息操作，复制人不来。
-  - 做法：组件每秒把「由全息接管的控制器」登记进 `HologramRegistry.SetControlled`；P15 `RemoteChore.CollectChores` 前缀看到是这些控制器，就不给复制人任何任务。
+  - 做法：组件每秒把「由全息接管的控制器」登记进 `HologramRegistry.SetControlled`；P15（#89 起）在 `RemoteChore` 构造函数后缀里给每件远程任务加一条前置条件「大肥鱼代理中」（sortOrder 2），这些控制器的任务复制人领不了，任务页里显示这个原因（以前是 `CollectChores` 前缀直接不给任务，复制人整行消失）。
   - 已经领了这单、正在走过来或已经坐下的复制人，做完这一单，然后全息接手（`DockPool.IsSessionActive` 为真时全息不开工）。
   - 没磁盘或开关关着时，复制人按原版操作。
 - **组件 `HologramOperator`**（每个控制器都挂，开关关着时什么都不做）当操作者，每秒一次：
@@ -360,8 +362,9 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 - **补丁**：
   - P12 / P13 `RemoteWorker.GetAttributes` / `GetAttributeConverter`：全息时取全息的属性。
   - P14 `ChorePreconditions` 构造函数：`HasSkillPerk` 认全息的技能。对象有两种：正在被全息操作的机器人（`HologramRegistry.Contains`），以及有磁盘的控制器所在星球上、没有复制人在操作的机器人（`HologramRegistry.IsHologramCandidate`，#32）。后一种是给调度器用的：它在会话开始前就替每个坞挑活，之前机器人还没登记，要技能的活在这一步就被筛掉了。
+    #87：复制人操作（没有磁盘）的控制器也有同样的问题。`DockPool.TryFindBest` 扫描前把作业机的履历换成「正坐在用这个坞的控制器上的复制人」的；没人坐着就置空并标记 `DockPool.IsScanningForDuplicant`，这时 `HasSkillPerk` 按全体复制人技能合集（`HologramAbility.HasPerk`）、`IsNotARobot` 直接放行；扫完恢复原来的履历。原版里会这个技能的复制人才会来领，所以和原版派人的结果一致。
     #75 同一个补丁里把 `IsNotARobot` 也放宽给这两种机器人：原版这条只看 `consumerState.resume != null`，复制人操作时作业机借他的履历能过，大肥鱼操作时履历被清空过不了。原版登记成远程任务、又带这条的只有熏炉清空（`FoodSmoker`）。
-  - P15 `RemoteChore.CollectChores`：全息接管的控制器不给复制人任务。
+  - P15 `RemoteChore` 构造函数后缀：加前置条件「大肥鱼代理中」，全息接管的控制器复制人领不了任务。
   - 注册表都是写时复制，后台线程读也安全。
 - **状态栏**：「大肥鱼：操作中 / 待命 / 缺少大白饭」，都是中性信息（2026-11-13 Lucian 让把「全息投影」改成「大肥鱼」、去掉括号里的磁盘数；磁盘数挪到悬停提示里）。
 - **存档**：没有新的存档字段（磁盘就在原版的格里）。读档时如果全息正在会话中，会话不会恢复（原版的坞锁本来就不存档），机器人回坞后重新开始。
