@@ -1,8 +1,8 @@
 name: "远程控制器 Plus / Remote Controller Plus"
 author: "lucian"
-version: "3.3.1"
+version: "3.3.2"
 description: "远程控制器不再配对：本星球所有远程作业坞的任务放进一个池子，复制人坐到任意控制器前，按优先级自动操作最该干活的作业坞。也可以限定只用勾选的作业坞。"
-minimumSupportedBuild: 562984
+minimumSupportedBuild: 763796
 tags:
   - gameplay
   - bionic

@@ -93,11 +93,15 @@ namespace MultiDockController
         }
     }
 
-    /// <summary>P57c：作业机收获时，掉种子的概率按操作者的属性算（原版直接取收获者的 AttributeConverters，作业机没有）。其余照原版。</summary>
-    [HarmonyPatch(typeof(SeedProducer), "CropPickedInternal")]
+    /// <summary>
+    /// P57c：作业机收获时，掉种子的概率按操作者的属性算（原版直接取收获者的 AttributeConverters，作业机没有）。其余照原版。
+    /// #80：U60-763796 起原版有两个 CropPickedInternal：(WorkerBase) 只是转调 (WorkerBase, bool canMutate)，活都在后一个里。
+    /// 只写名字 Harmony 分不出是哪个（Ambiguous match，整个模组加载失败），所以写明参数，补在真正干活的那个上。
+    /// </summary>
+    [HarmonyPatch(typeof(SeedProducer), "CropPickedInternal", typeof(WorkerBase), typeof(bool))]
     internal static class SeedProducer_CropPickedInternal_Patch
     {
-        private static bool Prefix(SeedProducer __instance, WorkerBase worker)
+        private static bool Prefix(SeedProducer __instance, WorkerBase worker, bool canMutate)
         {
             if (worker == null || !HarvestOption.IsRobot(worker))
             {
@@ -115,7 +119,7 @@ namespace MultiDockController
             {
                 GameObject seed = Traverse.Create(__instance)
                     .Method("ProduceSeed", new[] { typeof(string), typeof(int), typeof(bool) })
-                    .GetValue<GameObject>(__instance.seedInfo.seedId, 1, true);
+                    .GetValue<GameObject>(__instance.seedInfo.seedId, 1, canMutate);
                 if (seed != null)
                 {
                     seed.Trigger((int)GameHashes.WorkableEntombOffset, worker);

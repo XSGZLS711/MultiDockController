@@ -162,6 +162,7 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 | P35b | `AccessControlSideScreen.PopulateRows` 后缀（私有方法）；**不用特性，进存档时手动 `harmony.Patch`，只打一次**（#40） | DLC3 开着时，「机器人」分组在原版三行后面多列一行作业机，调原版私有的 `ConfigureRow(object)` 生成，再把图标换成作业机的头（`head_swap_kanim` 的 `headshape_006`；作业机自己的动画里没有 `ui` 图）。不能在 mod 加载时打：这个类的静态字段 `categoryNames` 初始化时把分组名拷成字符串，打补丁会触发静态初始化，而那时语言还没加载（`Localization.Initialize` 比 `OnAllModsLoaded` 还晚），表头就成了英文 |
 | P35c | `RemoteWorkerConfig.OnPrefabInit` 后缀（低优先级） | 没开「像复制人一样走」时，寻路能力从 `CreaturePathFinderAbilities` 换成原版机器人的 `RobotPathFinderAbilities`（会查门禁） |
 | P78 | `RemoteWorker.InternalStopWork` 前缀（受保护方法，按名字找） | 作业机停手时，原版会把开始干活前记下的状态栏主栏那一行（`StandardWorker.previousStatusItem`）贴回去；那一行属于一件已经不归它管的活（活已被设备取消，`driver` 不再是它）时清掉不恢复。否则回坞后一直挂着「正在前去制造」（#78）。只改作业机 |
+| P86 | `RemoteWorkerSM.OnSpawn` 前缀（受保护方法，按名字找） | 状态机启动前先探一次路（`Navigator.UpdateProbe(forceUpdate: true)`）。原版作业机只靠状态机 `root` 每 4 秒探一次，刚生成时 `PathGrid` 还是空的，`uncontrolled` 的进入动作里 `Not(CanReachDepot)` 第一下就成立，新作业机先进 `incapacitated.lost`（求救 + 警告），探过路才恢复、绕回 `new_worker` 播组装（#86）；读档时也会闪一下 |
 
 其余功能都不靠补丁（右下角模式按钮也不靠补丁，是组件自己订阅 `RefreshUserMenu` 加的）：
 - 调度用 `ISim1000ms`。
@@ -305,8 +306,12 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
 - **新增补丁**：
   - P57a `EntityConfigManager.LoadGeneratedEntities` 后缀：给能收获的植物挂组件。
   - P57b `PlantFiberProducer.OnHarvest` 前缀：收获者是作业机时，技能按大肥鱼（`HologramAbility.HasPerk`）或控制器上的复制人（`HomeDepot.GetActiveTerminalWorker()` 的 `MinionResume`）判断。
-  - P57c `SeedProducer.CropPickedInternal` 前缀：收获者是作业机时，照原版逻辑重算，属性用 `RemoteWorker.GetAttributeConverter`（已按大肥鱼 / 操作者给）。
+  - P57c `SeedProducer.CropPickedInternal(WorkerBase, bool)` 前缀：收获者是作业机时，照原版逻辑重算，属性用 `RemoteWorker.GetAttributeConverter`（已按大肥鱼 / 操作者给），`canMutate` 原样传给 `ProduceSeed`。U60-763796 起原版有两个同名重载，单参数的只是转调，所以补丁要写明参数类型（#80：只写名字时 Harmony 报 Ambiguous match，整个模组加载失败）。
 - 只做收获，不做照料作物（Lucian 选定）。
+- **拿工具枪的活（#85）**：原版干活分两种。操作建筑的活 `Workable.GetAnim` 只给覆盖动画，原版作业机只做这种；`multitoolContext` 有值的活（收获、挖、建……）会新建 `MultitoolController`，一进来就 `root.ToggleSnapOn("dig")`，到干活的人身上找 `SnapOn` 把工具枪挂到右手，再播 `dig_*` 动作。作业机没有 `SnapOn`，原版 `Debug.LogError`（「RemoteWorker does not have component SnapOn」）后空引用，游戏崩溃——收获从 #57 起就会崩，当时没进游戏验证。`src/WorkerMultitool.cs`：
+  - P85a `RemoteWorkerConfig.CreatePrefab` 后缀：补 `anim_construction_default_kanim` / `anim_construction_firepole_kanim`（工具枪动作），挂 `SnapOn`，调原版 `BaseMinionConfig.SetupLaserEffects` 建光束。
+  - P85b `EntityConfigManager.LoadGeneratedEntities` 后缀：把复制人 prefab 上 `pointName == "dig"` 的挂点原样拷给作业机（这时复制人 prefab 一定建好了；不自己抄表）。
+  - 以后再把别的拿工具枪的活交给作业机，不用再补这些。`ArmTrapWorkable` 只有 `CanBeArmedAtLongDistance` 时才用工具枪，原版没有陷阱开这个，所以 #22 的陷阱不受影响。
 
 ### 7.4 #24 作业机戴技能帽
 
