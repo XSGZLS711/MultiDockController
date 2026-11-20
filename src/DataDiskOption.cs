@@ -42,11 +42,6 @@ namespace MultiDockController
                     //「资源不足 · 数据磁盘xN」（FetchList2 的 MaterialsUnavailable），看着像控制器停了。
                     // 用原版自带的开关不挂这条状态；送货单照常下，磁盘照常送。缺磁盘只由「大肥鱼：缺少大白饭」提示。
                     delivery.ShowStatusItem = false;
-                    // #89：送磁盘改成只算「供应」的活，特质禁止研究的复制人和生物机器人也能送。
-                    if (AgentFetchChoreType.Instance != null)
-                    {
-                        delivery.choreTypeIDHash = AgentFetchChoreType.Instance.IdHash;
-                    }
                 }
             }
             DestroyIfPresent<ElementConverterOperationalRequirement>(go);
