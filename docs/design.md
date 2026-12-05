@@ -247,7 +247,8 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   - 组件类型名、命名空间、dll 名不变，旧存档（v1 / v2）照样读得出来。
   - 和旧版 MultiDockController 不能同时启用。
 - **设置界面**：PLib（Peter Han）`POptions`。
-  - 设置类是 `PlusOptions`（`[RestartRequired]`），存在 mod 目录的 `config.json`，游戏启动时读一次（`PlusOptions.Instance`）。
+  - 设置类是 `PlusOptions`（`[RestartRequired]`），游戏启动时读一次（`PlusOptions.Instance`）。
+  - #92 起存在 PLib 的共享位置 `mods\config\MultiDockController\config.json`（`[ConfigFile(SharedConfigLocation: true)]`）：原版 `KMod.Mod.Install` 装新版本前会删掉整个安装文件夹，存在 mod 目录里的设置每次更新都会丢。启动时 `PlusOptions.MigrateLegacyFile` 把 mod 目录里还在的旧 config.json 拷过去。
   - 标题和提示用 `STRINGS.RCPLUS.MdcStrings.OPTIONS.*` 这组 key，中文由 `MdcStrings.EnsureLanguage` 在 `OnAllModsLoaded` 时覆盖。
   - PLib 通过 NuGet 引用；Release 编译时由 `ILRepack.targets` 里的 `MergePLib` 合并进主 dll。游戏程序集只做引用解析，不合并。
 - **开关**（默认都等于原版）：
@@ -255,13 +256,26 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   | 开关 | issue | 默认 |
   |---|---|---|
   | 作业坞不再需要润滑油，也不排放粘渣油 | #5、#29 | 关（原版） |
+  | 大肥鱼代替复制人操作控制器 | #90 | 开（关 = 控制器整个回到原版：复制人操作，照原版耗磁盘） |
+  | 大肥鱼每顿吃几张数据磁盘（滑条 1–10） | #90 | 4 |
+  | 作业范围：左右各几格（滑条 1–20） | #90 | 12 |
+  | 作业范围：上下各几格（滑条 0–20，0 = 原版只管一行） | #90 | 12 |
+  | 科技提前（不勾 = 控制器、作业坞、信号中转站留在原版科技） | #90 | 勾上（#26 的「远程控制」） |
+  | 作业机额外能做的活：研究、任务控制站、地热调谐器、做微芯片、做农用工具、香料研磨机、唱摇篮曲、照顾病人、布置陷阱、收获作物（各一个开关） | #90 | 都开 |
+
+- #90 是 #29 之后又放出来的两组，默认值等于 #29–#89 的固定行为（大肥鱼在、25×25），老玩家不受影响。
+  `HologramOperator.Enabled` / `DisksPerMeal`、`WorkerClimbOption.RangeX` / `RangeY` 在启动时从设置读一次。
+  作业范围同时管：坞收哪些设备的活（`RemoteWorkerDock.canWork` 补丁，`InDockRange`）、作业机寻路（`WorkerClimbAbilities` 的方框）、
+  寻路探测窗口（范围的两倍，至少 1）、放置作业坞时的范围显示（`RangeVisualizer` 方框 + `ReachableRangeView`）。
+  额外的活：`MoreDevicesOption.Devices` 每台设备带一个开关，`AddToPrefabs` 只给开着的挂 `RemoteOperableDevice`；收获看 `JobHarvest`（`HarvestOption.AddToPrefabs`）。该组件不存档，关掉后读旧档不受影响。
+  大肥鱼关着时 `HologramOperator` 组件照挂（旧存档有它的字段），但不创建 `WhaleGirlView`；`DataDiskOption.Disabled` 也跟着变成 false，控制器建筑一点不改（原版送磁盘、元素转换器、没磁盘不能运行）。
 
 - #29 精简设置：原来的「需要润滑油」「排放粘渣油」合成上面一条（老 config.json 里任一条关着，就迁移成勾上）；下面几样固定，不再是选项：
   - 控制器本身不吃数据磁盘（#7 的「关」）——磁盘只给全息投影当饭。
-  - 全息投影代替复制人操作（#9）固定开。
+  - 全息投影代替复制人操作（#9）固定开（#90 起又是设置，默认开）。
   - 作业机能操作更多设备（#22）、作业机戴技能帽（#24）、作业机继承操作者属性（#8）、作业机像复制人一样走（#20）固定开。
   - 代码里对应的 `Enabled` / `Disabled` 写死成常量，下文说「开关关着时」的分支已经走不到，保留没删。
-- #6「研究提前一级」开关已删掉，由 #26 的新科技「远程控制」取代（见 7.6）。
+- #6「研究提前一级」开关已删掉，由 #26 的新科技「远程控制」取代（见 7.6）；#90 起「远程控制」本身可以在设置里关掉（「科技提前」）。
 
 ### 7.1 #5 润滑油 / 粘渣油
 

@@ -19,9 +19,11 @@ namespace MultiDockController
             MdcStrings.Register();
             PUtil.InitLibrary();
             new POptions().RegisterOptions(this, typeof(PlusOptions));
+            // #92：设置改存到更新不会删的共享位置；先把旧位置的文件搬过去再读。
+            PlusOptions.MigrateLegacyFile();
             base.OnLoad(harmony);
             PlusOptions o = PlusOptions.Instance;
-            Debug.Log($"[RemoteControllerPlus] loaded. options: noLubricant={o.DockNoLubricant}");
+            Debug.Log($"[RemoteControllerPlus] loaded. options: noLubricant={o.DockNoLubricant} agent={o.AgentEnabled} disksPerMeal={o.DisksPerMeal} range={o.RangeX}x{o.RangeY}");
         }
 
         public override void OnAllModsLoaded(Harmony harmony, IReadOnlyList<KMod.Mod> mods)

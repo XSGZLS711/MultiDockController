@@ -11,8 +11,12 @@ namespace MultiDockController
     /// </summary>
     internal static class DataDiskOption
     {
-        /// <summary>#29 起固定：控制器本身不吃磁盘（不再是选项）。</summary>
-        public static bool Disabled => true;
+        /// <summary>
+        /// #29 起：控制器本身不吃磁盘，磁盘只给大肥鱼当饭。
+        /// #90 起跟着大肥鱼开关走（Lucian 定的）：大肥鱼关着 = 整个控制器回到原版，复制人操作时照原版每 75 秒吃一张磁盘、没磁盘不能运行；
+        /// 下面的 StripFromPrefab / DropStoredDisks 什么都不改。
+        /// </summary>
+        public static bool Disabled => HologramOperator.Enabled;
 
         /// <summary>#65：控制器里最多存多少张数据磁盘（原版 10）。</summary>
         public const float DiskCapacity = 20f;

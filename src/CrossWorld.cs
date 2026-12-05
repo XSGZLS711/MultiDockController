@@ -534,10 +534,13 @@ namespace MultiDockController
             RelaySounds.Install();
         }
 
-        /// <summary>挂进本模组的「远程控制」科技（和远程控制器、远程作业坞一起解锁）。要在 RemoteControlTech.CreateTech 之后调。</summary>
+        /// <summary>
+        /// 挂进本模组的「远程控制」科技（和远程控制器、远程作业坞一起解锁）。要在 RemoteControlTech.CreateTech 之后调。
+        /// #90：设置里不勾「科技提前」时，跟着这两个建筑留在原版的科技里。
+        /// </summary>
         public static void AddToTech(Database.Techs techs)
         {
-            Tech tech = techs.TryGet(RemoteControlTech.ID) ?? techs.TryGet(FallbackTechId);
+            Tech tech = RemoteControlTech.UnlockingTech(techs) ?? techs.TryGet(FallbackTechId);
             if (tech != null && !tech.unlockedItemIDs.Contains(ID))
             {
                 tech.unlockedItemIDs.Add(ID);

@@ -15,7 +15,7 @@ namespace MultiDockController
     ///    （上下一格、爬两格、跨一格空隙、往下跳、上下梯子、滑竿）。不含运输管道、游泳、喷气背包。
     ///    动画名和复制人一样（floor_floor_1_2 之类），作业机本来就加载了 anim_loco_new_kanim，
     ///    这里再补上滑竿的 anim_loco_firepole_kanim。
-    /// 2. 寻路能力换成 <see cref="WorkerClimbAbilities"/>：范围是以坞为中心的正方形；
+    /// 2. 寻路能力换成 <see cref="WorkerClimbAbilities"/>：范围是以坞为中心的方框（#90 起左右、上下各几格可在设置里调）；
     ///    滑竿只能往下；会开门，锁住的门过不去，门的访问权限照查（#35、#40）。
     /// 3. 爬比走费电：见 <see cref="WorkerClimbLayer"/>。
     /// 4. 作业坞的范围显示改成同样的方框，方框里只亮作业机真能走到的格子（#31，见 <see cref="ReachableRangeView"/>）。
@@ -27,8 +27,14 @@ namespace MultiDockController
 
         public const string GridId = "RcPlusRemoteWorkerNavGrid";
 
-        /// <summary>活动范围：以坞为中心，上下左右各这么多格（12 = 25×25）。</summary>
-        public const int Range = 12;
+        /// <summary>
+        /// 活动范围：以坞为中心，左右各 RangeX 格、上下各 RangeY 格。#90 起由设置决定，默认都是 12（25×25）；
+        /// 左右 12、上下 0 就是原版（只管坞那一行，原版 RemoteWorkerDock.canWork）。
+        /// 寻路可能在别的线程上跑，所以启动时读一次存成字段（设置本来就要重启才生效）。
+        /// </summary>
+        public static readonly int RangeX = PlusOptions.Instance.RangeX;
+
+        public static readonly int RangeY = PlusOptions.Instance.RangeY;
 
         /// <summary>
         /// 每个 cell 最多存多少条走法。原版机器人网格（地面 + 梯子）是 22；
@@ -111,9 +117,9 @@ namespace MultiDockController
             {
                 navigator.NavGridName = GridId;
                 // 探测窗口以作业机自己为中心；它站在方框一角时要能看到对角，所以是范围的两倍。
-                // 真正的范围由 WorkerClimbAbilities 按坞的位置卡。
-                navigator.maxProbeRadiusX = Range * 2;
-                navigator.maxProbeRadiusY = Range * 2;
+                // 真正的范围由 WorkerClimbAbilities 按坞的位置卡。上下范围是 0 时至少留 1（原版作业机就是上下 1）。
+                navigator.maxProbeRadiusX = Mathf.Max(1, RangeX * 2);
+                navigator.maxProbeRadiusY = Mathf.Max(1, RangeY * 2);
             }
             KBatchedAnimController controller = prefab.GetComponent<KBatchedAnimController>();
             KAnimFile firepole = Assets.GetAnim("anim_loco_firepole_kanim");
@@ -157,7 +163,7 @@ namespace MultiDockController
             }
         }
 
-        /// <summary>#37：设备（按它的操作位置）在不在坞的 25×25 方框里。</summary>
+        /// <summary>#37：设备（按它的操作位置）在不在坞的方框里（默认 25×25，#90 起按设置）。</summary>
         public static bool InDockRange(RemoteWorkerDock dock, IRemoteDockWorkTarget provider)
         {
             IApproachable approachable = provider?.Approachable;
@@ -173,10 +179,10 @@ namespace MultiDockController
             }
             Grid.CellToXY(dockCell, out int x, out int y);
             Grid.CellToXY(targetCell, out int x2, out int y2);
-            return System.Math.Abs(x - x2) <= Range && System.Math.Abs(y - y2) <= Range;
+            return System.Math.Abs(x - x2) <= RangeX && System.Math.Abs(y - y2) <= RangeY;
         }
 
-        /// <summary>作业坞的范围显示：25×25 的方框；哪些格子亮由 <see cref="ReachableRangeView"/> 按可达性决定。</summary>
+        /// <summary>作业坞的范围显示：和活动范围一样的方框（默认 25×25）；哪些格子亮由 <see cref="ReachableRangeView"/> 按可达性决定。</summary>
         public static void AdjustVisualizer(GameObject prefab)
         {
             if (!Enabled || prefab == null)
@@ -188,10 +194,10 @@ namespace MultiDockController
             {
                 return;
             }
-            visualizer.RangeMin.x = -Range;
-            visualizer.RangeMin.y = -Range;
-            visualizer.RangeMax.x = Range;
-            visualizer.RangeMax.y = Range;
+            visualizer.RangeMin.x = -RangeX;
+            visualizer.RangeMin.y = -RangeY;
+            visualizer.RangeMax.x = RangeX;
+            visualizer.RangeMax.y = RangeY;
             visualizer.TestLineOfSight = false;
         }
     }
@@ -265,8 +271,8 @@ namespace MultiDockController
         private static bool InBox(int cell, int dockX, int dockY)
         {
             Grid.CellToXY(cell, out int x, out int y);
-            return x >= dockX - WorkerClimbOption.Range && x <= dockX + WorkerClimbOption.Range
-                && y >= dockY - WorkerClimbOption.Range && y <= dockY + WorkerClimbOption.Range;
+            return x >= dockX - WorkerClimbOption.RangeX && x <= dockX + WorkerClimbOption.RangeX
+                && y >= dockY - WorkerClimbOption.RangeY && y <= dockY + WorkerClimbOption.RangeY;
         }
 
         /// <summary>

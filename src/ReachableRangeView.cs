@@ -12,11 +12,11 @@ namespace MultiDockController
     ///
     /// 这里不另画一套，只换掉这个回调的判断：从坞所在的格子出发，沿作业机自己那张寻路网格
     /// （<see cref="WorkerClimbOption.GridId"/>）的走法做一次广度优先搜索，规则和
-    /// <see cref="WorkerClimbAbilities.TraversePath"/> 一样（25×25 方框、滑竿只下不上、锁住的门不过、门的访问权限），
+    /// <see cref="WorkerClimbAbilities.TraversePath"/> 一样（活动范围的方框（默认 25×25，#90 起按设置）、滑竿只下不上、锁住的门不过、门的访问权限），
     /// 走得到的格子亮，其余不亮。
     ///
     /// 原点和 RangeVisualizerEffect 取法一样：先看选中的东西，再看建造预览。
-    /// 结果按「原点 + 帧号」缓存，同一帧里 625 次回调只搜一次；每帧重算，所以挖开、搭梯子、开关门都会马上反映出来。
+    /// 结果按「原点 + 帧号」缓存，同一帧里方框里每一格的回调只搜一次；每帧重算，所以挖开、搭梯子、开关门都会马上反映出来。
     /// </summary>
     internal static class ReachableRangeView
     {

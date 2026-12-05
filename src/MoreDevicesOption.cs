@@ -21,27 +21,40 @@ namespace MultiDockController
         /// <summary>#29 起固定开着（不再是选项）。</summary>
         public static bool Enabled => true;
 
-        /// <summary>设备 ID → 交给作业机的活的类型（只有这些类型的活会记下来；拆除、维修等不算）。</summary>
-        private static readonly Dictionary<string, string[]> Devices = new Dictionary<string, string[]>
+        /// <summary>名单里的一台设备：交给作业机的活的类型（只有这些类型的活会记下来；拆除、维修等不算），和管它的那个设置开关（#90）。</summary>
+        private sealed class Device
         {
-            [ResearchCenterConfig.ID] = new[] { "Research" },              // 研究站
-            [AdvancedResearchCenterConfig.ID] = new[] { "Research" },      // 超级计算机
-            [CosmicResearchCenterConfig.ID] = new[] { "Research" },        // 虚拟天象仪（基础版）
-            [DLC1CosmicResearchCenterConfig.ID] = new[] { "Research" },           // 虚拟天象仪（眼冒金星）
-            [NuclearResearchCenterConfig.ID] = new[] { "Research" },              // 材料研究终端（眼冒金星）
-            [MissionControlConfig.ID] = new[] { "Research" },              // 任务控制站（基础版）
-            [MissionControlClusterConfig.ID] = new[] { "Research" },              // 任务控制站（眼冒金星）
-            [GeoTunerConfig.ID] = new[] { "Research" },                           // 地热调谐器（只算调谐，不算切换间歇泉）
-            [PowerControlStationConfig.ID] = new[] { "PowerFabricate" },   // 电力控制站：只做零件
-            [FarmStationConfig.ID] = new[] { "FarmingFabricate" },         // 农业站：只做零件
-            [SpiceGrinderConfig.ID] = new[] { "Cook" },                    // 香料研磨机
-            [EggIncubatorConfig.ID] = new[] { "EggSing" },                 // 孵化器：唱摇篮曲
-            [DoctorStationConfig.ID] = new[] { "Doctor" },                 // 医务站：只算给病人治疗，病人自己来坐不算
-            [AdvancedDoctorStationConfig.ID] = new[] { "Doctor" },         // 病诊站：同上
-            [MedicalCotConfig.ID] = new[] { "Doctor" },                    // 分诊床：只算照顾躺着的病人
-            [GroundTrapConfig.ID] = new[] { "ArmTrap" },                   // 小动物陷阱：布置
-            [AirTrapConfig.ID] = new[] { "ArmTrap" },                      // 飞行小动物陷阱：布置
-            [WaterTrapConfig.ID] = new[] { "ArmTrap" },                    // 捕鱼陷阱：布置
+            public readonly string[] Types;
+            public readonly System.Func<PlusOptions, bool> On;
+
+            public Device(System.Func<PlusOptions, bool> on, params string[] types)
+            {
+                On = on;
+                Types = types;
+            }
+        }
+
+        /// <summary>设备 ID → 设备。开关见 <see cref="PlusOptions"/> 的「作业机额外能做的活」一组，默认都开。</summary>
+        private static readonly Dictionary<string, Device> Devices = new Dictionary<string, Device>
+        {
+            [ResearchCenterConfig.ID] = new Device(o => o.JobResearch, "Research"),                  // 研究站
+            [AdvancedResearchCenterConfig.ID] = new Device(o => o.JobResearch, "Research"),          // 超级计算机
+            [CosmicResearchCenterConfig.ID] = new Device(o => o.JobResearch, "Research"),            // 虚拟天象仪（基础版）
+            [DLC1CosmicResearchCenterConfig.ID] = new Device(o => o.JobResearch, "Research"),        // 虚拟天象仪（眼冒金星）
+            [NuclearResearchCenterConfig.ID] = new Device(o => o.JobResearch, "Research"),           // 材料研究终端（眼冒金星）
+            [MissionControlConfig.ID] = new Device(o => o.JobMissionControl, "Research"),            // 任务控制站（基础版）
+            [MissionControlClusterConfig.ID] = new Device(o => o.JobMissionControl, "Research"),     // 任务控制站（眼冒金星）
+            [GeoTunerConfig.ID] = new Device(o => o.JobGeoTuner, "Research"),                        // 地热调谐器（只算调谐，不算切换间歇泉）
+            [PowerControlStationConfig.ID] = new Device(o => o.JobPowerStation, "PowerFabricate"),   // 电力控制站：只做零件
+            [FarmStationConfig.ID] = new Device(o => o.JobFarmStation, "FarmingFabricate"),          // 农业站：只做零件
+            [SpiceGrinderConfig.ID] = new Device(o => o.JobSpiceGrinder, "Cook"),                    // 香料研磨机
+            [EggIncubatorConfig.ID] = new Device(o => o.JobIncubator, "EggSing"),                    // 孵化器：唱摇篮曲
+            [DoctorStationConfig.ID] = new Device(o => o.JobDoctor, "Doctor"),                       // 医务站：只算给病人治疗，病人自己来坐不算
+            [AdvancedDoctorStationConfig.ID] = new Device(o => o.JobDoctor, "Doctor"),               // 病诊站：同上
+            [MedicalCotConfig.ID] = new Device(o => o.JobDoctor, "Doctor"),                          // 分诊床：只算照顾躺着的病人
+            [GroundTrapConfig.ID] = new Device(o => o.JobTraps, "ArmTrap"),                          // 小动物陷阱：布置
+            [AirTrapConfig.ID] = new Device(o => o.JobTraps, "ArmTrap"),                             // 飞行小动物陷阱：布置
+            [WaterTrapConfig.ID] = new Device(o => o.JobTraps, "ArmTrap"),                           // 捕鱼陷阱：布置
         };
 
         private static HashSet<ChoreType> choreTypes;
@@ -56,7 +69,12 @@ namespace MultiDockController
             int added = 0;
             foreach (BuildingDef def in Assets.BuildingDefs)
             {
-                if (def == null || def.BuildingComplete == null || !Devices.TryGetValue(def.PrefabID, out string[] types))
+                if (def == null || def.BuildingComplete == null || !Devices.TryGetValue(def.PrefabID, out Device device))
+                {
+                    continue;
+                }
+                // #90：这类活在设置里关掉了，就不挂，作业机照原版不做（设置要重启才生效，所以挂不挂在启动时定死）。
+                if (!device.On(PlusOptions.Instance))
                 {
                     continue;
                 }
@@ -66,7 +84,7 @@ namespace MultiDockController
                     // 原版已经能做了（或者别的 mod 加过），不重复挂。
                     continue;
                 }
-                go.AddOrGet<RemoteOperableDevice>().choreTypeIds = types;
+                go.AddOrGet<RemoteOperableDevice>().choreTypeIds = device.Types;
                 added++;
             }
             Debug.Log($"[RemoteControllerPlus] more devices: {added} building(s) can be operated by the remote worker.");
@@ -83,7 +101,7 @@ namespace MultiDockController
             {
                 choreTypes = new HashSet<ChoreType>();
                 Database.ChoreTypes db = Db.Get().ChoreTypes;
-                foreach (string[] ids in Devices.Values.Concat(new[] { HarvestOption.ChoreTypeIds }))
+                foreach (string[] ids in Devices.Values.Select(d => d.Types).Concat(new[] { HarvestOption.ChoreTypeIds }))
                 {
                     foreach (string id in ids)
                     {

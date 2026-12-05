@@ -138,7 +138,7 @@ namespace MultiDockController
         private static void Postfix(GameObject go) => WorkerClimbOption.AddTransitionLayer(go);
     }
 
-    /// <summary>#20：作业坞的范围显示改成 25×25 的方框（建造预览、施工中、建成后都走这个方法）。</summary>
+    /// <summary>#20：作业坞的范围显示改成和活动范围一样的方框（默认 25×25，#90 起按设置；建造预览、施工中、建成后都走这个方法）。</summary>
     [HarmonyPatch(typeof(RemoteWorkerDockConfig), "AddVisualizer")]
     internal static class RemoteWorkerDockConfig_AddVisualizer_Patch
     {
@@ -148,7 +148,7 @@ namespace MultiDockController
     /// <summary>
     /// #37：原版作业坞只收「和坞在同一行、左右 12 格内」的设备的活（RemoteWorkerDock.canWork，
     /// 设备登记时判一次）。#20 只放开了寻路，没放开这里，所以楼上楼下的设备根本进不了坞的活单。
-    /// 打开「像复制人一样走」时改成和寻路一样的 25×25 方框；走不走得到由活本身的寻路前置条件判断。
+    /// 打开「像复制人一样走」时改成和寻路一样的方框（默认 25×25，#90 起按设置）；走不走得到由活本身的寻路前置条件判断。
     /// </summary>
     [HarmonyPatch(typeof(RemoteWorkerDock), "canWork")]
     internal static class RemoteWorkerDock_canWork_Patch
