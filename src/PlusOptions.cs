@@ -8,7 +8,7 @@ namespace MultiDockController
     /// 默认值都等于原版行为。
     /// #29 起：控制器不吃磁盘（只有啾啾干活时吃）、全息投影、作业机操作更多设备、技能帽、继承操作者属性、像复制人一样走这几样固定开着，不再是选项，
     /// 老 config.json 里这几个键读进来会被忽略。
-    /// #90 起又放出两组：大肥鱼开关和每顿磁盘数、作业范围（左右 / 上下）。默认值等于 #90 之前的固定行为，
+    /// #90 起又放出几组：大肥鱼开关和每顿磁盘数、作业范围（左右 / 上下）、作业机额外能做的活（每类一个开关）。默认值等于 #90 之前的固定行为，
     /// 老 config.json 里没有这几个键，读进来就是默认值。注意 #29 之前的老键「HologramOperator」默认是关，不能复用这个名字。
     /// </summary>
     [JsonObject(MemberSerialization.OptIn)]
@@ -58,13 +58,65 @@ namespace MultiDockController
         [Option(Key + "RANGE_X", Key + "RANGE_X_TOOLTIP", Key + "CATEGORY_DOCK")]
         [Limit(MinRangeX, MaxRange)]
         [JsonProperty]
-        public int WorkRangeX { get; set; } = MaxRange;
+        public int WorkRangeX { get; set; } = DefaultRange;
 
         /// <summary>#90：作业坞管坞上下各几格（原版 0 = 只管坞那一行）。</summary>
         [Option(Key + "RANGE_Y", Key + "RANGE_Y_TOOLTIP", Key + "CATEGORY_DOCK")]
         [Limit(0, MaxRange)]
         [JsonProperty]
-        public int WorkRangeY { get; set; } = MaxRange;
+        public int WorkRangeY { get; set; } = DefaultRange;
+
+        // #90：作业机额外能做的活（原版作业机不做的），每类一个开关，默认都开。关掉的那类照原版不交给作业机（#22、#57）。
+
+        /// <summary>研究站、超级计算机、虚拟天象仪、材料研究终端。</summary>
+        [Option(Key + "JOB_RESEARCH", Key + "JOB_RESEARCH_TOOLTIP", Key + "CATEGORY_JOBS")]
+        [JsonProperty]
+        public bool JobResearch { get; set; } = true;
+
+        /// <summary>任务控制站。</summary>
+        [Option(Key + "JOB_MISSION_CONTROL", Key + "JOB_MISSION_CONTROL_TOOLTIP", Key + "CATEGORY_JOBS")]
+        [JsonProperty]
+        public bool JobMissionControl { get; set; } = true;
+
+        /// <summary>地热调谐器。</summary>
+        [Option(Key + "JOB_GEOTUNER", Key + "JOB_GEOTUNER_TOOLTIP", Key + "CATEGORY_JOBS")]
+        [JsonProperty]
+        public bool JobGeoTuner { get; set; } = true;
+
+        /// <summary>电力控制站做微芯片。</summary>
+        [Option(Key + "JOB_POWER_STATION", Key + "JOB_POWER_STATION_TOOLTIP", Key + "CATEGORY_JOBS")]
+        [JsonProperty]
+        public bool JobPowerStation { get; set; } = true;
+
+        /// <summary>农业站做农用工具包。</summary>
+        [Option(Key + "JOB_FARM_STATION", Key + "JOB_FARM_STATION_TOOLTIP", Key + "CATEGORY_JOBS")]
+        [JsonProperty]
+        public bool JobFarmStation { get; set; } = true;
+
+        /// <summary>香料研磨机。</summary>
+        [Option(Key + "JOB_SPICE_GRINDER", Key + "JOB_SPICE_GRINDER_TOOLTIP", Key + "CATEGORY_JOBS")]
+        [JsonProperty]
+        public bool JobSpiceGrinder { get; set; } = true;
+
+        /// <summary>孵化器唱摇篮曲。</summary>
+        [Option(Key + "JOB_INCUBATOR", Key + "JOB_INCUBATOR_TOOLTIP", Key + "CATEGORY_JOBS")]
+        [JsonProperty]
+        public bool JobIncubator { get; set; } = true;
+
+        /// <summary>医务站、病诊站、分诊床照顾病人。</summary>
+        [Option(Key + "JOB_DOCTOR", Key + "JOB_DOCTOR_TOOLTIP", Key + "CATEGORY_JOBS")]
+        [JsonProperty]
+        public bool JobDoctor { get; set; } = true;
+
+        /// <summary>布置三种小动物陷阱。</summary>
+        [Option(Key + "JOB_TRAPS", Key + "JOB_TRAPS_TOOLTIP", Key + "CATEGORY_JOBS")]
+        [JsonProperty]
+        public bool JobTraps { get; set; } = true;
+
+        /// <summary>收获作物（#57）。</summary>
+        [Option(Key + "JOB_HARVEST", Key + "JOB_HARVEST_TOOLTIP", Key + "CATEGORY_JOBS")]
+        [JsonProperty]
+        public bool JobHarvest { get; set; } = true;
 
         public const int MinDisksPerMeal = 1;
 
@@ -73,8 +125,11 @@ namespace MultiDockController
 
         public const int MinRangeX = 1;
 
-        /// <summary>范围上限：和 #90 之前固定的 25×25 一样大（寻路探测窗口是范围的两倍，再大就更费）。</summary>
-        public const int MaxRange = 12;
+        /// <summary>范围默认值：#90 之前固定的 25×25。</summary>
+        public const int DefaultRange = 12;
+
+        /// <summary>范围上限（Lucian 定的 20，41×41）。寻路探测窗口是范围的两倍，范围越大作业机寻路越费。</summary>
+        public const int MaxRange = 20;
 
         /// <summary>手改 config.json 写出界的值时夹回范围内。</summary>
         public int DisksPerMeal => Clamp(AgentDisksPerMeal, MinDisksPerMeal, MaxDisksPerMeal);

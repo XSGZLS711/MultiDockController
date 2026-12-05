@@ -24,6 +24,12 @@ namespace MultiDockController
         /// <summary>所有实体注册完之后调用：给能收获的植物挂组件。</summary>
         public static void AddToPrefabs()
         {
+            // #90：设置里关掉「收获作物」时不挂，作业机照原版不收获。
+            if (!PlusOptions.Instance.JobHarvest)
+            {
+                Debug.Log("[RemoteControllerPlus] harvest: off in options.");
+                return;
+            }
             int added = 0;
             foreach (KPrefabID prefab in Assets.Prefabs)
             {
