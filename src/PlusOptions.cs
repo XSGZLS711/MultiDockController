@@ -66,6 +66,14 @@ namespace MultiDockController
         [JsonProperty]
         public int WorkRangeY { get; set; } = DefaultRange;
 
+        /// <summary>
+        /// #90：科技提前。勾上 = 远程控制器、远程作业坞（和信号中转站）在本模组的新科技「远程控制」里解锁（#26，信息处理正下方）；
+        /// 不勾 = 留在原版的科技里。
+        /// </summary>
+        [Option(Key + "EARLY_TECH", Key + "EARLY_TECH_TOOLTIP", Key + "CATEGORY_TERMINAL")]
+        [JsonProperty]
+        public bool EarlyTech { get; set; } = true;
+
         // #90：作业机额外能做的活（原版作业机不做的），每类一个开关，默认都开。关掉的那类照原版不交给作业机（#22、#57）。
 
         /// <summary>研究站、超级计算机、虚拟天象仪、材料研究终端。</summary>

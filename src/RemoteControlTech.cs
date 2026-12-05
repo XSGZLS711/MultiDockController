@@ -15,6 +15,10 @@ namespace MultiDockController
     ///   2. Techs.Init 后缀：建同名 Tech，把两个建筑从原来的科技里拿出来放进去；
     ///   3. Research.OnDeserialized 后缀：老存档里原科技已经研究完的，新科技直接算研究完，已经能造的不会变成不能造。
     /// Techs.Load 只认图里有节点的科技，没有节点的会被删掉，所以两步都要有。
+    ///
+    /// #90：设置「科技提前」（默认勾上）。不勾时三步都不做，两个建筑留在原版的科技里解锁（原版行为）。
+    /// 从勾上换成不勾的老存档：存档里「远程控制」的研究记录对不上任何科技，原版读档时跳过；已经造好的建筑照常用，
+    /// 新造要等原版那项科技研究完。
     /// </summary>
     internal static class RemoteControlTech
     {
@@ -28,9 +32,34 @@ namespace MultiDockController
         /// <summary>原来解锁这两个建筑的科技（数据科学 / 本体的 DataScienceBaseGame），存档迁移用。</summary>
         private static readonly List<string> sourceTechIds = new List<string>();
 
+        /// <summary>#90：设置里勾了「科技提前」才加新科技；启动时读一次（设置要重启才生效）。</summary>
+        public static readonly bool Enabled = PlusOptions.Instance.EarlyTech;
+
+        /// <summary>两个建筑现在由哪个科技解锁（新科技，或者设置关着时原版那个）。信号中转站跟着它们走。</summary>
+        public static Tech UnlockingTech(Database.Techs techs)
+        {
+            Tech mine = techs.TryGet(ID);
+            if (mine != null)
+            {
+                return mine;
+            }
+            foreach (Tech tech in techs.resources)
+            {
+                if (tech.unlockedItemIDs.Contains(RemoteWorkTerminalConfig.ID))
+                {
+                    return tech;
+                }
+            }
+            return null;
+        }
+
         /// <summary>科技名字在 Tech 构造时就读，所以要在 Techs.Init 之前登记。</summary>
         public static void RegisterStrings()
         {
+            if (!Enabled)
+            {
+                return;
+            }
             MdcStrings.EnsureLanguage();
             string root = "STRINGS.RESEARCH.TECHS." + ID.ToUpperInvariant() + ".";
             Strings.Add(root + "NAME", MdcStrings.TECH.NAME);
@@ -40,6 +69,10 @@ namespace MultiDockController
         /// <summary>步骤 1：在科技树图里加节点。</summary>
         public static void AddNode(ResourceTreeLoader<ResourceTreeNode> tree)
         {
+            if (!Enabled)
+            {
+                return;
+            }
             ResourceTreeNode anchor = null;
             foreach (ResourceTreeNode node in tree)
             {
@@ -160,6 +193,11 @@ namespace MultiDockController
         public static void CreateTech(Database.Techs techs)
         {
             sourceTechIds.Clear();
+            if (!Enabled)
+            {
+                Debug.Log("[RemoteControllerPlus] remote control tech: off in options, buildings stay in the vanilla tech");
+                return;
+            }
             List<string> items = new List<string>();
             foreach (string id in Buildings)
             {
