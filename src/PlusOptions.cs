@@ -11,7 +11,7 @@ namespace MultiDockController
     /// #90 起又放出几组：大肥鱼开关和每顿磁盘数、作业范围（左右 / 上下）、作业机额外能做的活（每类一个开关）。默认值等于 #90 之前的固定行为，
     /// 老 config.json 里没有这几个键，读进来就是默认值。
     ///
-    /// #92 设置存在哪：PLib 默认存在模组自己的文件夹里（mods\Steam\<id>\config.json）。创意工坊每次更新，
+    /// #92 设置存在哪：PLib 默认存在模组自己的文件夹里（mods\Steam\(编号)\config.json）。创意工坊每次更新，
     /// 原版 KMod.Mod.Install 都会先删掉整个安装文件夹再重新拷一份，设置就跟着没了（Lucian 每次更新都要重新勾「不需要润滑油」）。
     /// 现在用 PLib 自带的共享位置：mods\config\MultiDockController\config.json（按 dll 名），不在安装文件夹里，更新不会删，
     /// 本地 / Dev / 创意工坊几份也共用同一份。第一次启动时把旧位置还在的 config.json 搬过去（<see cref="MigrateLegacyFile"/>）。
