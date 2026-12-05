@@ -14,7 +14,8 @@ namespace MultiDockController
     /// #92 设置存在哪：PLib 默认存在模组自己的文件夹里（mods\Steam\<id>\config.json）。创意工坊每次更新，
     /// 原版 KMod.Mod.Install 都会先删掉整个安装文件夹再重新拷一份，设置就跟着没了（Lucian 每次更新都要重新勾「不需要润滑油」）。
     /// 现在用 PLib 自带的共享位置：mods\config\MultiDockController\config.json（按 dll 名），不在安装文件夹里，更新不会删，
-    /// 本地 / Dev / 创意工坊几份也共用同一份。第一次启动时把旧位置还在的 config.json 搬过去（<see cref="MigrateLegacyFile"/>）。注意 #29 之前的老键「HologramOperator」默认是关，不能复用这个名字。
+    /// 本地 / Dev / 创意工坊几份也共用同一份。第一次启动时把旧位置还在的 config.json 搬过去（<see cref="MigrateLegacyFile"/>）。
+    /// 新键别复用老键名：#29 之前的「HologramOperator」、#6 的「EarlyTech」默认都是关，老 config.json 里可能还留着。
     /// </summary>
     [JsonObject(MemberSerialization.OptIn)]
     [ConfigFile(SharedConfigLocation: true, IndentOutput: true)]
@@ -76,8 +77,9 @@ namespace MultiDockController
         /// #90：科技提前。勾上 = 远程控制器、远程作业坞（和信号中转站）在本模组的新科技「远程控制」里解锁（#26，信息处理正下方）；
         /// 不勾 = 留在原版的科技里。
         /// </summary>
+        /// 存档键不能叫「EarlyTech」：#6 那个旧选项（研究提前一级，默认关）用过这个名字，老 config.json 里可能还留着 false。
         [Option(Key + "EARLY_TECH", Key + "EARLY_TECH_TOOLTIP", Key + "CATEGORY_TERMINAL")]
-        [JsonProperty]
+        [JsonProperty("UseRemoteControlTech")]
         public bool EarlyTech { get; set; } = true;
 
         // #90：作业机额外能做的活（原版作业机不做的），每类一个开关，默认都开。关掉的那类照原版不交给作业机（#22、#57）。
