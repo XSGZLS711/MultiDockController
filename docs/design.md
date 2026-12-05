@@ -247,7 +247,8 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   - 组件类型名、命名空间、dll 名不变，旧存档（v1 / v2）照样读得出来。
   - 和旧版 MultiDockController 不能同时启用。
 - **设置界面**：PLib（Peter Han）`POptions`。
-  - 设置类是 `PlusOptions`（`[RestartRequired]`），存在 mod 目录的 `config.json`，游戏启动时读一次（`PlusOptions.Instance`）。
+  - 设置类是 `PlusOptions`（`[RestartRequired]`），游戏启动时读一次（`PlusOptions.Instance`）。
+  - #92 起存在 PLib 的共享位置 `mods\config\MultiDockController\config.json`（`[ConfigFile(SharedConfigLocation: true)]`）：原版 `KMod.Mod.Install` 装新版本前会删掉整个安装文件夹，存在 mod 目录里的设置每次更新都会丢。启动时 `PlusOptions.MigrateLegacyFile` 把 mod 目录里还在的旧 config.json 拷过去。
   - 标题和提示用 `STRINGS.RCPLUS.MdcStrings.OPTIONS.*` 这组 key，中文由 `MdcStrings.EnsureLanguage` 在 `OnAllModsLoaded` 时覆盖。
   - PLib 通过 NuGet 引用；Release 编译时由 `ILRepack.targets` 里的 `MergePLib` 合并进主 dll。游戏程序集只做引用解析，不合并。
 - **开关**（默认都等于原版）：

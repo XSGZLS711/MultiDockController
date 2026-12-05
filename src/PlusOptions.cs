@@ -9,9 +9,15 @@ namespace MultiDockController
     /// #29 起：控制器不吃磁盘（只有啾啾干活时吃）、全息投影、作业机操作更多设备、技能帽、继承操作者属性、像复制人一样走这几样固定开着，不再是选项，
     /// 老 config.json 里这几个键读进来会被忽略。
     /// #90 起又放出几组：大肥鱼开关和每顿磁盘数、作业范围（左右 / 上下）、作业机额外能做的活（每类一个开关）。默认值等于 #90 之前的固定行为，
-    /// 老 config.json 里没有这几个键，读进来就是默认值。注意 #29 之前的老键「HologramOperator」默认是关，不能复用这个名字。
+    /// 老 config.json 里没有这几个键，读进来就是默认值。
+    ///
+    /// #92 设置存在哪：PLib 默认存在模组自己的文件夹里（mods\Steam\<id>\config.json）。创意工坊每次更新，
+    /// 原版 KMod.Mod.Install 都会先删掉整个安装文件夹再重新拷一份，设置就跟着没了（Lucian 每次更新都要重新勾「不需要润滑油」）。
+    /// 现在用 PLib 自带的共享位置：mods\config\MultiDockController\config.json（按 dll 名），不在安装文件夹里，更新不会删，
+    /// 本地 / Dev / 创意工坊几份也共用同一份。第一次启动时把旧位置还在的 config.json 搬过去（<see cref="MigrateLegacyFile"/>）。注意 #29 之前的老键「HologramOperator」默认是关，不能复用这个名字。
     /// </summary>
     [JsonObject(MemberSerialization.OptIn)]
+    [ConfigFile(SharedConfigLocation: true, IndentOutput: true)]
     [ModInfo("https://github.com/XSGZLS711/MultiDockController")]
     [RestartRequired]
     public sealed class PlusOptions
@@ -149,6 +155,31 @@ namespace MultiDockController
         private static int Clamp(int value, int min, int max) => value < min ? min : (value > max ? max : value);
 
         private static PlusOptions instance;
+
+        /// <summary>
+        /// #92：共享位置还没有设置文件、而模组文件夹里还留着旧的 config.json（Dev、本地版，或这次更新前没被删掉的）时，拷过去。
+        /// 创意工坊这次更新时旧文件已经被原版删掉了，那就只能用默认值（玩家需要再改一次，以后不会再丢）。
+        /// </summary>
+        public static void MigrateLegacyFile()
+        {
+            try
+            {
+                string shared = POptions.GetConfigFilePath(typeof(PlusOptions));
+                string legacy = System.IO.Path.Combine(PeterHan.PLib.Core.PUtil.GetModPath(typeof(PlusOptions).Assembly), POptions.CONFIG_FILE_NAME);
+                if (System.IO.File.Exists(shared) || !System.IO.File.Exists(legacy)
+                    || string.Equals(System.IO.Path.GetFullPath(shared), System.IO.Path.GetFullPath(legacy), System.StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(shared));
+                System.IO.File.Copy(legacy, shared);
+                Debug.Log("[RemoteControllerPlus] options: moved " + legacy + " to " + shared);
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("[RemoteControllerPlus] options: could not move the old config.json: " + e.Message);
+            }
+        }
 
         /// <summary>当前生效的设置（游戏启动时读一次；改了要重启才生效）。</summary>
         public static PlusOptions Instance
