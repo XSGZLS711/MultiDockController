@@ -256,7 +256,7 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   | 开关 | issue | 默认 |
   |---|---|---|
   | 作业坞不再需要润滑油，也不排放粘渣油 | #5、#29 | 关（原版） |
-  | 大肥鱼代替复制人操作控制器 | #90 | 开（关 = 原版复制人操作，控制器不收磁盘） |
+  | 大肥鱼代替复制人操作控制器 | #90 | 开（关 = 控制器整个回到原版：复制人操作，照原版耗磁盘） |
   | 大肥鱼每顿吃几张数据磁盘（滑条 1–10） | #90 | 4 |
   | 作业范围：左右各几格（滑条 1–20） | #90 | 12 |
   | 作业范围：上下各几格（滑条 0–20，0 = 原版只管一行） | #90 | 12 |
@@ -268,7 +268,7 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   作业范围同时管：坞收哪些设备的活（`RemoteWorkerDock.canWork` 补丁，`InDockRange`）、作业机寻路（`WorkerClimbAbilities` 的方框）、
   寻路探测窗口（范围的两倍，至少 1）、放置作业坞时的范围显示（`RangeVisualizer` 方框 + `ReachableRangeView`）。
   额外的活：`MoreDevicesOption.Devices` 每台设备带一个开关，`AddToPrefabs` 只给开着的挂 `RemoteOperableDevice`；收获看 `JobHarvest`（`HarvestOption.AddToPrefabs`）。该组件不存档，关掉后读旧档不受影响。
-  大肥鱼关着时 `HologramOperator` 组件照挂（旧存档有它的字段），但不创建 `WhaleGirlView`；磁盘格按 #29 之前「全息关」的路子去掉送货、存货掉到地上。
+  大肥鱼关着时 `HologramOperator` 组件照挂（旧存档有它的字段），但不创建 `WhaleGirlView`；`DataDiskOption.Disabled` 也跟着变成 false，控制器建筑一点不改（原版送磁盘、元素转换器、没磁盘不能运行）。
 
 - #29 精简设置：原来的「需要润滑油」「排放粘渣油」合成上面一条（老 config.json 里任一条关着，就迁移成勾上）；下面几样固定，不再是选项：
   - 控制器本身不吃数据磁盘（#7 的「关」）——磁盘只给全息投影当饭。

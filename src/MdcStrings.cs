@@ -122,7 +122,7 @@ namespace MultiDockController
             public static LocString EARLY_TECH = "Unlock earlier (Remote Control tech)";
             public static LocString EARLY_TECH_TOOLTIP = "On: the Remote Controller, Remote Worker Dock and Signal Relay Station are unlocked by this mod's Remote Control tech, right below Information Processing.\nOff: vanilla: they are unlocked by the original tech.\nRequires a game restart.";
             public static LocString AGENT_ENABLED = "Agent operates controllers";
-            public static LocString AGENT_ENABLED_TOOLTIP = "On: while a controller has Data Banks, the Agent operates it in place of a Duplicant.\nOff: no Agent; Duplicants sit at the controller and operate it as in vanilla, and the controller no longer takes Data Banks.\nRequires a game restart.";
+            public static LocString AGENT_ENABLED_TOOLTIP = "On: while a controller has Data Banks, the Agent operates it in place of a Duplicant.\nOff: vanilla: no Agent; Duplicants sit at the controller and operate it, using Data Banks as in vanilla.\nRequires a game restart.";
             public static LocString AGENT_DISKS_PER_MEAL = "Agent: Data Banks per refill";
             public static LocString AGENT_DISKS_PER_MEAL_TOOLTIP = "How many Data Banks the Agent uses per refill. One refill still covers 200 s of work (half that for work on another planetoid).\nDefault: 4.\nRequires a game restart.";
             public static LocString RANGE_X = "Work range: tiles left and right";
@@ -254,7 +254,7 @@ namespace MultiDockController
             ["OPTIONS.EARLY_TECH"] = "科技提前（「远程控制」科技）",
             ["OPTIONS.EARLY_TECH_TOOLTIP"] = "勾上：远程控制器、远程作业坞和信号中转站由本模组的「远程控制」科技解锁（在「信息处理」正下方）。\n不勾：原版，在原来的科技里解锁。\n需要重启游戏。",
             ["OPTIONS.AGENT_ENABLED"] = "大肥鱼代替复制人操作控制器",
-            ["OPTIONS.AGENT_ENABLED_TOOLTIP"] = "开：控制器里有数据磁盘时，由大肥鱼代替复制人操作。\n关：没有大肥鱼，复制人照原版坐在控制器前操作，控制器也不再收数据磁盘。\n需要重启游戏。",
+            ["OPTIONS.AGENT_ENABLED_TOOLTIP"] = "开：控制器里有数据磁盘时，由大肥鱼代替复制人操作。\n关：原版：没有大肥鱼，复制人坐在控制器前操作，照原版消耗数据磁盘。\n需要重启游戏。",
             ["OPTIONS.AGENT_DISKS_PER_MEAL"] = "大肥鱼每顿吃几张数据磁盘",
             ["OPTIONS.AGENT_DISKS_PER_MEAL_TOOLTIP"] = "大肥鱼每吃一顿扣几张数据磁盘。一顿照旧管 200 秒操作（干别的星球的活饿得快一倍）。\n默认 4。\n需要重启游戏。",
             ["OPTIONS.RANGE_X"] = "作业范围：左右各几格",
