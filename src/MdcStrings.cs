@@ -98,6 +98,15 @@ namespace MultiDockController
             public static LocString DOCK_NO_LUBRICANT = "Dock no longer needs lubricant or outputs gunk";
             public static LocString DOCK_NO_LUBRICANT_TOOLTIP = "On: workers don't use gear oil and produce no gunk; the dock's liquid input and output ports, the oil-filling step and the gunk-draining step are removed.\nOff: vanilla.\nRequires a game restart.";
 
+            public static LocString AGENT_ENABLED = "Agent operates controllers";
+            public static LocString AGENT_ENABLED_TOOLTIP = "On: while a controller has Data Banks, the Agent operates it in place of a Duplicant.\nOff: no Agent; Duplicants sit at the controller and operate it as in vanilla, and the controller no longer takes Data Banks.\nRequires a game restart.";
+            public static LocString AGENT_DISKS_PER_MEAL = "Agent: Data Banks per refill";
+            public static LocString AGENT_DISKS_PER_MEAL_TOOLTIP = "How many Data Banks the Agent uses per refill. One refill still covers 200 s of work (half that for work on another planetoid).\nDefault: 4.\nRequires a game restart.";
+            public static LocString RANGE_X = "Work range: tiles left and right";
+            public static LocString RANGE_X_TOOLTIP = "How many tiles to each side of the dock its Remote Worker can go and work. Applies to the jobs the dock takes, where the worker can walk and the range shown when placing the dock.\nDefault: 12 (same as vanilla).\nRequires a game restart.";
+            public static LocString RANGE_Y = "Work range: tiles up and down";
+            public static LocString RANGE_Y_TOOLTIP = "How many tiles above and below the dock its Remote Worker can go and work.\n0 = vanilla: only the dock's own row.\nDefault: 12 (a 25 x 25 square with the left/right default).\nRequires a game restart.";
+
         }
 
         /// <summary>新科技「远程控制」（挂在 STRINGS.RESEARCH.TECHS 下的名字由 RemoteControlTech 登记）。</summary>
@@ -198,6 +207,14 @@ namespace MultiDockController
             ["OPTIONS.CATEGORY_WORKER"] = "远程作业机",
             ["OPTIONS.DOCK_NO_LUBRICANT"] = "作业坞不再需要润滑油，也不排放粘渣油",
             ["OPTIONS.DOCK_NO_LUBRICANT_TOOLTIP"] = "开：机器人不耗齿轮油，也不产生粘渣油；作业坞去掉液体进口和出口，回坞时不再加油、排渣。\n关：原版。\n需要重启游戏。",
+            ["OPTIONS.AGENT_ENABLED"] = "大肥鱼代替复制人操作控制器",
+            ["OPTIONS.AGENT_ENABLED_TOOLTIP"] = "开：控制器里有数据磁盘时，由大肥鱼代替复制人操作。\n关：没有大肥鱼，复制人照原版坐在控制器前操作，控制器也不再收数据磁盘。\n需要重启游戏。",
+            ["OPTIONS.AGENT_DISKS_PER_MEAL"] = "大肥鱼每顿吃几张数据磁盘",
+            ["OPTIONS.AGENT_DISKS_PER_MEAL_TOOLTIP"] = "大肥鱼每吃一顿扣几张数据磁盘。一顿照旧管 200 秒操作（干别的星球的活饿得快一倍）。\n默认 4。\n需要重启游戏。",
+            ["OPTIONS.RANGE_X"] = "作业范围：左右各几格",
+            ["OPTIONS.RANGE_X_TOOLTIP"] = "作业机能去坞左右各几格的地方干活。坞收哪些设备的活、作业机能走到哪、放置作业坞时显示的范围都按这个算。\n默认 12（和原版一样）。\n需要重启游戏。",
+            ["OPTIONS.RANGE_Y"] = "作业范围：上下各几格",
+            ["OPTIONS.RANGE_Y_TOOLTIP"] = "作业机能去坞上下各几格的地方干活。\n0 = 原版：只管坞所在的那一行。\n默认 12（配合左右默认值就是 25×25）。\n需要重启游戏。",
             ["TECH.NAME"] = "远程控制",
             ["TECH.DESC"] = "在一台控制器前操作远处的远程作业坞。",
             ["HOLOGRAM.RUNNING"] = "大肥鱼：操作中",

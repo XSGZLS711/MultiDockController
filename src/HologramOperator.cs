@@ -33,9 +33,9 @@ namespace MultiDockController
     public sealed class HologramOperator : KMonoBehaviour, ISim1000ms
     {
         /// <summary>
-        /// 每顿吃几张数据磁盘。参考：原版数据挖掘机常温每周期约 3 张，0°C 约 4.1 张。
+        /// 每顿吃几张数据磁盘，默认 4，#90 起由设置决定（1–10）。参考：原版数据挖掘机常温每周期约 3 张，0°C 约 4.1 张。
         /// </summary>
-        public const float DisksPerMeal = 4f;
+        public static readonly float DisksPerMeal = PlusOptions.Instance.DisksPerMeal;
 
         /// <summary>#65：吃饱一顿（DisksPerMeal 张）管多少秒操作（1/3 周期）。不够一顿按比例。</summary>
         public const float SecondsPerMeal = 200f;
@@ -65,8 +65,8 @@ namespace MultiDockController
         /// </summary>
         public const float LingerSeconds = 5f;
 
-        /// <summary>#29 起固定开着（不再是选项）。</summary>
-        public static bool Enabled => true;
+        /// <summary>#29 起固定开着；#90 起又是设置（默认开）。关着时组件照挂（旧存档里存着它的字段），但什么都不做，也不画大肥鱼。</summary>
+        public static readonly bool Enabled = PlusOptions.Instance.AgentEnabled;
 
 #pragma warning disable CS0649 // 由游戏注入
         [MyCmpReq]
@@ -151,7 +151,8 @@ namespace MultiDockController
             // 原版控制器只有一个 Storage，就是放数据磁盘的那个。
             diskStorage = GetComponent<Storage>();
             vanillaConverter = GetComponent<ElementConverter>();
-            girl = new WhaleGirlView(terminal, this);
+            // #90：大肥鱼关着时不创建她的画面，控制器的动画完全归原版管（复制人来操作）。
+            girl = Enabled ? new WhaleGirlView(terminal, this) : null;
         }
 
         protected override void OnCleanUp()

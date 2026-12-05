@@ -390,7 +390,8 @@ namespace MultiDockController
                 }
                 dot = LinkColor(state);
                 // 悬停：先一句中转站状态（解释那个圆点），再一句饿得更快；中转站的要求写在它自己的介绍里。
-                tooltip = LinkText(state) + "\n" + MdcStrings.UI.TIP_GROUP_REMOTE;
+                // #90：大肥鱼在设置里关掉时不提她。
+                tooltip = HologramOperator.Enabled ? LinkText(state) + "\n" + MdcStrings.UI.TIP_GROUP_REMOTE : LinkText(state);
             }
 
             // 标题只有一行：星球名在左，右边一个小标签写「有活的 / 一共」（原版储物箱筛选列表的样子）。
