@@ -125,10 +125,10 @@ namespace MultiDockController
             public static LocString AGENT_ENABLED_TOOLTIP = "On: while a controller has Data Banks, the Agent operates it in place of a Duplicant.\nOff: vanilla: no Agent; Duplicants sit at the controller and operate it, using Data Banks as in vanilla.\nRequires a game restart.";
             public static LocString AGENT_DISKS_PER_MEAL = "Agent: Data Banks per refill";
             public static LocString AGENT_DISKS_PER_MEAL_TOOLTIP = "How many Data Banks the Agent uses per refill. One refill still covers 200 s of work (half that for work on another planetoid).\nDefault: 4.\nRequires a game restart.";
-            public static LocString RANGE_X = "Work range: tiles left and right";
-            public static LocString RANGE_X_TOOLTIP = "How many tiles to each side of the dock its Remote Worker can go and work. Applies to the jobs the dock takes, where the worker can walk and the range shown when placing the dock.\nDefault: 12 (same as vanilla). Up to 20.\nRequires a game restart.";
-            public static LocString RANGE_Y = "Work range: tiles up and down";
-            public static LocString RANGE_Y_TOOLTIP = "How many tiles above and below the dock its Remote Worker can go and work.\n0 = vanilla: only the dock's own row.\nDefault: 12 (a 25 x 25 square with the left/right default). Up to 20.\nRequires a game restart.";
+            public static LocString RANGE_X = "Worker range: left / right (tiles)";
+            public static LocString RANGE_X_TOOLTIP = "How far the Remote Worker may go to the left and to the right of its dock to work.\nExample: 12 = 12 tiles left + the dock + 12 tiles right, 25 tiles wide.\nThe dock only takes jobs from buildings inside this range, and the same box is shown when you place a dock.\nVanilla: 12. Default: 12. Max: 20.\nRequires a game restart.";
+            public static LocString RANGE_Y = "Worker range: up / down (tiles)";
+            public static LocString RANGE_Y_TOOLTIP = "How far the Remote Worker may go above and below its dock to work (climbing ladders and steps).\nExample: 12 = 12 tiles up and 12 down, 25 tiles tall. With left / right 12 this is the 25 x 25 box.\n0 = vanilla: the worker stays on the dock's own row.\nDefault: 12. Max: 20.\nRequires a game restart.";
 
         }
 
@@ -257,10 +257,10 @@ namespace MultiDockController
             ["OPTIONS.AGENT_ENABLED_TOOLTIP"] = "开：控制器里有数据磁盘时，由大肥鱼代替复制人操作。\n关：原版：没有大肥鱼，复制人坐在控制器前操作，照原版消耗数据磁盘。\n需要重启游戏。",
             ["OPTIONS.AGENT_DISKS_PER_MEAL"] = "大肥鱼每顿吃几张数据磁盘",
             ["OPTIONS.AGENT_DISKS_PER_MEAL_TOOLTIP"] = "大肥鱼每吃一顿扣几张数据磁盘。一顿照旧管 200 秒操作（干别的星球的活饿得快一倍）。\n默认 4。\n需要重启游戏。",
-            ["OPTIONS.RANGE_X"] = "作业范围：左右各几格",
-            ["OPTIONS.RANGE_X_TOOLTIP"] = "作业机能去坞左右各几格的地方干活。坞收哪些设备的活、作业机能走到哪、放置作业坞时显示的范围都按这个算。\n默认 12（和原版一样），最大 20。\n需要重启游戏。",
-            ["OPTIONS.RANGE_Y"] = "作业范围：上下各几格",
-            ["OPTIONS.RANGE_Y_TOOLTIP"] = "作业机能去坞上下各几格的地方干活。\n0 = 原版：只管坞所在的那一行。\n默认 12（配合左右默认值就是 25×25），最大 20。\n需要重启游戏。",
+            ["OPTIONS.RANGE_X"] = "作业机活动范围：左右（格）",
+            ["OPTIONS.RANGE_X_TOOLTIP"] = "以作业坞为中心，作业机最远能往左、往右各走几格去干活。\n例：12 = 左边 12 格 + 作业坞 + 右边 12 格，一共 25 格宽。\n范围外的设备，作业坞不接它的活；放置作业坞时显示的方框也是这个范围。\n原版 12，默认 12，最大 20。\n需要重启游戏。",
+            ["OPTIONS.RANGE_Y"] = "作业机活动范围：上下（格）",
+            ["OPTIONS.RANGE_Y_TOOLTIP"] = "以作业坞为中心，作业机最远能往上、往下各走几格去干活（爬梯子、上下台阶）。\n例：12 = 往上 12 格、往下 12 格，一共 25 格高；配合左右 12 就是 25×25 的方框。\n0 = 原版：作业机只在作业坞所在的那一行活动。\n默认 12，最大 20。\n需要重启游戏。",
             ["TECH.NAME"] = "远程控制",
             ["TECH.DESC"] = "在一台控制器前操作远处的远程作业坞。",
             ["HOLOGRAM.RUNNING"] = "大肥鱼：操作中",
