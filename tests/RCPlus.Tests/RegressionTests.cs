@@ -23,7 +23,8 @@ namespace RCPlus.Tests
             Assert.That(Fakes.Destroyed<RemoteWorkerDock>() == null, Is.True);
             ChoreDriver a = Fakes.Alive<ChoreDriver>();
             Assert.That(a != Fakes.Alive<ChoreDriver>(), Is.True);
-            Assert.That(a == a, Is.True);
+            ChoreDriver same = a;
+            Assert.That(a == same, Is.True);
         }
 
         [Test]

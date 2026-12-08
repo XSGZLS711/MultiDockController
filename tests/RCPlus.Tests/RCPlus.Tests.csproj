@@ -11,12 +11,11 @@
     <IsPackable>false</IsPackable>
     <Nullable>disable</Nullable>
     <GameManagedDir Condition="'$(GameManagedDir)' == ''">E:\steam\steamapps\common\OxygenNotIncluded\OxygenNotIncluded_Data\Managed</GameManagedDir>
-    <!-- 编测试时顺带编出的模组不要装进 Dev -->
-    <ModDeployDir Condition="'$(ModDeployDir)' == ''">$(MSBuildThisFileDirectory)bin\_deploy_unused</ModDeployDir>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\MultiDockController.csproj" />
+    <!-- 编测试时顺带编出的模组不要装进 Dev：给被引用的模组工程传一个临时的 ModDeployDir -->
+    <ProjectReference Include="..\..\MultiDockController.csproj" AdditionalProperties="ModDeployDir=$(MSBuildThisFileDirectory)bin\_deploy_unused" />
   </ItemGroup>
 
   <ItemGroup>

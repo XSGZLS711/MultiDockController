@@ -264,7 +264,7 @@ namespace RCPlus.Tests
                 stubs.Skip(AccessTools.Method(c, "UpdateControllerStatus"));
                 stubs.Skip(AccessTools.Method(c, "RefreshUiIfSelected"));
                 stubs.Prefix(AccessTools.Method(c, "ApplyTarget"), nameof(StubBodies.RecordArg));
-                stubs.Skip(AccessTools.Method(typeof(BuildingUptime), "Set"));
+                stubs.Skip(AccessTools.Method(Refl.Mod.GetType("MultiDockController.BuildingUptime"), "Set"));
                 stubs.Skip(AccessTools.Method(typeof(DockPool), "RefreshStatus"));
                 stubs.Prefix(AccessTools.Method(typeof(DockPool), "PickTarget"), nameof(StubBodies.ReturnNullDock));
                 stubs.Prefix(AccessTools.Method(typeof(DockPool), "Evaluate"), nameof(StubBodies.Evaluate));
@@ -349,9 +349,9 @@ namespace RCPlus.Tests
         public void N2_mod_info只用游戏认识的字段()
         {
             // 游戏用 KMod.PackagedModInfo 读这个文件；不认识的字段每次扫描模组都报一条解析警告。
-            var known = new HashSet<string>(typeof(KMod.PackagedModInfo)
+            var known = new HashSet<string>(typeof(KMod.Mod.PackagedModInfo)
                 .GetProperties(BindingFlags.Instance | BindingFlags.Public).Select(p => p.Name));
-            known.UnionWith(typeof(KMod.PackagedModInfo).GetFields(BindingFlags.Instance | BindingFlags.Public).Select(f => f.Name));
+            known.UnionWith(typeof(KMod.Mod.PackagedModInfo).GetFields(BindingFlags.Instance | BindingFlags.Public).Select(f => f.Name));
             string[] unknown = ParseModInfo().Keys.Where(k => !known.Contains(k)).ToArray();
             Assert.That(unknown, Is.Empty, "游戏不认识的字段：" + string.Join(", ", unknown) + "；游戏认识：" + string.Join(", ", known));
         }
@@ -427,7 +427,7 @@ namespace RCPlus.Tests
 
     public class PatchFixtureTarget
     {
-        private int counter;
+        private int counter = 0;
         public int Counter => counter;
 
         [MethodImpl(MethodImplOptions.NoInlining)]
