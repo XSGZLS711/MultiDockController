@@ -30,6 +30,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- 0Harmony 有时被 MSBuild 当成冲突的引用不拷，这里明确拷一份 -->
+    <None Include="$(GameManagedDir)\0Harmony.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- 模组 Debug 版没合并 PLib -->
     <PackageReference Include="PLib" Version="4.25.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
