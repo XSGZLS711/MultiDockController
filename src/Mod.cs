@@ -21,7 +21,8 @@ namespace MultiDockController
             new POptions().RegisterOptions(this, typeof(PlusOptions));
             // #92：设置改存到更新不会删的共享位置；先把旧位置的文件搬过去再读。
             PlusOptions.MigrateLegacyFile();
-            base.OnLoad(harmony);
+            // #93：不用 base.OnLoad（它一次 PatchAll，一个补丁失败整个模组就加载失败），改成逐个装。
+            SafeAccess.PatchEach(harmony, assembly);
             PlusOptions o = PlusOptions.Instance;
             Debug.Log($"[RemoteControllerPlus] loaded. options: noLubricant={o.DockNoLubricant} agent={o.AgentEnabled} disksPerMeal={o.DisksPerMeal} range={o.RangeX}x{o.RangeY}");
         }
@@ -33,6 +34,7 @@ namespace MultiDockController
             MdcStrings.EnsureLanguage();
             // 这时所有 mod 的 dll（以及里面合并的 PLib）都加载完了。
             OptionsDialogTweaks.Apply(harmony);
+            LegacyModCheck.Check(mods);
         }
     }
 }

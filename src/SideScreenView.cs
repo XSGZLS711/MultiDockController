@@ -24,8 +24,14 @@ namespace MultiDockController
     /// </summary>
     internal static class SideScreenView
     {
-        private static readonly AccessTools.FieldRef<RemoteWorkTerminalSidescreen, RemoteWorkTerminal> TargetTerminal =
-            AccessTools.FieldRefAccess<RemoteWorkTerminalSidescreen, RemoteWorkTerminal>("targetTerminal");
+        /// <summary>#93：游戏改名后为 null，这时面板交回原版（原版列表照常能用）。</summary>
+        private static readonly AccessTools.FieldRef<RemoteWorkTerminalSidescreen, RemoteWorkTerminal> TargetTerminalRef =
+            SafeAccess.Field<RemoteWorkTerminalSidescreen, RemoteWorkTerminal>("targetTerminal", "controller panel");
+
+        private static RemoteWorkTerminal TargetTerminal(RemoteWorkTerminalSidescreen screen)
+        {
+            return TargetTerminalRef != null && screen != null ? TargetTerminalRef(screen) : null;
+        }
 
         private const string StatusCardName = "MDC_StatusCard";
         /// <summary>包着状态区（和它下面的进度条）的一层，只负责左右留白，让状态区和下面列表里的卡片左右对齐。</summary>
@@ -163,6 +169,11 @@ namespace MultiDockController
             foreach (DockPool.Entry entry in snap.Entries)
             {
                 RemoteWorkerDock dock = entry.Dock;
+                if (dock == null)
+                {
+                    // #93：这一秒里刚被拆掉的坞，下一秒的列表里就没有了。
+                    continue;
+                }
                 if (grouped && entry.WorldId != groupWorld)
                 {
                     // 中间没有坞的外星（比如中继器离线）也要有标题。

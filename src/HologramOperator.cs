@@ -159,7 +159,9 @@ namespace MultiDockController
         {
             if (activeDock != null)
             {
-                EndSession(stopDock: true);
+                // #93：退出游戏 / 读档时所有东西按不确定的顺序清理，坞可能已经先没了，这时不叫它收工。
+                bool tearingDown = App.IsExiting || KMonoBehaviour.isLoadingScene;
+                EndSession(stopDock: !tearingDown && activeDock != null);
             }
             SetStatus(null);
             HologramRegistry.SetControlled(terminal, false);
@@ -366,8 +368,10 @@ namespace MultiDockController
             HologramRegistry.Add(consumer);
             // 用全息自己的技能挑活：清掉上一个复制人留在机器人身上的履历。
             robot.ConsumerState.resume = null;
-            if (!DockPool.TryFindBest(dock, out Chore.Precondition.Context best))
+            if (!DockPool.TryFindBest(dock, out Chore.Precondition.Context best)
+                || DockPool.IsReservedByOther(best.chore, robot.ConsumerState.choreDriver))
             {
+                // #93：同一秒里别的大肥鱼可能刚预约了这件活，开工前再确认一次没人接。
                 HologramRegistry.Remove(consumer);
                 return;
             }

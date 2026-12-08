@@ -65,6 +65,12 @@ namespace MultiDockController
         /// <param name="passWithoutDock">控制器没坞时这一条算通过，让「有坞」那条单独报原因。</param>
         private static void Set(string field, string description, bool passWithoutDock, int sortOrder)
         {
+            if (AccessTools.Field(typeof(RemoteChore), field) == null)
+            {
+                // #93：游戏改了名：这一条原因就用原版的文字，不影响别的。
+                SafeAccess.WarnOnce("remotechore:" + field, $"task reasons: RemoteChore.{field} not found (game updated?), kept vanilla text.");
+                return;
+            }
             ref Chore.Precondition condition = ref AccessTools.StaticFieldRefAccess<RemoteChore, Chore.Precondition>(field);
             condition.description = description;
             condition.sortOrder = sortOrder;

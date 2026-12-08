@@ -20,10 +20,14 @@ namespace MultiDockController
     internal static class RemoteWorker_InternalStopWork_StaleStatusPatch
     {
         private static readonly AccessTools.FieldRef<StandardWorker, StatusItemGroup.Entry> PreviousStatus =
-            AccessTools.FieldRefAccess<StandardWorker, StatusItemGroup.Entry>("previousStatusItem");
+            SafeAccess.Field<StandardWorker, StatusItemGroup.Entry>("previousStatusItem", "worker stale status fix");
 
         private static void Prefix(RemoteWorker __instance)
         {
+            if (PreviousStatus == null)
+            {
+                return;
+            }
             ref StatusItemGroup.Entry previous = ref PreviousStatus(__instance);
             if (previous.data is Chore chore && (chore.driver == null || chore.driver.gameObject != __instance.gameObject))
             {

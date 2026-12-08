@@ -142,40 +142,46 @@ namespace MultiDockController
 
         public override IApproachable Approachable => harvestable != null ? harvestable : base.Approachable;
 
-        // 只在主线程（chore 新建时）改；作业坞收集任务时可能在别的线程读，所以读的时候只看不改。
+        // 只在主线程（chore 新建时）改；作业坞收集任务时可能在别的线程读。#93：读写都加锁，免得读到一半被改。
         private readonly List<Chore> chores = new List<Chore>();
 
         public override Chore RemoteDockChore
         {
             get
             {
-                Chore fallback = null;
-                for (int i = 0; i < chores.Count; i++)
+                lock (chores)
                 {
-                    Chore chore = chores[i];
-                    if (!IsLive(chore))
+                    Chore fallback = null;
+                    for (int i = 0; i < chores.Count; i++)
                     {
-                        continue;
+                        Chore chore = chores[i];
+                        if (!IsLive(chore))
+                        {
+                            continue;
+                        }
+                        if (chore.driver == null)
+                        {
+                            return chore;
+                        }
+                        if (fallback == null)
+                        {
+                            fallback = chore;
+                        }
                     }
-                    if (chore.driver == null)
-                    {
-                        return chore;
-                    }
-                    if (fallback == null)
-                    {
-                        fallback = chore;
-                    }
+                    return fallback;
                 }
-                return fallback;
             }
         }
 
         public void Track(Chore chore)
         {
-            chores.RemoveAll(c => !IsLive(c));
-            if (!chores.Contains(chore))
+            lock (chores)
             {
-                chores.Add(chore);
+                chores.RemoveAll(c => !IsLive(c));
+                if (!chores.Contains(chore))
+                {
+                    chores.Add(chore);
+                }
             }
         }
 

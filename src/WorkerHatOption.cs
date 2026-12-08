@@ -32,8 +32,18 @@ namespace MultiDockController
 
         private static readonly ConditionalWeakTable<WorkerBase, HatBox> current = new ConditionalWeakTable<WorkerBase, HatBox>();
 
-        private static readonly AccessTools.FieldRef<RemoteWorkerSM, Chore.Precondition.Context?> NextChore =
-            AccessTools.FieldRefAccess<RemoteWorkerSM, Chore.Precondition.Context?>("nextChore");
+        /// <summary>#93：游戏改名后为 null，这时按「没有排着的活」处理（帽子在真正开工时照样会换）。</summary>
+        private static readonly AccessTools.FieldRef<RemoteWorkerSM, Chore.Precondition.Context?> NextChoreRef =
+            SafeAccess.Field<RemoteWorkerSM, Chore.Precondition.Context?>("nextChore", "worker hat");
+
+        private static Chore.Precondition.Context? NextChore(RemoteWorkerSM robot)
+        {
+            if (NextChoreRef == null || robot == null)
+            {
+                return null;
+            }
+            return NextChoreRef(robot);
+        }
 
         /// <summary>
         /// #55：开始做某件「活」时。

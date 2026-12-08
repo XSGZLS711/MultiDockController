@@ -5,7 +5,7 @@
     <AssemblyName>MultiDockController</AssemblyName>
     <RootNamespace>MultiDockController</RootNamespace>
     <LangVersion>latest</LangVersion>
-    <Version>2.0.0</Version>
+    <Version>3.4.1</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <!-- 游戏的 Managed 目录；装在别处时用 -p:GameManagedDir=... 覆盖 -->

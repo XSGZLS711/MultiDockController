@@ -165,6 +165,12 @@ namespace MultiDockController
             public static LocString AGENT = "Agent operating";
         }
 
+        /// <summary>#93：旧版「多端远程控制器」也启用着时的提醒。</summary>
+        public static class LEGACY
+        {
+            public static LocString CONFLICT = "Remote Controller Plus: the old \"MultiDock Controller\" mod is also enabled. They replace each other and must not run together. Please disable the old one in Mods and restart the game.";
+        }
+
         public static class DOCK_STATUS
         {
             public static LocString NAME = "Operated by: {Controller}";
@@ -175,6 +181,7 @@ namespace MultiDockController
 
         private static readonly Dictionary<string, string> Chinese = new Dictionary<string, string>
         {
+            ["LEGACY.CONFLICT"] = "远程控制器 Plus：旧版「多端远程控制器」也启用着。两个模组改的是同一套东西，不能一起用。请在「模组」里关掉旧版，然后重启游戏。",
             ["UI.TITLE"] = "多端控制器",
             ["UI.TIP_STATUS_CLICK"] = "点击跳转到这个作业坞。",
             ["UI.STATUS_WORKING"] = "正在使用：{Dock}",
@@ -342,6 +349,7 @@ namespace MultiDockController
             Apply(typeof(REMOTE_CHORE), "REMOTE_CHORE.");
             Apply(typeof(RELAY), "RELAY.");
             Apply(typeof(TECH), "TECH.");
+            Apply(typeof(LEGACY), "LEGACY.");
         }
 
         private static void Apply(System.Type type, string prefix)

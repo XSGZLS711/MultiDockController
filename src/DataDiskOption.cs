@@ -14,7 +14,7 @@ namespace MultiDockController
         /// <summary>
         /// #29 起：控制器本身不吃磁盘，磁盘只给大肥鱼当饭。
         /// #90 起跟着大肥鱼开关走（Lucian 定的）：大肥鱼关着 = 整个控制器回到原版，复制人操作时照原版每 75 秒吃一张磁盘、没磁盘不能运行；
-        /// 下面的 StripFromPrefab / DropStoredDisks 什么都不改。
+        /// 下面的 StripFromPrefab 什么都不改。
         /// </summary>
         public static bool Disabled => HologramOperator.Enabled;
 
@@ -54,20 +54,6 @@ namespace MultiDockController
             if (storage != null && !HologramOperator.Enabled)
             {
                 storage.showInUI = false;
-            }
-        }
-
-        /// <summary>控制器生成时调用：旧存档里存着的数据磁盘掉到地上。</summary>
-        public static void DropStoredDisks(GameObject terminal)
-        {
-            if (!Disabled || HologramOperator.Enabled)
-            {
-                return;
-            }
-            Storage storage = terminal.GetComponent<Storage>();
-            if (storage != null && storage.items.Count > 0)
-            {
-                storage.DropAll();
             }
         }
 
