@@ -1,5 +1,6 @@
-# 远程控制器 Plus：编译 + 全部测试 + 覆盖率。在仓库根目录运行：
+﻿# 远程控制器 Plus：编译 + 全部测试 + 覆盖率。在仓库根目录运行：
 #   powershell -ExecutionPolicy Bypass -File tests\run-tests.ps1
+# 文件存成带 BOM 的 UTF-8：Windows 自带的 PowerShell 5.1 不认无 BOM 的中文。
 # 需要：装了缺氧（默认 E:\steam\...，别处用 -GameManagedDir 指定）、.NET SDK 10。
 # 只编到仓库的 bin\ 和 _testout\，不会装进 Dev 模组目录。
 param(
