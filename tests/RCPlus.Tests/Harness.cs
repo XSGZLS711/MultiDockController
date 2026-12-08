@@ -17,7 +17,7 @@ namespace RCPlus.Tests
     /// 这里不启动引擎，用「不跑构造函数」的方式造出空对象，再按 Unity 自己的托管代码设两个内部字段：
     /// - m_CachedPtr 非 0：Unity 认为它「还活着」（obj == null 为 false）；
     /// - m_CachedPtr 为 0：Unity 认为它「已销毁」（obj == null 为 true），正好模拟「坞被拆掉了」。
-    /// m_InstanceID 让两个活着的替身彼此不相等。
+    /// 游戏用的 Unity 6 里，两个都活着的对象按引用比较（UnityEngine.Object.CompareBaseObjects 最后一步是 ceq），不用设别的。
     /// </summary>
     internal static class Fakes
     {
@@ -28,15 +28,12 @@ namespace RCPlus.Tests
             T o = (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
             int id = Interlocked.Increment(ref nextId);
             Refl.SetField(typeof(UnityEngine.Object), o, "m_CachedPtr", new IntPtr(id));
-            Refl.SetField(typeof(UnityEngine.Object), o, "m_InstanceID", id);
             return o;
         }
 
         public static T Destroyed<T>() where T : UnityEngine.Object
         {
-            T o = (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
-            Refl.SetField(typeof(UnityEngine.Object), o, "m_InstanceID", Interlocked.Increment(ref nextId));
-            return o;
+            return (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
         }
 
         public static T Plain<T>()
@@ -135,12 +132,29 @@ namespace RCPlus.Tests
         public static readonly List<string> Lines = new List<string>();
         private static Harmony harmony;
 
+        /// <summary>游戏的 Debug 在引擎外直接写控制台：把控制台也接一份进来。</summary>
+        private sealed class Tee : TextWriter
+        {
+            private readonly TextWriter inner;
+            public Tee(TextWriter inner) { this.inner = inner; }
+            public override System.Text.Encoding Encoding => inner.Encoding;
+            public override void Write(char value) => inner.Write(value);
+            public override void Write(string value) { inner.Write(value); Add(value); }
+            public override void WriteLine(string value) { inner.WriteLine(value); Add(value); }
+            private static void Add(string value)
+            {
+                if (string.IsNullOrEmpty(value)) return;
+                lock (Lines) { Lines.Add("console: " + value); }
+            }
+        }
+
         public static void Install()
         {
             if (harmony != null)
             {
                 return;
             }
+            Console.SetOut(new Tee(Console.Out));
             harmony = new Harmony("rcplus.tests.log");
             MethodInfo prefix = typeof(LogCapture).GetMethod(nameof(Capture), BindingFlags.Static | BindingFlags.NonPublic);
             foreach (Type t in new[] { AccessTools.TypeByName("Debug"), typeof(UnityEngine.Debug) })
