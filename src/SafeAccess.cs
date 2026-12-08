@@ -71,6 +71,9 @@ namespace MultiDockController
         /// 代替 UserMod2.OnLoad 里的 PatchAll：一个补丁类一个补丁类地装，某个装不上（游戏改了方法名、参数、重载）
         /// 只跳过它并记日志，其余照常。以前 PatchAll 遇到第一个失败就整个模组加载失败（U60 那次就是这样）。
         /// </summary>
+        /// <summary>#98：这次加载没装上的补丁类（游戏更新后对不上）；主菜单据此提醒玩家一次（见 StartupNotice）。</summary>
+        internal static readonly List<string> FailedPatches = new List<string>();
+
         public static void PatchEach(Harmony harmony, Assembly assembly)
         {
             int failed = 0;
@@ -86,6 +89,10 @@ namespace MultiDockController
                 catch (Exception e)
                 {
                     failed++;
+                    lock (FailedPatches)
+                    {
+                        FailedPatches.Add(type.FullName);
+                    }
                     Exception inner = e.InnerException ?? e;
                     Debug.LogWarning($"[RemoteControllerPlus] patch {type.FullName} failed, that feature is off: {inner.GetType().Name}: {inner.Message}");
                 }

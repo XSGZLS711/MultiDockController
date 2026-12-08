@@ -169,6 +169,8 @@ namespace MultiDockController
         public static class LEGACY
         {
             public static LocString CONFLICT = "Remote Controller Plus: the old \"MultiDock Controller\" mod is also enabled. They replace each other and must not run together. Please disable the old one in Mods and restart the game.";
+            /// <summary>#98：游戏更新后有补丁没装上（{0} = 个数）。</summary>
+            public static LocString PATCH_FAILED = "Remote Controller Plus: after the game update, {0} part(s) of the mod could not be loaded and are turned off for now. Everything else works normally. Please wait for a mod update.";
         }
 
         public static class DOCK_STATUS
@@ -181,6 +183,7 @@ namespace MultiDockController
 
         private static readonly Dictionary<string, string> Chinese = new Dictionary<string, string>
         {
+            ["LEGACY.PATCH_FAILED"] = "远程控制器 Plus：游戏更新后有 {0} 处没装上，相关功能暂时关闭，其余功能正常。请等模组更新。",
             ["LEGACY.CONFLICT"] = "远程控制器 Plus：旧版「多端远程控制器」也启用着。两个模组改的是同一套东西，不能一起用。请在「模组」里关掉旧版，然后重启游戏。",
             ["UI.TITLE"] = "多端控制器",
             ["UI.TIP_STATUS_CLICK"] = "点击跳转到这个作业坞。",
