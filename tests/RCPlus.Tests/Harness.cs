@@ -151,20 +151,21 @@ namespace RCPlus.Tests
                 }
                 foreach (MethodInfo m in t.GetMethods(BindingFlags.Static | BindingFlags.Public))
                 {
-                    if (m.IsGenericMethodDefinition || m.GetMethodBody() == null)
+                    if (m.IsGenericMethodDefinition
+                        || !(m.Name.StartsWith("Log", StringComparison.Ordinal) || m.Name.StartsWith("Assert", StringComparison.Ordinal)))
                     {
                         continue;
                     }
-                    if (m.Name.StartsWith("Log", StringComparison.Ordinal) || m.Name.StartsWith("Assert", StringComparison.Ordinal))
+                    try
                     {
-                        try
+                        // 个别重载用到 .NET Framework 没有的类型（ReadOnlySpan 等），装不上就跳过，不影响别的。
+                        if (m.GetMethodBody() != null)
                         {
                             harmony.Patch(m, prefix: new HarmonyMethod(prefix));
                         }
-                        catch (Exception)
-                        {
-                            // 个别重载装不上不要紧
-                        }
+                    }
+                    catch (Exception)
+                    {
                     }
                 }
             }
