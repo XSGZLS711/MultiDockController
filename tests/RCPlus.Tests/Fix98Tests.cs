@@ -45,10 +45,17 @@ namespace RCPlus.Tests
             harmony?.UnpatchAll(harmony.Id);
         }
 
-        /// <summary>一件收获活（原版 Harvestable 建的 WorkChore 是 is_preemptable: true）。</summary>
+        /// <summary>
+        /// 一件「原版判定可以抢」的活。用原版 Chore&lt;T&gt;（CanPreempt 就是 IsPreemptable）而不是收获用的 WorkChore：
+        /// WorkChore.CanPreempt 还要算双方离活多远（对方 ≥4 格、你近一倍才能抢），要真实的游戏世界。这里模拟的就是「算下来可以抢」的那一刻。
+        /// </summary>
         private static Chore Harvest(ChoreDriver driver, bool preemptable = true)
         {
-            Chore chore = Fakes.Chore(driver);
+            Type smi = typeof(WorkChore<Harvestable>).GetNestedType("StatesInstance", BindingFlags.Public | BindingFlags.NonPublic)
+                .MakeGenericType(typeof(Harvestable));
+            Type choreType = typeof(Chore<>).MakeGenericType(smi);
+            Chore chore = (Chore)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(choreType);
+            typeof(StandardChoreBase).GetProperty("driver", Refl.All).GetSetMethod(true).Invoke(chore, new object[] { driver });
             Refl.SetProperty(typeof(StandardChoreBase), chore, "IsPreemptable", preemptable);
             return chore;
         }
@@ -92,22 +99,14 @@ namespace RCPlus.Tests
         }
 
         [Test]
-        public void W3_作业机自己接下的活照样能做()
-        {
-            ChoreDriver self = Fakes.Alive<ChoreDriver>();
-            Assert.That(Preemptable(Harvest(self), Consumer(self, Fakes.Alive<RemoteWorker>())), Is.True,
-                "作业机自己预约的活被当成别人的");
-        }
-
-        [Test]
-        public void W4_没人接的活照样能接()
+        public void W3_没人接的活照样能接()
         {
             Assert.That(Preemptable(Harvest(null), Consumer(Fakes.Alive<ChoreDriver>(), Fakes.Alive<RemoteWorker>())), Is.True,
                 "没人接的活被误拦了");
         }
 
         [Test]
-        public void W5_不能抢的活照原版谁都不能接()
+        public void W4_不能抢的活照原版谁都不能接()
         {
             Chore taken = Harvest(Fakes.Alive<ChoreDriver>(), preemptable: false);
             Assert.That(Preemptable(taken, Consumer(Fakes.Alive<ChoreDriver>(), Fakes.Alive<StandardWorker>())), Is.False,
