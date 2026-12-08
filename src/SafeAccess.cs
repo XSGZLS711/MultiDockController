@@ -76,6 +76,9 @@ namespace MultiDockController
             int failed = 0;
             foreach (Type type in AccessTools.GetTypesFromAssembly(assembly))
             {
+                // 和原版 Harmony.PatchAll 一样只处理带 Harmony 特性的类：
+                // 手动打的补丁类和合进来的 PLib 类型不能交给 CreateClassProcessor。
+                if (!HasHarmonyAttribute(type)) continue;
                 try
                 {
                     harmony.CreateClassProcessor(type).Patch();
@@ -91,6 +94,21 @@ namespace MultiDockController
             {
                 Debug.LogWarning($"[RemoteControllerPlus] {failed} patch(es) could not be applied (game updated?). Everything else still works.");
             }
+        }
+
+        private static bool HasHarmonyAttribute(Type type)
+        {
+            try
+            {
+                foreach (object attr in type.GetCustomAttributes(true))
+                {
+                    if (attr is HarmonyAttribute) return true;
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return false;
         }
     }
 }
