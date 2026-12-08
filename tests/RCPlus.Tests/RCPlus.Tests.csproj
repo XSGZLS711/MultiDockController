@@ -13,6 +13,8 @@
     <PlatformTarget>x64</PlatformTarget>
     <IsPackable>false</IsPackable>
     <Nullable>disable</Nullable>
+    <!-- 游戏自带的 0Harmony（.NET Framework 版）内部用 BinaryFormatter；.NET 9 起要这个开关 + 下面的兼容包 -->
+    <EnableUnsafeBinaryFormatterSerialization>true</EnableUnsafeBinaryFormatterSerialization>
     <!-- 引用的是 .NET Framework 编的模组和游戏 DLL：这是有意的 -->
     <NoWarn>$(NoWarn);NU1701;NU1702;MSB3277;SYSLIB0050;CS0436</NoWarn>
     <GameManagedDir Condition="'$(GameManagedDir)' == ''">E:\steam\steamapps\common\OxygenNotIncluded\OxygenNotIncluded_Data\Managed</GameManagedDir>
@@ -37,6 +39,7 @@
   <ItemGroup>
     <!-- 模组 Debug 版没合并 PLib -->
     <PackageReference Include="PLib" Version="4.25.0" />
+    <PackageReference Include="System.Runtime.Serialization.Formatters" Version="10.0.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
     <PackageReference Include="NUnit" Version="3.14.0" />
     <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />

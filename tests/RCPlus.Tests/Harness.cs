@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.Serialization;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using HarmonyLib;
 using NUnit.Framework;
@@ -25,7 +25,7 @@ namespace RCPlus.Tests
 
         public static T Alive<T>() where T : UnityEngine.Object
         {
-            T o = (T)FormatterServices.GetUninitializedObject(typeof(T));
+            T o = (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
             int id = Interlocked.Increment(ref nextId);
             Refl.SetField(typeof(UnityEngine.Object), o, "m_CachedPtr", new IntPtr(id));
             Refl.SetField(typeof(UnityEngine.Object), o, "m_InstanceID", id);
@@ -34,14 +34,14 @@ namespace RCPlus.Tests
 
         public static T Destroyed<T>() where T : UnityEngine.Object
         {
-            T o = (T)FormatterServices.GetUninitializedObject(typeof(T));
+            T o = (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
             Refl.SetField(typeof(UnityEngine.Object), o, "m_InstanceID", Interlocked.Increment(ref nextId));
             return o;
         }
 
         public static T Plain<T>()
         {
-            return (T)FormatterServices.GetUninitializedObject(typeof(T));
+            return (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
         }
 
         /// <summary>一件「活」（收获），driver = 正在做 / 预约了它的人；null 表示没人接。</summary>
@@ -319,12 +319,38 @@ namespace RCPlus.Tests
         public static string Read(string relative) => File.ReadAllText(Path.Combine(Root, relative));
     }
 
+    /// <summary>
+    /// UnityEngine.Object 的静态构造函数要问引擎一个原生数值（引擎没启动时直接抛 SecurityException）。
+    /// 测试里用不到它，在第一次碰 Unity 对象之前把它换成空的。
+    /// </summary>
+    internal static class UnityShim
+    {
+        private static Harmony harmony;
+
+        public static void Install()
+        {
+            if (harmony != null)
+            {
+                return;
+            }
+            harmony = new Harmony("rcplus.tests.unity");
+            ConstructorInfo cctor = typeof(UnityEngine.Object).TypeInitializer;
+            if (cctor != null)
+            {
+                harmony.Patch(cctor, prefix: new HarmonyMethod(typeof(UnityShim).GetMethod(nameof(SkipNative), BindingFlags.Static | BindingFlags.NonPublic)));
+            }
+        }
+
+        private static bool SkipNative() => false;
+    }
+
     [SetUpFixture]
     public sealed class GlobalSetup
     {
         [OneTimeSetUp]
         public void Setup()
         {
+            UnityShim.Install();
             LogCapture.Install();
         }
     }
