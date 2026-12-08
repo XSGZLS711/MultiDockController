@@ -3,13 +3,6 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 
-namespace System.Runtime.CompilerServices
-{
-    // net48 没有这个特性；编译器认名字，自己声明一个就能用模块初始化器。
-    [AttributeUsage(AttributeTargets.Method, Inherited = false)]
-    internal sealed class ModuleInitializerAttribute : Attribute { }
-}
-
 namespace RCPlus.Tests
 {
     /// <summary>
@@ -35,7 +28,7 @@ namespace RCPlus.Tests
         private static Assembly Resolve(object sender, ResolveEventArgs args)
         {
             string name = new AssemblyName(args.Name).Name;
-            if (string.IsNullOrEmpty(ManagedDir) || name == "mscorlib" || name.StartsWith("System", StringComparison.Ordinal))
+            if (string.IsNullOrEmpty(ManagedDir) || name == "mscorlib" || name == "netstandard" || name.StartsWith("System", StringComparison.Ordinal) || name.StartsWith("Microsoft", StringComparison.Ordinal))
             {
                 return null;
             }

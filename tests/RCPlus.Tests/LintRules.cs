@@ -26,7 +26,7 @@ namespace RCPlus.Tests
             // 在 static readonly 初始化里直接 FieldRefAccess：游戏改名后这个类的静态初始化失败，
             // 之后每次用到这个类都抛 TypeInitializationException（WorkerHatOption 挂在所有复制人开工上）。
             // 要用 SafeAccess.Field / SafeAccess.Method，取不到时返回 null，用的地方判空。
-            var rule = new Regex(@"static\s+readonly[^;=]*=\s*AccessTools\s*\.\s*(FieldRefAccess|StaticFieldRefAccess|MethodDelegate|FieldRefAccess)\b", RegexOptions.Singleline);
+            var rule = new Regex(@"static\s+readonly\s+[A-Za-z_][\w<>\[\]\.,\s\?]*?\s+[A-Za-z_]\w*\s*=\s*AccessTools\s*\.\s*(FieldRefAccess|StaticFieldRefAccess|MethodDelegate)\b");
             var hits = new List<string>();
             foreach (var (file, text) in Sources())
             {
