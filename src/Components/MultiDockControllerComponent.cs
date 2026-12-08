@@ -113,7 +113,6 @@ namespace MultiDockController.Components
             base.OnSpawn();
             MdcStrings.EnsureLanguage();
             Migrate();
-            DataDiskOption.DropStoredDisks(gameObject);
             All.Add(this);
             terminal.OnWorkableEventCB += OnWorkableEvent;
             Subscribe(RefreshUserMenuEvent, OnRefreshUserMenu);
@@ -246,6 +245,15 @@ namespace MultiDockController.Components
                 UpdateControllerStatus(null);
                 RefreshUiIfSelected(snapshot);
                 return;
+            }
+            RemoteWorkerDock using_ = terminal.CurrentDock;
+            if (snapshot.SessionActive && terminal.worker != null && using_ != null && !CrossWorld.Connected(terminal, using_))
+            {
+                // #93：复制人在操作外星的坞时中转站断了（断电、被挡住、飞出范围）：和大肥鱼一样，信号没了就收工。
+                // 放开这个坞，作业机回坞；复制人这一单随之结束，下一秒调度器按在线的坞重新挑。
+                ApplyTarget(null);
+                snapshot = DockPool.Evaluate(this);
+                LastSnapshot = snapshot;
             }
             if (!snapshot.SessionActive)
             {
@@ -432,6 +440,12 @@ namespace MultiDockController.Components
 
         public void ToggleChecked(RemoteWorkerDock dock)
         {
+            if (dock == null)
+            {
+                // #93：面板上那一行的坞刚被拆掉。
+                ReevaluateNow();
+                return;
+            }
             int cell = Grid.PosToCell(dock);
             if (!pairedDockCells.Remove(cell))
             {
@@ -475,8 +489,10 @@ namespace MultiDockController.Components
 
         public DockPool.Snapshot SnapshotForUi()
         {
-            if (LastSnapshot == null)
+            if (LastSnapshot == null || LastSnapshot.HasDestroyedDock())
             {
+                // #93：上一秒的列表里有已经被拆掉 / 删掉的坞（暂停时不会每秒重算）：现在重算一遍，
+                // 否则面板拿已销毁的坞取名字、图标会报错（游戏跳到错误界面）。
                 LastSnapshot = DockPool.Evaluate(this);
             }
             if (!LastSnapshot.PanelBuilt)

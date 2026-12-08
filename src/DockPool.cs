@@ -110,6 +110,19 @@ namespace MultiDockController
             /// <summary>侧边栏的文字和进度算过没有。面板没开时不算（每秒拼几行没人看的字），打开时再补。</summary>
             public bool PanelBuilt;
 
+            /// <summary>#93：列表里有没有已经被拆掉 / 删掉的坞（Unity 的 == null 对已销毁的对象也成立）。</summary>
+            public bool HasDestroyedDock()
+            {
+                foreach (Entry e in Entries)
+                {
+                    if (e.Dock == null)
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
             public string Signature()
             {
                 StringBuilder sb = new StringBuilder(StatusTitle).Append('|').Append(StatusDetail).Append('|').Append(ModeLine)
@@ -328,6 +341,12 @@ namespace MultiDockController
                 {
                     continue;
                 }
+                if (IsReservedByOther(ctx.chore, state.choreDriver))
+                {
+                    // #93：这件活已经被别的作业机（或复制人）预约 / 正在做。原版远程作业机预约时不会抢，
+                    // 再预约一次就是 Chore.Reserve「driver already set」报错（游戏跳到错误界面）。
+                    continue;
+                }
                 if (!found || ctx.CompareTo(best) > 0)
                 {
                     best = ctx;
@@ -338,6 +357,17 @@ namespace MultiDockController
             failed.Recycle();
             PollStats.ScanEnd();
             return found;
+        }
+
+        /// <summary>#93：活已经有别人（另一台作业机或复制人）预约 / 在做，而不是这台作业机自己。</summary>
+        public static bool IsReservedByOther(Chore chore, ChoreDriver self)
+        {
+            if (chore == null)
+            {
+                return false;
+            }
+            ChoreDriver driver = chore.driver;
+            return driver != null && driver != self;
         }
 
         /// <summary>

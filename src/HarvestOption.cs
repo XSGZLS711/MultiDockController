@@ -21,6 +21,13 @@ namespace MultiDockController
     {
         public static readonly string[] ChoreTypeIds = { "Harvest" };
 
+        /// <summary>#93：原版的私有方法；游戏改名后为 null（只是不掉纤维 / 种子，日志里有一行说明）。</summary>
+        internal static readonly System.Reflection.MethodInfo SpawnPlantFiber =
+            SafeAccess.Method(typeof(PlantFiberProducer), "SpawnPlantFiber", System.Type.EmptyTypes, "harvest plant fiber");
+
+        internal static readonly System.Reflection.MethodInfo ProduceSeed =
+            SafeAccess.Method(typeof(SeedProducer), "ProduceSeed", new[] { typeof(string), typeof(int), typeof(bool) }, "harvest seeds");
+
         /// <summary>所有实体注册完之后调用：给能收获的植物挂组件。</summary>
         public static void AddToPrefabs()
         {
@@ -93,7 +100,8 @@ namespace MultiDockController
             }
             if (HarvestOption.RobotHasPerk(worker, Db.Get().SkillPerks.CanSalvagePlantFiber.Id))
             {
-                Traverse.Create(__instance).Method("SpawnPlantFiber").GetValue();
+                // #93：游戏改名后找不到方法时记一行日志（以前是静默不掉纤维）。
+                HarvestOption.SpawnPlantFiber?.Invoke(__instance, null);
             }
             return false;
         }
@@ -123,9 +131,7 @@ namespace MultiDockController
             chance *= __instance.seedDropChanceMultiplier;
             if (Random.Range(0f, 1f) <= chance)
             {
-                GameObject seed = Traverse.Create(__instance)
-                    .Method("ProduceSeed", new[] { typeof(string), typeof(int), typeof(bool) })
-                    .GetValue<GameObject>(__instance.seedInfo.seedId, 1, canMutate);
+                GameObject seed = HarvestOption.ProduceSeed?.Invoke(__instance, new object[] { __instance.seedInfo.seedId, 1, canMutate }) as GameObject;
                 if (seed != null)
                 {
                     seed.Trigger((int)GameHashes.WorkableEntombOffset, worker);
