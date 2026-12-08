@@ -10,6 +10,9 @@ param(
 )
 $ErrorActionPreference = "Continue"
 $env:DOTNET_CLI_UI_LANGUAGE = "en"
+# 测试名是中文：让控制台按 UTF-8 收 dotnet 的输出
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
 $root = (Resolve-Path "$PSScriptRoot\..").Path
 New-Item -ItemType Directory -Force $Out | Out-Null
 $deploy = Join-Path $Out "deploy_unused"
