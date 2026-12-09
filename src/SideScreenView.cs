@@ -579,6 +579,11 @@ namespace MultiDockController
                 Tooltip = on ? MdcStrings.UI.AGENT_TOOLTIP_ON : MdcStrings.UI.AGENT_TOOLTIP_OFF,
                 OnClick = () =>
                 {
+                    // 暂停时控制器被拆掉、面板还开着：点了什么都不做（REVIEW.md 第 2 条）。
+                    if (agent == null)
+                    {
+                        return;
+                    }
                     agent.SetAgentOn(!agent.AgentOn);
                     Render(screen);
                 },

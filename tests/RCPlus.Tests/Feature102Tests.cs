@@ -69,7 +69,9 @@ namespace RCPlus.Tests
         public void R3_两条滑条_0到20_整数()
         {
             DockRange range = Dock(12, 0);
-            ISliderControl[] sliders = range.sliderControls;
+            DockRangeSliders card = Fakes.Plain<DockRangeSliders>();
+            Refl.SetField(typeof(DockRangeSliders), card, "range", range);
+            ISliderControl[] sliders = card.sliderControls;
             Assert.That(sliders.Length, Is.EqualTo(2), "左右、上下两条");
             foreach (ISliderControl s in sliders)
             {
@@ -83,7 +85,20 @@ namespace RCPlus.Tests
             sliders[1].SetSliderValue(3.2f, 1);
             Assert.That(range.X, Is.EqualTo(8), "左右滑条改的是左右");
             Assert.That(range.Y, Is.EqualTo(3), "上下滑条改的是上下");
-            Assert.That(range.SidescreenEnabled(), Is.True);
+            Assert.That(card.SidescreenEnabled(), Is.True);
+        }
+
+        /// <summary>
+        /// 审查 #103：原版滑条接口以前改过签名。存范围的 DockRange（寻路、接活、存档都靠它）不能直接实现原版界面接口，
+        /// 否则接口一改它就整个加载不了；滑条放在不存档的 DockRangeSliders 里。
+        /// </summary>
+        [Test]
+        public void R8_存范围的组件不实现原版滑条接口_滑条组件不存档()
+        {
+            Assert.That(typeof(IMultiSliderControl).IsAssignableFrom(typeof(DockRange)), Is.False, "DockRange 不该直接实现原版滑条接口");
+            Assert.That(typeof(IMultiSliderControl).IsAssignableFrom(typeof(DockRangeSliders)), Is.True);
+            Assert.That(typeof(DockRangeSliders).GetCustomAttributes(typeof(KSerialization.SerializationConfig), false), Is.Empty,
+                "滑条组件不存档：卸载模组时存档里不多一个找不到的组件");
         }
 
         [Test]

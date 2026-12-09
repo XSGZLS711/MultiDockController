@@ -193,6 +193,9 @@ namespace MultiDockController
         public static void ConfigurePrefab(GameObject go)
         {
             go.AddOrGet<HologramOperator>();
+            // #102：原版控制器没有「复制设置」按钮（RemoteWorkTerminalConfig 不挂 CopyBuildingSettings），
+            // 不加的话上面订阅的 CopySettings 永远收不到。只在同种建筑之间复制（原版 ApplyCopy 比 PrefabID），不存档。
+            go.AddOrGet<CopyBuildingSettings>();
         }
 
         protected override void OnPrefabInit()
