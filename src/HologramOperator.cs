@@ -101,7 +101,7 @@ namespace MultiDockController
         /// 再审 #104：老存档里的控制器（-1）第一次读进来时，把老设置的开关写进它自己的字段，下次存档就存进存档里，
         /// 不再每次读模组设置（存档换了电脑、设置文件没了时不会悄悄变）。新造的控制器随后收到 NewBuilding，照样设成开。
         /// </summary>
-        internal void FreezeLegacy()
+        public void FreezeLegacy()
         {
             if (agentMode < 0)
             {

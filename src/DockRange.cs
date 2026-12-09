@@ -107,7 +107,7 @@ namespace MultiDockController
         /// 以前一直是 -1、每次都去读模组设置：存档换了电脑（Steam 云存档不带模组设置）或者设置文件没了，
         /// 老坞的范围就悄悄变回 12 × 12。新造的坞随后收到 NewBuilding，照样改成原版范围。
         /// </summary>
-        internal void FreezeLegacy()
+        public void FreezeLegacy()
         {
             if (rangeX < 0)
             {
