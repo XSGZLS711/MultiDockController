@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using HarmonyLib;
 using Klei.AI;
 using Attributes = Klei.AI.Attributes;
 using UnityEngine;
@@ -76,14 +77,7 @@ namespace MultiDockController
                 MinionResume resume = minion.GetComponent<MinionResume>();
                 if (resume != null)
                 {
-                    foreach (Database.SkillPerk perk in Db.Get().SkillPerks.resources)
-                    {
-                        HashedString id = new HashedString(perk.Id);
-                        if (!nextPerks.Contains(id) && resume.HasPerk(id))
-                        {
-                            nextPerks.Add(id);
-                        }
-                    }
+                    CollectPerks(resume, nextPerks);
                 }
                 Attributes attrs = minion.GetAttributes();
                 if (attrs == null)
@@ -123,6 +117,66 @@ namespace MultiDockController
                 foreach (GameObject go in dead)
                 {
                     Profiles.Remove(go);
+                }
+            }
+        }
+
+        /// <summary>原版 MinionResume 的私有字段：仿生人技能包等额外授予的技能许可。改名时退回逐个技能问 HasPerk 的慢办法。</summary>
+        private static readonly AccessTools.FieldRef<MinionResume, List<HashedString>> GrantedPerksRef =
+            SafeAccess.Field<MinionResume, List<HashedString>>("AdditionalGrantedSkillPerkIDs", "hologram perks (fast path)");
+
+        private static HashSet<HashedString> allPerkIds;
+
+        /// <summary>
+        /// 把这个复制人会的技能许可加进 into。和原版 <see cref="MinionResume.HasPerk(HashedString)"/> 判断的是同样两样：
+        /// 额外授予的许可 + 已学会的技能各自带的许可；只收数据库里有的许可（和以前逐个问 Db.SkillPerks 一样）。
+        /// 以前是对每个许可各问一次 HasPerk，原版每问一次都要把学过的技能按名字逐条查一遍，24 人一次约 5 毫秒；这样只查一遍。
+        /// </summary>
+        private static void CollectPerks(MinionResume resume, HashSet<HashedString> into)
+        {
+            if (allPerkIds == null)
+            {
+                HashSet<HashedString> ids = new HashSet<HashedString>();
+                foreach (Database.SkillPerk perk in Db.Get().SkillPerks.resources)
+                {
+                    ids.Add(new HashedString(perk.Id));
+                }
+                allPerkIds = ids;
+            }
+            List<HashedString> granted = GrantedPerksRef != null ? GrantedPerksRef(resume) : null;
+            if (GrantedPerksRef == null)
+            {
+                foreach (HashedString id in allPerkIds)
+                {
+                    if (!into.Contains(id) && resume.HasPerk(id))
+                    {
+                        into.Add(id);
+                    }
+                }
+                return;
+            }
+            if (granted != null)
+            {
+                foreach (HashedString id in granted)
+                {
+                    if (allPerkIds.Contains(id))
+                    {
+                        into.Add(id);
+                    }
+                }
+            }
+            foreach (KeyValuePair<string, bool> mastery in resume.MasteryBySkillID)
+            {
+                if (!mastery.Value)
+                {
+                    continue;
+                }
+                foreach (Database.SkillPerk perk in Db.Get().Skills.Get(mastery.Key).perks)
+                {
+                    if (allPerkIds.Contains(perk.IdHash))
+                    {
+                        into.Add(perk.IdHash);
+                    }
                 }
             }
         }

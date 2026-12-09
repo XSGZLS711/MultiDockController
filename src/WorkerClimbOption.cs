@@ -28,11 +28,25 @@ namespace MultiDockController
         public const string GridId = "RcPlusRemoteWorkerNavGrid";
 
         /// <summary>
-        /// 每个 cell 最多存多少条走法。原版机器人网格（地面 + 梯子）是 22；
-        /// 滑竿和梯子不会在同一格，走法条数和梯子对称，这里留了余量。
-        /// 不够时原版会在日志里报「Out of nav links on grid」，照它说的数字调大。
+        /// 每个 cell 最多存多少条走法：一格里同时成立的走法类型最多是「地面 + 梯子」或「地面 + 滑竿」
+        /// （梯子和滑竿是同一层的建筑，不会在同一格），所以上限 = 从地面出发的走法数 + max(从梯子、从滑竿出发的)。
+        /// 原版按这个数给全图每一格预留位置（全图格数 × 上限），以前固定 32，实测最多用到 8，白占几十 MB 内存。
+        /// 原版不够用时报「Out of nav links」，按上面的算法不会不够。
         /// </summary>
-        private const int MaxLinksPerCell = 32;
+        private static int MaxLinksPerCell(NavGrid.Transition[] transitions)
+        {
+            int floor = 0, ladder = 0, pole = 0;
+            foreach (NavGrid.Transition t in transitions)
+            {
+                switch (t.start)
+                {
+                    case NavType.Floor: floor++; break;
+                    case NavType.Ladder: ladder++; break;
+                    case NavType.Pole: pole++; break;
+                }
+            }
+            return floor + System.Math.Max(ladder, pole);
+        }
 
         /// <summary>除了平地走路和顺滑竿下滑，每做一次爬 / 跳额外扣的电（焦）。原版平时每秒扣 0.1，电池 60。</summary>
         public const float ClimbEnergy = 0.1f;
@@ -82,7 +96,7 @@ namespace MultiDockController
                 new GameNavGrids.FloorValidator(is_dupe: true),
                 new GameNavGrids.LadderValidator(),
                 new GameNavGrids.PoleValidator()
-            }, 2, 3, MaxLinksPerCell);
+            }, 2, 3, MaxLinksPerCell(transitions));
             grid.updateEveryFrame = true;
             pathfinding.AddNavGrid(grid);
 
@@ -93,7 +107,7 @@ namespace MultiDockController
                 table[i] = t.y > 0 && (t.start == NavType.Pole || t.end == NavType.Pole);
             }
             poleUp = table;
-            Debug.Log($"[RemoteControllerPlus] worker nav grid: {transitions.Length} transitions");
+            Debug.Log($"[RemoteControllerPlus] worker nav grid: {transitions.Length} transitions, {MaxLinksPerCell(transitions)} links per cell");
         }
 
         /// <summary>作业机 prefab：换网格、放大探测窗口、补滑竿动画。</summary>
