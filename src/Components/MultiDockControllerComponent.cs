@@ -165,6 +165,12 @@ namespace MultiDockController.Components
         private RemoteWorkerDock speedBoostedDock;
 
         /// <summary>
+        /// #101（A3-3）：控制器换坞时，上一台机器人可能还在回坞路上（按操作者的速度走），先记在这里，回坞后同样恢复。
+        /// 不进存档：导航速度本身不进存档，读档后这些机器人本来就是原版速度。
+        /// </summary>
+        private readonly List<RemoteWorkerDock> earlierBoostedDocks = new List<RemoteWorkerDock>();
+
+        /// <summary>
         /// #8：存档里记下「改过速度的机器人所在的坞（格子）」和速度，
         /// 这样机器人在回坞路上存读档，读档后照样按操作者的速度走回去（导航速度本身不进存档）。
         /// </summary>
@@ -208,6 +214,11 @@ namespace MultiDockController.Components
             {
                 return;
             }
+            if (speedBoostedDock != null && speedBoostedDock != dock && !earlierBoostedDocks.Contains(speedBoostedDock))
+            {
+                earlierBoostedDocks.Add(speedBoostedDock);
+            }
+            earlierBoostedDocks.Remove(dock);
             speedBoostedDock = dock;
             InheritSpeedOption.SetSpeed(dock, multiplier);
             speedBoost = multiplier;
@@ -276,18 +287,37 @@ namespace MultiDockController.Components
             {
                 return;
             }
+            for (int i = earlierBoostedDocks.Count - 1; i >= 0; i--)
+            {
+                RemoteWorkerDock earlier = earlierBoostedDocks[i];
+                if (earlier == null)
+                {
+                    earlierBoostedDocks.RemoveAt(i);
+                }
+                else if (BackHome(earlier))
+                {
+                    InheritSpeedOption.Restore(earlier);
+                    earlierBoostedDocks.RemoveAt(i);
+                }
+            }
             if (speedBoostedDock == null)
             {
                 return;
             }
-            RemoteWorkerSM robot = speedBoostedDock.RemoteWorker;
-            if (robot == null || (robot.Docked && !robot.ActivelyControlled))
+            if (BackHome(speedBoostedDock))
             {
                 InheritSpeedOption.Restore(speedBoostedDock);
                 speedBoostedDock = null;
                 speedBoostedDockCell = Grid.InvalidCell;
                 speedBoost = InheritSpeedOption.VanillaSpeed;
             }
+        }
+
+        /// <summary>坞里的机器人回到坞里、而且没人在操作它（或者机器人没了）：可以把速度恢复成原版了。</summary>
+        private static bool BackHome(RemoteWorkerDock dock)
+        {
+            RemoteWorkerSM robot = dock.RemoteWorker;
+            return robot == null || (robot.Docked && !robot.ActivelyControlled);
         }
 
         /// <summary>读档后最多等这么多秒让坞里的机器人加载出来，再把速度设回去。</summary>

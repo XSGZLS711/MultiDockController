@@ -116,10 +116,12 @@ namespace MultiDockController
             if (navigator != null)
             {
                 navigator.NavGridName = GridId;
-                // 探测窗口以作业机自己为中心；它站在方框一角时要能看到对角，所以是范围的两倍。
-                // 真正的范围由 WorkerClimbAbilities 按坞的位置卡。上下范围是 0 时至少留 1（原版作业机就是上下 1）。
-                navigator.maxProbeRadiusX = Mathf.Max(1, RangeX * 2);
-                navigator.maxProbeRadiusY = Mathf.Max(1, RangeY * 2);
+                // 探测窗口以作业机自己为中心。真正的范围由 WorkerClimbAbilities 按坞的位置卡，窗口只要够大能看全就行。
+                // 以前是范围的两倍（站在方框一角能看到对角）。#101：游戏中途把范围改小后，作业机可能站在离坞最远
+                // 「范围上限」（20 格）的地方，要看得到坞、还要能绕路回来，所以窗口按上限的两倍开。
+                // 窗口只决定探测用的格子表多大；每次探测只走作业机能走到的格子（被方框卡住），范围小时不会多走。
+                navigator.maxProbeRadiusX = PlusOptions.MaxRange * 2;
+                navigator.maxProbeRadiusY = PlusOptions.MaxRange * 2;
             }
             KBatchedAnimController controller = prefab.GetComponent<KBatchedAnimController>();
             KAnimFile firepole = Assets.GetAnim("anim_loco_firepole_kanim");
@@ -263,16 +265,42 @@ namespace MultiDockController
             }
             if (!ownGrid)
             {
-                return !hasDock || InBox(path.cell, dockX, dockY);
+                return !hasDock || BoxAllows(from_cell, path.cell, dockX, dockY);
             }
             return CanStep(navigator.NavGrid, from_cell, path.cell, transition_id, hasDock, dockX, dockY);
         }
 
-        private static bool InBox(int cell, int dockX, int dockY)
+        /// <summary>这一格在范围框外面差几格（左右差的 + 上下差的）；在框里是 0。</summary>
+        private static int OutsideBy(int cell, int dockX, int dockY)
         {
             Grid.CellToXY(cell, out int x, out int y);
-            return x >= dockX - WorkerClimbOption.RangeX && x <= dockX + WorkerClimbOption.RangeX
-                && y >= dockY - WorkerClimbOption.RangeY && y <= dockY + WorkerClimbOption.RangeY;
+            int dx = System.Math.Max(0, System.Math.Abs(x - dockX) - WorkerClimbOption.RangeX);
+            int dy = System.Math.Max(0, System.Math.Abs(y - dockY) - WorkerClimbOption.RangeY);
+            return dx + dy;
+        }
+
+        /// <summary>
+        /// 范围框允不允许从 from_cell 走到 to_cell：落在框里总可以；落在框外，只有本来就站在框外、
+        /// 而且没出「范围上限」（坞左右、上下各 20 格）才行。
+        /// #101（A3-1）：游戏中途把作业范围改小（重启生效）后，读档时正在外面干活的作业机站在新框外面。
+        /// 以前要求每一步都落在框里，它一步都走不了，原版判它「到不了坞」一直求救；现在它能走回框里再回坞。
+        /// 回去的路常常要先往外绕（比如先走到梯子那边），所以框外的格子之间随便走，只是不出上限
+        /// （改小之前的范围最大就到这里，作业机不会站在更远的地方）。
+        /// 从框里往外走照样不行，所以作业范围的本意不变：框里的作业机出不去，框外的活也不会派给作业坞
+        /// （RemoteWorkerDock.canWork 补丁用同一个框），#31 的范围显示从坞出发，结果也不变。
+        /// </summary>
+        private static bool BoxAllows(int from_cell, int to_cell, int dockX, int dockY)
+        {
+            if (OutsideBy(to_cell, dockX, dockY) == 0)
+            {
+                return true;
+            }
+            if (!Grid.IsValidCell(from_cell) || OutsideBy(from_cell, dockX, dockY) == 0)
+            {
+                return false;
+            }
+            Grid.CellToXY(to_cell, out int x, out int y);
+            return System.Math.Abs(x - dockX) <= PlusOptions.MaxRange && System.Math.Abs(y - dockY) <= PlusOptions.MaxRange;
         }
 
         /// <summary>
@@ -281,7 +309,7 @@ namespace MultiDockController
         /// </summary>
         internal static bool CanStep(NavGrid grid, int from_cell, int to_cell, int transition_id, bool hasDock, int dockX, int dockY)
         {
-            if (hasDock && !InBox(to_cell, dockX, dockY))
+            if (hasDock && !BoxAllows(from_cell, to_cell, dockX, dockY))
             {
                 return false;
             }

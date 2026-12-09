@@ -663,13 +663,20 @@ namespace MultiDockController
         private static HashSet<int> worlds = new HashSet<int>();
         private static float lastRefresh = -1f;
 
-        public static bool Covers(int worldId) => worlds.Contains(worldId);
+        /// <summary>
+        /// #101（A3-2）：列表是上一次 Refresh 算的；没有任何控制器由大肥鱼接管时一律不算覆盖。
+        /// 控制器全被拆掉、或读了另一个存档时没人再调 Refresh，旧列表会留着，这里不能再信它。
+        /// </summary>
+        public static bool Covers(int worldId) => HologramRegistry.AnyControlled && worlds.Contains(worldId);
 
-        /// <summary>主线程调用，一秒最多算一次。变了就发原版的「技能变了」事件，让设备重新算提示。</summary>
-        public static void Refresh()
+        /// <summary>
+        /// 主线程调用，一秒最多算一次（force 时不限）。变了就发原版的「技能变了」事件，让设备重新算提示。
+        /// 能运行的控制器每秒调一次；#101 起禁用 / 断电的控制器也调，被拆掉时强制调一次，所以大肥鱼全停下后列表会清空。
+        /// </summary>
+        public static void Refresh(bool force = false)
         {
             float now = Time.time;
-            if (lastRefresh >= 0f && now >= lastRefresh && now - lastRefresh < 1f)
+            if (!force && lastRefresh >= 0f && now >= lastRefresh && now - lastRefresh < 1f)
             {
                 return;
             }
