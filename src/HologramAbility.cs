@@ -25,8 +25,6 @@ namespace MultiDockController
         /// <summary>大肥鱼会不会这个技能许可：只要有一个复制人会就算会。</summary>
         public static bool HasPerk(HashedString perkId) => perks.Contains(perkId);
 
-        private const string ModifierId = "RCPlusHologramBest";
-
         /// <summary>每项属性当前的最高值（属性 Id → 值）。只在主线程写，读的地方拿引用。</summary>
         private static volatile Dictionary<string, float> best = new Dictionary<string, float>();
 
