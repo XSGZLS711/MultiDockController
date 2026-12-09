@@ -5,7 +5,7 @@
 对照的代码：
 
 - 原版：游戏 buildid 24423041 的 `Assembly-CSharp.dll`，用 ilspycmd 反编译了 `RemoteWorkTerminal`、`RemoteWorkTerminalSM`、`RemoteChore`、`RemoteWorkerDock`、`RemoteWorkerSM`、`RemoteWorker`、`RemoteWorkTerminalSidescreen`、`RemoteWorkTerminalConfig` 等。反编译结果放在仓库外（`D:\Projects\_vanilla_decomp`），不进仓库。
-- 旧版：仓库里的 `legacy/v1.0.0`。
+- 旧版：v1.0.0 反编译源码，原来放在仓库 `legacy/v1.0.0`，3.5.1 起删了（Git 历史里还有：`git show ee6f45e:legacy/...`）。
 
 下文的「控制器」指远程工作终端（RemoteWorkTerminal），「工作坞」指远程工作者坞（RemoteWorkerDock），「机器人」指坞里的远程工作者（RemoteWorker / RemoteWorkerSM），「复制人」指坐在控制器前操作的小人。
 

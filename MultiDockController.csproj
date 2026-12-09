@@ -28,8 +28,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- legacy/ 只是旧版反编译源码，供对照，不参与编译 -->
-    <Compile Remove="legacy/**" />
     <!-- tests/ 是单独的测试工程（tests/RCPlus.Tests），不编进模组 -->
     <Compile Remove="tests/**" />
   </ItemGroup>
