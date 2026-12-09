@@ -112,6 +112,7 @@ namespace MultiDockController
                     MinHeight = StatusCardMinHeight,
                 });
                 UpdateProgressBar(screen, card, snap.Progress);
+                RenderAgentCard(screen, card, terminal);
             }
             else
             {
@@ -250,6 +251,7 @@ namespace MultiDockController
                     extra.SetActive(false);
                 }
             }
+            AlignPanelTop(screen, scroll);
             return true;
         }
 
@@ -401,8 +403,9 @@ namespace MultiDockController
                 }
                 dot = LinkColor(state);
                 // 悬停：先一句中转站状态（解释那个圆点），再一句饿得更快；中转站的要求写在它自己的介绍里。
-                // #90：大肥鱼在设置里关掉时不提她。
-                tooltip = HologramOperator.Enabled ? LinkText(state) + "\n" + MdcStrings.UI.TIP_GROUP_REMOTE : LinkText(state);
+                // #90：大肥鱼关掉时不提她（#102 起每台控制器自己开关）。
+                HologramOperator agent = owner.GetComponent<HologramOperator>();
+                tooltip = agent != null && agent.AgentOn ? LinkText(state) + "\n" + MdcStrings.UI.TIP_GROUP_REMOTE : LinkText(state);
             }
 
             // 标题只有一行：星球名在左，右边一个小标签写「有活的 / 一共」（原版储物箱筛选列表的样子）。
@@ -509,6 +512,188 @@ namespace MultiDockController
                 case CrossWorld.LinkState.OutOfRange: return new Color32(224, 128, 58, 255);
                 default: return new Color32(154, 154, 154, 255);
             }
+        }
+
+        // ---- #102 大肥鱼开关（状态区上面的一行） ----
+
+        private const string AgentCardName = "MDC_AgentCard";
+        private const string AgentGapName = "MDC_AgentGap";
+        private const float AgentCardMinHeight = 52f;
+        private const float AgentIconSize = 44f;
+
+        /// <summary>
+        /// 状态区上面一行：左边大肥鱼的头像（开 = 微笑，关 = 灰色闭眼），右边「大肥鱼代班 · 开 / 关」。点这一行就开关
+        /// （<see cref="HologramOperator.SetAgentOn"/>）。和状态区用同一个原版行 prefab，放在同一层里，左右自然对齐。
+        /// 原版一个配置页只有一条紫色标题（取最上面那张侧边栏的 GetTitle），所以不另开一张侧边栏，直接放在「多端控制器」里。
+        /// </summary>
+        private static void RenderAgentCard(RemoteWorkTerminalSidescreen screen, GameObject statusCard, RemoteWorkTerminal terminal)
+        {
+            HologramOperator agent = terminal.GetComponent<HologramOperator>();
+            Transform wrap = statusCard.transform.parent;
+            if (agent == null || wrap == null)
+            {
+                return;
+            }
+            Transform existing = wrap.Find(AgentCardName);
+            GameObject card;
+            if (existing != null)
+            {
+                card = existing.gameObject;
+            }
+            else
+            {
+                card = Util.KInstantiateUI(screen.rowPrefab, wrap.gameObject, force_active: true);
+                card.name = AgentCardName;
+                LayoutElement le = card.GetComponent<LayoutElement>() ?? card.AddComponent<LayoutElement>();
+                le.minHeight = AgentCardMinHeight;
+                le.preferredHeight = AgentCardMinHeight;
+                le.flexibleHeight = 0f;
+                // 和状态区之间空一点。
+                GameObject gap = new GameObject(AgentGapName, typeof(RectTransform));
+                gap.transform.SetParent(wrap, false);
+                LayoutElement gapLayout = gap.AddComponent<LayoutElement>();
+                gapLayout.minHeight = 6f;
+                gapLayout.preferredHeight = 6f;
+            }
+            // 永远排在最上面：头像这一行、空隙、状态区、进度条。
+            if (card.transform.GetSiblingIndex() != 0)
+            {
+                card.transform.SetSiblingIndex(0);
+            }
+            Transform gapTransform = wrap.Find(AgentGapName);
+            if (gapTransform != null && gapTransform.GetSiblingIndex() != 1)
+            {
+                gapTransform.SetSiblingIndex(1);
+            }
+
+            bool on = agent.AgentOn;
+            string text = "<b>" + MdcStrings.UI.AGENT_TITLE + "</b>  <color=" + (on ? "#2e7d32" : ColorOff) + ">· "
+                + (on ? MdcStrings.UI.AGENT_ON : MdcStrings.UI.AGENT_OFF) + "</color>\n<size=85%><color=" + ColorDim + ">"
+                + (on ? MdcStrings.UI.AGENT_HINT_ON : MdcStrings.UI.AGENT_HINT_OFF) + "</color></size>";
+            float inset = AlignStatusCard(screen, statusCard);
+            SetRow(screen, card, new RowSpec
+            {
+                Text = text,
+                Icon = AgentArt.Portrait(on),
+                IconSize = AgentIconSize,
+                Tooltip = on ? MdcStrings.UI.AGENT_TOOLTIP_ON : MdcStrings.UI.AGENT_TOOLTIP_OFF,
+                OnClick = () =>
+                {
+                    agent.SetAgentOn(!agent.AgentOn);
+                    Render(screen);
+                },
+                Chrome = StatusCardChrome + inset,
+                MinHeight = AgentCardMinHeight,
+            });
+        }
+
+        // ---- #102 左边面板顶端和右边详情面板顶端对齐 ----
+
+        private static readonly AccessTools.FieldRef<DetailsScreen, GameObject> SidePanelRef =
+            SafeAccess.Field<DetailsScreen, GameObject>("sideScreen", "controller panel: align top");
+
+        /// <summary>对不齐（面板不是往上长的、量不出来）时关掉，不反复试。</summary>
+        private static bool alignDisabled;
+        private static bool alignLogged;
+        /// <summary>上一次调了多少（正 = 加高）；下一次量时顶端没跟着动就说明这样调没用。</summary>
+        private static float lastAlignDelta;
+        private static LayoutElement alignedLayout;
+        private static float alignedOriginal = -1f;
+        private const float MinListHeight = 160f;
+        private const float MaxListHeight = 4000f;
+
+        /// <summary>
+        /// Lucian 要的：控制器的左边面板（选项 › 配置）顶端和右边详情面板顶端对齐，多出来的高度给作业坞列表。
+        /// 原版左边面板贴着屏幕下边、跟内容一样高，列表区域的高度是 prefab 里写死的，所以比右边矮一截。
+        /// 这里量两个面板顶边在屏幕上差多少，把列表区域（滚动框外面那层定高的布局元素）加高 / 减矮这么多。
+        /// 每次重画都量一次（换分辨率、右边面板变高变矮都会跟上），差不到 2 像素不动。
+        /// </summary>
+        private static void AlignPanelTop(RemoteWorkTerminalSidescreen screen, ScrollRect scroll)
+        {
+            if (alignDisabled || scroll == null || SidePanelRef == null || DetailsScreen.Instance == null)
+            {
+                return;
+            }
+            GameObject panel = SidePanelRef(DetailsScreen.Instance);
+            RectTransform left = panel != null ? panel.transform as RectTransform : null;
+            RectTransform right = DetailsScreen.Instance.transform as RectTransform;
+            LayoutElement layout = ListHeightLayout(screen, scroll);
+            float scale = scroll.transform.lossyScale.y;
+            if (left == null || right == null || layout == null || scale <= 0f || left.rect.height < 10f || right.rect.height < 10f)
+            {
+                return;
+            }
+            left.GetWorldCorners(Corners);
+            float leftTop = Corners[1].y;
+            right.GetWorldCorners(Corners);
+            float rightTop = Corners[1].y;
+            float delta = (rightTop - leftTop) / scale;
+            if (!alignLogged)
+            {
+                alignLogged = true;
+                Debug.Log("[MultiDockController] panel align: left=" + left.name + " rect=" + left.rect + " anchors=" + left.anchorMin + ".." + left.anchorMax
+                    + " pivot=" + left.pivot + " | right=" + right.name + " rect=" + right.rect + " | list=" + layout.name
+                    + " le=" + layout.minHeight + "/" + layout.preferredHeight + "/" + layout.flexibleHeight + " | delta=" + delta);
+            }
+            if (Mathf.Abs(delta) < 2f)
+            {
+                lastAlignDelta = 0f;
+                return;
+            }
+            if (lastAlignDelta != 0f && Mathf.Abs(delta) > Mathf.Abs(lastAlignDelta) - 1f)
+            {
+                // 上次调了，顶端却没动：这个面板不是往上长的（游戏更新改了界面？）。恢复原样，不再试。
+                alignDisabled = true;
+                RestoreListHeight();
+                Debug.LogWarning("[MultiDockController] panel align: top did not move (delta " + lastAlignDelta + " -> " + delta + "), turned off");
+                return;
+            }
+            if (alignedLayout != layout)
+            {
+                RestoreListHeight();
+                alignedLayout = layout;
+                alignedOriginal = layout.preferredHeight;
+            }
+            float current = layout.preferredHeight > 0f ? layout.preferredHeight : ((RectTransform)layout.transform).rect.height;
+            float target = Mathf.Clamp(current + delta, MinListHeight, MaxListHeight);
+            if (Mathf.Abs(target - current) < 1f)
+            {
+                // 已经到最矮 / 最高了，调不动，不算失败。
+                lastAlignDelta = 0f;
+                return;
+            }
+            layout.minHeight = Mathf.Min(layout.minHeight, target);
+            layout.preferredHeight = target;
+            lastAlignDelta = target - current;
+            LayoutRebuilder.ForceRebuildLayoutImmediate(left);
+        }
+
+        private static void RestoreListHeight()
+        {
+            if (alignedLayout != null && alignedOriginal >= 0f)
+            {
+                alignedLayout.preferredHeight = alignedOriginal;
+            }
+            alignedLayout = null;
+            alignedOriginal = -1f;
+        }
+
+        /// <summary>
+        /// 列表区域的高度由谁定：从滚动框往上找，第一个「上一级是布局组、自己有写了高度的 LayoutElement」的节点
+        /// （原版是 ValidContent 下面的 Contents）。找不到返回 null。
+        /// </summary>
+        private static LayoutElement ListHeightLayout(RemoteWorkTerminalSidescreen screen, ScrollRect scroll)
+        {
+            for (Transform t = scroll.transform; t != null && t != screen.transform; t = t.parent)
+            {
+                LayoutElement le = t.GetComponent<LayoutElement>();
+                if (le != null && !le.ignoreLayout && le.preferredHeight > 0f
+                    && t.parent != null && t.parent.GetComponent<LayoutGroup>() != null)
+                {
+                    return le;
+                }
+            }
+            return null;
         }
 
         // ---- 状态区 ----

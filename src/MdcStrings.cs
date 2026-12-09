@@ -75,6 +75,23 @@ namespace MultiDockController
             public static LocString TIP_GROUP_HOME = "Remote Worker Docks on the controller's own planetoid. On equal priority they go first.";
             public static LocString TIP_GROUP_REMOTE = "The Agent gets hungry twice as fast working on this planetoid.";
             public static LocString BUTTON_RESTRICT_TOOLTIP = "Currently only uses the checked docks.\nClick to switch to Auto: use every dock on this planetoid.";
+
+            // #102 作业坞配置页：作业范围（原版多滑条卡片）
+            public static LocString RANGE_TITLE = "Work Range";
+            public static LocString RANGE_X = "Left / right";
+            public static LocString RANGE_Y = "Up / down";
+            public static LocString RANGE_UNITS = " tiles";
+            public static LocString RANGE_X_TOOLTIP = "The Remote Worker goes up to {Range} tiles to the left and to the right of its dock to work ({Size} tiles wide).\nThe dock only takes jobs from buildings inside this range.\nVanilla: 12.";
+            public static LocString RANGE_Y_TOOLTIP = "The Remote Worker goes up to {Range} tiles above and below its dock to work, climbing ladders and steps ({Size} tiles tall).\n0 = vanilla: the worker stays on the dock's own row.";
+
+            // #102 控制器配置页：大肥鱼开关（头像）
+            public static LocString AGENT_TITLE = "Agent on duty";
+            public static LocString AGENT_ON = "On";
+            public static LocString AGENT_OFF = "Off";
+            public static LocString AGENT_HINT_ON = "Click the portrait to switch";
+            public static LocString AGENT_HINT_OFF = "Duplicants operate, no Data Banks used";
+            public static LocString AGENT_TOOLTIP_ON = "On: the Agent operates this controller and eats its Data Banks.\nClick to turn her off: Duplicants operate it instead, using no Data Banks.";
+            public static LocString AGENT_TOOLTIP_OFF = "Off: Duplicants operate this controller, using no Data Banks, and no more Data Banks are delivered here.\nClick to turn the Agent on.";
         }
 
         public static class CONTROLLER_STATUS
@@ -121,14 +138,8 @@ namespace MultiDockController
             public static LocString JOB_HARVEST_TOOLTIP = "Harvesting crops.\nOn: the Remote Worker does this too. Off: vanilla (Duplicants only).\nRequires a game restart.";
             public static LocString EARLY_TECH = "Unlock earlier (Remote Control tech)";
             public static LocString EARLY_TECH_TOOLTIP = "On: the Remote Controller, Remote Worker Dock and Signal Relay Station are unlocked by this mod's Remote Control tech, right below Information Processing.\nOff: vanilla: they are unlocked by the original tech.\nRequires a game restart.";
-            public static LocString AGENT_ENABLED = "Agent operates controllers";
-            public static LocString AGENT_ENABLED_TOOLTIP = "On: while a controller has Data Banks, the Agent operates it in place of a Duplicant.\nOff: vanilla: no Agent; Duplicants sit at the controller and operate it, using Data Banks as in vanilla.\nRequires a game restart.";
             public static LocString AGENT_DISKS_PER_MEAL = "Agent: Data Banks per refill";
             public static LocString AGENT_DISKS_PER_MEAL_TOOLTIP = "How many Data Banks the Agent uses per refill. One refill still covers 200 s of work (half that for work on another planetoid).\nDefault: 4.\nRequires a game restart.";
-            public static LocString RANGE_X = "Worker range: left / right (tiles)";
-            public static LocString RANGE_X_TOOLTIP = "How far the Remote Worker may go to the left and to the right of its dock to work.\nExample: 12 = 12 tiles left + the dock + 12 tiles right, 25 tiles wide.\nThe dock only takes jobs from buildings inside this range, and the same box is shown when you place a dock.\nVanilla: 12. Default: 12. Max: 20.\nRequires a game restart.";
-            public static LocString RANGE_Y = "Worker range: up / down (tiles)";
-            public static LocString RANGE_Y_TOOLTIP = "How far the Remote Worker may go above and below its dock to work (climbing ladders and steps).\nExample: 12 = 12 tiles up and 12 down, 25 tiles tall. With left / right 12 this is the 25 x 25 box.\n0 = vanilla: the worker stays on the dock's own row.\nDefault: 12. Max: 20.\nRequires a game restart.";
 
         }
 
@@ -228,6 +239,19 @@ namespace MultiDockController
             ["UI.BUTTON_AUTO_TOOLTIP"] = "现在使用本星球所有的远程作业坞。\n点击切换到「指定」：只使用你勾选的作业坞。",
             ["UI.BUTTON_RESTRICT"] = "作业坞：指定",
             ["UI.BUTTON_RESTRICT_TOOLTIP"] = "现在只使用勾选的作业坞。\n点击切换到「自动」：使用本星球所有的作业坞。",
+            ["UI.RANGE_TITLE"] = "作业范围",
+            ["UI.RANGE_X"] = "左右",
+            ["UI.RANGE_Y"] = "上下",
+            ["UI.RANGE_UNITS"] = " 格",
+            ["UI.RANGE_X_TOOLTIP"] = "以作业坞为中心，作业机最远往左、往右各走 {Range} 格去干活（一共 {Size} 格宽）。\n范围外的设备，作业坞不接它的活。\n原版 12。",
+            ["UI.RANGE_Y_TOOLTIP"] = "以作业坞为中心，作业机最远往上、往下各走 {Range} 格去干活（爬梯子、上下台阶，一共 {Size} 格高）。\n0 = 原版：作业机只在作业坞这一行活动。",
+            ["UI.AGENT_TITLE"] = "大肥鱼代班",
+            ["UI.AGENT_ON"] = "开",
+            ["UI.AGENT_OFF"] = "关",
+            ["UI.AGENT_HINT_ON"] = "点头像切换",
+            ["UI.AGENT_HINT_OFF"] = "复制人操作，不吃磁盘",
+            ["UI.AGENT_TOOLTIP_ON"] = "开：大肥鱼操作这台控制器，吃这里的数据磁盘。\n点击关掉：改由复制人操作，不吃磁盘。",
+            ["UI.AGENT_TOOLTIP_OFF"] = "关：复制人操作这台控制器，不吃磁盘，也不再往这里送磁盘。\n点击打开大肥鱼。",
             ["CONTROLLER_STATUS.WORKING"] = "正在使用：{Dock}",
             ["CONTROLLER_STATUS.STANDBY"] = "待命：{Dock}",
             ["CONTROLLER_STATUS.ALL_BUSY"] = "待命：作业坞都在被其他控制器使用",
@@ -263,14 +287,8 @@ namespace MultiDockController
             ["OPTIONS.JOB_HARVEST_TOOLTIP"] = "收获成熟的作物。\n开：作业机也做这件活。关：原版，只有复制人做。\n需要重启游戏。",
             ["OPTIONS.EARLY_TECH"] = "科技提前（「远程控制」科技）",
             ["OPTIONS.EARLY_TECH_TOOLTIP"] = "勾上：远程控制器、远程作业坞和信号中转站由本模组的「远程控制」科技解锁（在「信息处理」正下方）。\n不勾：原版，在原来的科技里解锁。\n需要重启游戏。",
-            ["OPTIONS.AGENT_ENABLED"] = "大肥鱼代替复制人操作控制器",
-            ["OPTIONS.AGENT_ENABLED_TOOLTIP"] = "开：控制器里有数据磁盘时，由大肥鱼代替复制人操作。\n关：原版：没有大肥鱼，复制人坐在控制器前操作，照原版消耗数据磁盘。\n需要重启游戏。",
             ["OPTIONS.AGENT_DISKS_PER_MEAL"] = "大肥鱼每顿吃几张数据磁盘",
             ["OPTIONS.AGENT_DISKS_PER_MEAL_TOOLTIP"] = "大肥鱼每吃一顿扣几张数据磁盘。一顿照旧管 200 秒操作（干别的星球的活饿得快一倍）。\n默认 4。\n需要重启游戏。",
-            ["OPTIONS.RANGE_X"] = "作业机活动范围：左右（格）",
-            ["OPTIONS.RANGE_X_TOOLTIP"] = "以作业坞为中心，作业机最远能往左、往右各走几格去干活。\n例：12 = 左边 12 格 + 作业坞 + 右边 12 格，一共 25 格宽。\n范围外的设备，作业坞不接它的活；放置作业坞时显示的方框也是这个范围。\n原版 12，默认 12，最大 20。\n需要重启游戏。",
-            ["OPTIONS.RANGE_Y"] = "作业机活动范围：上下（格）",
-            ["OPTIONS.RANGE_Y_TOOLTIP"] = "以作业坞为中心，作业机最远能往上、往下各走几格去干活（爬梯子、上下台阶）。\n例：12 = 往上 12 格、往下 12 格，一共 25 格高；配合左右 12 就是 25×25 的方框。\n0 = 原版：作业机只在作业坞所在的那一行活动。\n默认 12，最大 20。\n需要重启游戏。",
             ["TECH.NAME"] = "远程控制",
             ["TECH.DESC"] = "在一台控制器前操作远处的远程作业坞。",
             ["HOLOGRAM.RUNNING"] = "大肥鱼：操作中",
@@ -318,6 +336,21 @@ namespace MultiDockController
             }
             registered = true;
             LocString.CreateLocStringKeys(typeof(MdcStrings), KeyRoot);
+        }
+
+        /// <summary>
+        /// 原版界面里有些地方只收 key、自己用 Strings.Get 去查（比如滑条卡片的标题）。英文时这些 key 还没进 Strings 表，
+        /// 这里登记一下（中文时 Apply 已经登记过，再登记一次同样的文字）。
+        /// </summary>
+        public static string Key(LocString text)
+        {
+            EnsureLanguage();
+            if (text == null || string.IsNullOrEmpty(text.key.String))
+            {
+                return null;
+            }
+            Strings.Add(text.key.String, text.text);
+            return text.key.String;
         }
 
         /// <summary>

@@ -10,6 +10,8 @@ namespace MultiDockController
     /// 老 config.json 里这几个键读进来会被忽略。
     /// #90 起又放出几组：大肥鱼开关和每顿磁盘数、作业范围（左右 / 上下）、作业机额外能做的活（每类一个开关）。默认值等于 #90 之前的固定行为，
     /// 老 config.json 里没有这几个键，读进来就是默认值。
+    /// #102 起大肥鱼开关和作业范围挪进游戏里的建筑面板（每台控制器 / 作业坞各管各的），设置界面里不再显示；
+    /// 老键照旧读写，只用来给老存档里已有的建筑定初值。
     ///
     /// #92 设置存在哪：PLib 默认存在模组自己的文件夹里（mods\Steam\(编号)\config.json）。创意工坊每次更新，
     /// 原版 KMod.Mod.Install 都会先删掉整个安装文件夹再重新拷一份，设置就跟着没了（Lucian 每次更新都要重新勾「不需要润滑油」）。
@@ -50,10 +52,12 @@ namespace MultiDockController
 
         public bool ShouldSerializelegacyEmitsGunk() => false;
 
-        /// <summary>#90：大肥鱼代替复制人操作控制器。关 = 没有大肥鱼，复制人照原版来操作，控制器也不再收数据磁盘。</summary>
-        [Option(Key + "AGENT_ENABLED", Key + "AGENT_ENABLED_TOOLTIP", Key + "CATEGORY_TERMINAL")]
-        [JsonProperty]
-        public bool AgentEnabled { get; set; } = true;
+        /// <summary>
+        /// #90 的「大肥鱼代替复制人操作控制器」。#102 起改成每台控制器自己的开关（控制器配置页的头像），设置界面里不再显示；
+        /// 这里只留着读老 config.json：老存档里已有的控制器沿用玩家原来的选择（见 HologramOperator.AgentOn）。
+        /// </summary>
+        [JsonProperty("AgentEnabled")]
+        public bool LegacyAgentEnabled { get; set; } = true;
 
         /// <summary>#90：大肥鱼每顿吃几张数据磁盘（一顿照旧管 200 秒操作）。</summary>
         [Option(Key + "AGENT_DISKS_PER_MEAL", Key + "AGENT_DISKS_PER_MEAL_TOOLTIP", Key + "CATEGORY_TERMINAL")]
@@ -61,17 +65,15 @@ namespace MultiDockController
         [JsonProperty]
         public int AgentDisksPerMeal { get; set; } = 4;
 
-        /// <summary>#90：作业坞管坞左右各几格（原版 12）。</summary>
-        [Option(Key + "RANGE_X", Key + "RANGE_X_TOOLTIP", Key + "CATEGORY_DOCK")]
-        [Limit(MinRangeX, MaxRange)]
-        [JsonProperty]
-        public int WorkRangeX { get; set; } = DefaultRange;
+        /// <summary>
+        /// #90 的作业范围（左右 / 上下）。#102 起改成每台作业坞自己调（作业坞配置页的两条滑条），设置界面里不再显示；
+        /// 这里只留着读老 config.json：老存档里已有的作业坞沿用玩家原来的值（见 DockRange）。新造的坞是原版范围。
+        /// </summary>
+        [JsonProperty("WorkRangeX")]
+        public int LegacyRangeX { get; set; } = DefaultRange;
 
-        /// <summary>#90：作业坞管坞上下各几格（原版 0 = 只管坞那一行）。</summary>
-        [Option(Key + "RANGE_Y", Key + "RANGE_Y_TOOLTIP", Key + "CATEGORY_DOCK")]
-        [Limit(0, MaxRange)]
-        [JsonProperty]
-        public int WorkRangeY { get; set; } = DefaultRange;
+        [JsonProperty("WorkRangeY")]
+        public int LegacyRangeY { get; set; } = DefaultRange;
 
         /// <summary>
         /// #90：科技提前。勾上 = 远程控制器、远程作业坞（和信号中转站）在本模组的新科技「远程控制」里解锁（#26，信息处理正下方）；
@@ -139,9 +141,10 @@ namespace MultiDockController
         /// <summary>控制器最多存 20 张、少于 10 张叫人送（DataDiskOption），一顿最多 10 张时存货总够吃一顿。</summary>
         public const int MaxDisksPerMeal = 10;
 
+        /// <summary>老设置里左右范围的下限（老设置界面最小是 1）；#102 起作业坞面板里左右也能调到 0。</summary>
         public const int MinRangeX = 1;
 
-        /// <summary>范围默认值：#90 之前固定的 25×25。</summary>
+        /// <summary>老设置里范围的默认值：#90 之前固定的 25×25（没改过设置的老存档里的坞按这个）。</summary>
         public const int DefaultRange = 12;
 
         /// <summary>范围上限（Lucian 定的 20，41×41）。寻路探测窗口是范围的两倍，范围越大作业机寻路越费。</summary>
@@ -150,11 +153,11 @@ namespace MultiDockController
         /// <summary>手改 config.json 写出界的值时夹回范围内。</summary>
         public int DisksPerMeal => Clamp(AgentDisksPerMeal, MinDisksPerMeal, MaxDisksPerMeal);
 
-        public int RangeX => Clamp(WorkRangeX, MinRangeX, MaxRange);
+        public int LegacyX => Clamp(LegacyRangeX, MinRangeX, MaxRange);
 
-        public int RangeY => Clamp(WorkRangeY, 0, MaxRange);
+        public int LegacyY => Clamp(LegacyRangeY, 0, MaxRange);
 
-        private static int Clamp(int value, int min, int max) => value < min ? min : (value > max ? max : value);
+        internal static int Clamp(int value, int min, int max) => value < min ? min : (value > max ? max : value);
 
         private static PlusOptions instance;
 

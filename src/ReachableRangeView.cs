@@ -12,7 +12,7 @@ namespace MultiDockController
     ///
     /// 这里不另画一套，只换掉这个回调的判断：从坞所在的格子出发，沿作业机自己那张寻路网格
     /// （<see cref="WorkerClimbOption.GridId"/>）的走法做一次广度优先搜索，规则和
-    /// <see cref="WorkerClimbAbilities.TraversePath"/> 一样（活动范围的方框（默认 25×25，#90 起按设置）、滑竿只下不上、锁住的门不过、门的访问权限），
+    /// <see cref="WorkerClimbAbilities.TraversePath"/> 一样（活动范围的方框（#102 起每台坞自己的范围）、滑竿只下不上、锁住的门不过、门的访问权限），
     /// 走得到的格子亮，其余不亮。
     ///
     /// 原点和 RangeVisualizerEffect 取法一样：先看选中的东西，再看建造预览。
@@ -30,31 +30,47 @@ namespace MultiDockController
 
         private static int cachedOrigin = Grid.InvalidCell;
 
+        private static int cachedRangeX = -1;
+
+        private static int cachedRangeY = -1;
+
         /// <summary>替代原版 DockPathBlockingCB：true = 这一格不亮。</summary>
         public static bool IsBlocked(int cell)
         {
-            int origin = CurrentOrigin();
+            int origin = CurrentOrigin(out int rangeX, out int rangeY);
             if (origin == Grid.InvalidCell)
             {
                 return true;
             }
             int frame = Time.frameCount;
-            if (frame != cachedFrame || origin != cachedOrigin)
+            if (frame != cachedFrame || origin != cachedOrigin || rangeX != cachedRangeX || rangeY != cachedRangeY)
             {
                 cachedFrame = frame;
                 cachedOrigin = origin;
-                Compute(origin);
+                cachedRangeX = rangeX;
+                cachedRangeY = rangeY;
+                Compute(origin, rangeX, rangeY);
             }
             return !reachable.Contains(cell);
         }
 
-        /// <summary>和 RangeVisualizerEffect.OnPostRender 取原点的顺序一样。</summary>
-        private static int CurrentOrigin()
+        /// <summary>
+        /// 和 RangeVisualizerEffect.OnPostRender 取原点的顺序一样。范围（#102）：选中的建成坞用它自己的；
+        /// 建造预览、施工中的坞是原版范围（新造的坞就是原版范围）。
+        /// </summary>
+        private static int CurrentOrigin(out int rangeX, out int rangeY)
         {
+            rangeX = DockRange.VanillaX;
+            rangeY = DockRange.VanillaY;
             if (SelectTool.Instance != null && SelectTool.Instance.selected != null
                 && SelectTool.Instance.selected.GetComponent<RangeVisualizer>() != null)
             {
-                return Grid.PosToCell(SelectTool.Instance.selected.transform.GetPosition());
+                GameObject selected = SelectTool.Instance.selected.gameObject;
+                if (selected.GetComponent<DockRange>() != null)
+                {
+                    DockRange.Get(selected, out rangeX, out rangeY);
+                }
+                return Grid.PosToCell(selected.transform.GetPosition());
             }
             if (BuildTool.Instance != null && BuildTool.Instance.visualizer != null)
             {
@@ -63,7 +79,7 @@ namespace MultiDockController
             return Grid.InvalidCell;
         }
 
-        private static void Compute(int origin)
+        private static void Compute(int origin, int rangeX, int rangeY)
         {
             reachable.Clear();
             visited.Clear();
@@ -103,7 +119,7 @@ namespace MultiDockController
                     {
                         continue;
                     }
-                    if (!WorkerClimbAbilities.CanStep(grid, fromCell, link.link, link.transitionId, true, dockX, dockY))
+                    if (!WorkerClimbAbilities.CanStep(grid, fromCell, link.link, link.transitionId, true, dockX, dockY, rangeX, rangeY))
                     {
                         continue;
                     }

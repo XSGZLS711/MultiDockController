@@ -34,9 +34,9 @@ namespace RCPlus.Tests
             {
                 Refl.SetField(options, null, "instance", Activator.CreateInstance(options));
             }
-            Type climb = Refl.ModType("MultiDockController.WorkerClimbOption", "作业机寻路类不在了");
-            rangeX = (int)Refl.GetField(climb, null, "RangeX");
-            rangeY = (int)Refl.GetField(climb, null, "RangeY");
+            // #102 起范围是每台坞自己的，由调用方传进 CanStep；这里用老设置的默认值 12 × 12（老存档里没改过设置的坞就是这个）。
+            rangeX = 12;
+            rangeY = 12;
             abilities = Refl.ModType("MultiDockController.WorkerClimbAbilities", "作业机寻路能力类不在了");
             canStep = Refl.ModMethod(abilities, "CanStep", "作业机走一步的判断不在了");
 
@@ -72,7 +72,7 @@ namespace RCPlus.Tests
 
         private bool Step(int fromX, int fromY, int toX, int toY)
         {
-            return (bool)Refl.Invoke(canStep, null, OneTransitionGrid(), Grid.XYToCell(fromX, fromY), Grid.XYToCell(toX, toY), 0, true, DockX, DockY);
+            return (bool)Refl.Invoke(canStep, null, OneTransitionGrid(), Grid.XYToCell(fromX, fromY), Grid.XYToCell(toX, toY), 0, true, DockX, DockY, rangeX, rangeY);
         }
 
         /// <summary>对照：范围里平地走一格可以；从范围边上往外走一格不行（作业范围的本意）。</summary>
