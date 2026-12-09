@@ -22,9 +22,6 @@ namespace MultiDockController
     /// </summary>
     internal static class WorkerClimbOption
     {
-        /// <summary>#29 起固定开着（不再是选项）。</summary>
-        public static bool Enabled => true;
-
         public const string GridId = "RcPlusRemoteWorkerNavGrid";
 
         /// <summary>
@@ -73,7 +70,7 @@ namespace MultiDockController
         /// <summary>GameNavGrids 构造完之后调用：建我们的网格并登记。</summary>
         public static void CreateGrid(GameNavGrids grids, Pathfinding pathfinding)
         {
-            if (!Enabled || grids == null || grids.DuplicantGrid == null || pathfinding == null)
+            if (grids == null || grids.DuplicantGrid == null || pathfinding == null)
             {
                 return;
             }
@@ -113,7 +110,7 @@ namespace MultiDockController
         /// <summary>作业机 prefab：换网格、放大探测窗口、补滑竿动画。</summary>
         public static void AdjustPrefab(GameObject prefab)
         {
-            if (!Enabled || prefab == null)
+            if (prefab == null)
             {
                 return;
             }
@@ -143,7 +140,7 @@ namespace MultiDockController
 
         public static void SetAbilities(GameObject go)
         {
-            if (!Enabled || go == null)
+            if (go == null)
             {
                 return;
             }
@@ -156,7 +153,7 @@ namespace MultiDockController
 
         public static void AddTransitionLayer(GameObject go)
         {
-            if (!Enabled || go == null)
+            if (go == null)
             {
                 return;
             }
@@ -197,7 +194,7 @@ namespace MultiDockController
         /// </summary>
         public static void AdjustVisualizer(GameObject prefab)
         {
-            if (!Enabled || prefab == null)
+            if (prefab == null)
             {
                 return;
             }

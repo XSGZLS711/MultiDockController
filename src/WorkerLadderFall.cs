@@ -63,7 +63,7 @@ namespace MultiDockController
     {
         private static bool Prefix(Pickupable __instance)
         {
-            if (!WorkerClimbOption.Enabled || __instance == null || __instance.GetComponent<RemoteWorkerSM>() == null)
+            if (__instance == null || __instance.GetComponent<RemoteWorkerSM>() == null)
             {
                 return true;
             }
@@ -81,7 +81,7 @@ namespace MultiDockController
     {
         private static void Postfix(CreatureFallMonitor.Instance __instance, ref bool __result)
         {
-            if (!__result || !WorkerClimbOption.Enabled || __instance == null)
+            if (!__result || __instance == null)
             {
                 return;
             }

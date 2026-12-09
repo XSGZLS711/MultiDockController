@@ -52,8 +52,6 @@ namespace MultiDockController
         private const string ColorOff = "#9a9a9a";
         private const string ColorDim = "#7a7a7a";
 
-        private static bool hierarchyLogged;
-
         /// <summary>画好了返回 true（原版 RefreshOptions 就不跑了）；拿不到目标时返回 false，交回原版。</summary>
         public static bool Render(RemoteWorkTerminalSidescreen screen)
         {
@@ -69,7 +67,6 @@ namespace MultiDockController
             }
             openScreen = screen;
             MdcStrings.EnsureLanguage();
-            LogHierarchyOnce(screen);
             DockPool.Snapshot snap = owner.SnapshotForUi();
             ScrollRect scroll = FixScrollContent(screen);
             if (lastRendered != terminal)
@@ -303,10 +300,9 @@ namespace MultiDockController
             if (outer == null || outer.GetComponent<LayoutGroup>() != null || !holder.IsChildOf(scroll.transform))
             {
                 // 和上面注释里的层级对不上（游戏更新改了界面？）：不乱动，记一笔。
-                Debug.LogWarning("[MultiDockController] list scroll: unexpected layout, left as is. " + Describe(scroll, content, holder, group));
+                Debug.LogWarning("[MultiDockController] list scroll: unexpected layout under " + holder.name + ", left as is.");
                 return scroll;
             }
-            string before = Describe(scroll, content, holder, group);
 
             // RowContainer 顶边贴着滚动框的顶边，往下长（横向的设置原样不动）。
             Vector2 v = holder.anchorMin;
@@ -334,22 +330,7 @@ namespace MultiDockController
             scroll.content = holder;
             scroll.velocity = Vector2.zero;
             LayoutRebuilder.MarkLayoutForRebuild(holder);
-            Debug.Log("[MultiDockController] list scroll: " + before + " -> content=" + holder.name + " + ContentSizeFitter");
             return scroll;
-        }
-
-        private static string Describe(ScrollRect scroll, RectTransform content, RectTransform holder, LayoutGroup group)
-        {
-            HorizontalOrVerticalLayoutGroup hv = group as HorizontalOrVerticalLayoutGroup;
-            LayoutElement le = holder.GetComponent<LayoutElement>();
-            return "content=" + content.name + " under " + holder.name + " [" + group.GetType().Name
-                + (hv != null ? " controlH=" + hv.childControlHeight + " expandH=" + hv.childForceExpandHeight : "")
-                + " padding=" + group.padding.top + "/" + group.padding.bottom + "]"
-                + " holder anchors=" + holder.anchorMin + ".." + holder.anchorMax + " pivot=" + holder.pivot
-                + " pos=" + holder.anchoredPosition + " sizeDelta=" + holder.sizeDelta
-                + (le != null ? " le=" + le.minHeight + "/" + le.preferredHeight + "/" + le.flexibleHeight : "")
-                + " viewport=" + (scroll.viewport != null ? scroll.viewport.name : "(self)")
-                + " movement=" + scroll.movementType;
         }
 
         private static void ScrollToTop(ScrollRect scroll)
@@ -1109,45 +1090,6 @@ namespace MultiDockController
                 case DockState.Busy: return MdcStrings.UI.TIP_BUSY;
                 case DockState.NoWorker: return MdcStrings.UI.TIP_NO_WORKER;
                 default: return MdcStrings.UI.TIP_DISABLED;
-            }
-        }
-
-        /// <summary>第一次打开侧边栏时把界面层级写进日志，方便以后调布局。</summary>
-        private static void LogHierarchyOnce(RemoteWorkTerminalSidescreen screen)
-        {
-            if (hierarchyLogged)
-            {
-                return;
-            }
-            hierarchyLogged = true;
-            StringBuilder sb = new StringBuilder("[MultiDockController] side screen hierarchy:\n");
-            Dump(screen.transform, 0, sb);
-            Debug.Log(sb.ToString());
-        }
-
-        private static void Dump(Transform t, int depth, StringBuilder sb)
-        {
-            if (depth > 6)
-            {
-                return;
-            }
-            sb.Append(' ', depth * 2).Append(t.name).Append(" [");
-            foreach (Component c in t.GetComponents<Component>())
-            {
-                if (c != null && !(c is Transform))
-                {
-                    sb.Append(c.GetType().Name).Append(' ');
-                }
-            }
-            RectTransform rt = t as RectTransform;
-            if (rt != null)
-            {
-                sb.Append("size=").Append(rt.rect.size);
-            }
-            sb.Append("]\n");
-            for (int i = 0; i < t.childCount && i < 12; i++)
-            {
-                Dump(t.GetChild(i), depth + 1, sb);
             }
         }
     }

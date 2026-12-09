@@ -156,10 +156,6 @@ namespace MultiDockController
     {
         private static bool Prefix(RemoteWorkerDock __instance, IRemoteDockWorkTarget provider, ref bool __result)
         {
-            if (!WorkerClimbOption.Enabled)
-            {
-                return true;
-            }
             __result = WorkerClimbOption.InDockRange(__instance, provider);
             return false;
         }
@@ -171,10 +167,6 @@ namespace MultiDockController
     {
         private static bool Prefix(int cell, ref bool __result)
         {
-            if (!WorkerClimbOption.Enabled)
-            {
-                return true;
-            }
             __result = ReachableRangeView.IsBlocked(cell);
             return false;
         }

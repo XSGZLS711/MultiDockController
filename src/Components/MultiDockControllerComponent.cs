@@ -210,10 +210,6 @@ namespace MultiDockController.Components
         /// </summary>
         public void BeginSpeedBoost(RemoteWorkerDock dock, float multiplier)
         {
-            if (!InheritSpeedOption.Enabled)
-            {
-                return;
-            }
             if (speedBoostedDock != null && speedBoostedDock != dock && !earlierBoostedDocks.Contains(speedBoostedDock))
             {
                 earlierBoostedDocks.Add(speedBoostedDock);
@@ -230,13 +226,6 @@ namespace MultiDockController.Components
         {
             // #67：dt > 0 是游戏的每秒计算（开新一轮找活）；dt = 0 是面板上的点击（ReevaluateNow），沿用这一轮。
             DockPool.BeginRound(dt > 0f);
-            PollStats.TickBegin(All.Count);
-            Tick();
-            PollStats.TickEnd();
-        }
-
-        private void Tick()
-        {
             RestoreSpeedOnceDocked();
             // #73：有人（复制人或大肥鱼）在操作时算在运行，详情里的「运行时间」才有数，耗电也按原版 120 W 算。
             BuildingUptime.Set(operational, Operating);
@@ -335,7 +324,7 @@ namespace MultiDockController.Components
             {
                 return false;
             }
-            if (speedBoostedDockCell == Grid.InvalidCell || !InheritSpeedOption.Enabled)
+            if (speedBoostedDockCell == Grid.InvalidCell)
             {
                 speedBoostRestored = true;
                 return false;

@@ -181,25 +181,4 @@ namespace MultiDockController
         }
     }
 
-    /// <summary>
-    /// #35：作业机用原版走法（没开「像复制人一样走」）时，寻路能力从原版的 CreaturePathFinderAbilities（不看门禁）
-    /// 换成原版机器人的 RobotPathFinderAbilities（看门禁）。开着时由 WorkerClimbAbilities 自己查。
-    /// </summary>
-    [HarmonyPatch(typeof(RemoteWorkerConfig), nameof(RemoteWorkerConfig.OnPrefabInit))]
-    internal static class RemoteWorkerConfig_OnPrefabInit_DoorPatch
-    {
-        [HarmonyPriority(Priority.Low)]
-        private static void Postfix(GameObject go)
-        {
-            if (WorkerClimbOption.Enabled || go == null)
-            {
-                return;
-            }
-            Navigator navigator = go.GetComponent<Navigator>();
-            if (navigator != null)
-            {
-                navigator.SetAbilities(new RobotPathFinderAbilities(navigator));
-            }
-        }
-    }
 }

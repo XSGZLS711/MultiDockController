@@ -5,29 +5,20 @@ using UnityEngine;
 namespace MultiDockController
 {
     /// <summary>
-    /// #5「作业坞需要润滑油」/「作业坞排放粘渣油」。
+    /// #5 + #29「作业坞不再需要润滑油，也不排放粘渣油」。
     ///
     /// 原版：机器人被操作期间每秒消耗 1/30 kg 润滑油（齿轮油等），变成等量粘渣油存在身上；
     /// 回坞后依次「充电 → 排粘渣 → 加油」，坞有液体进口（润滑油）和出口（粘渣油）。
     ///
-    /// 两个开关的关系：粘渣油只由消耗的润滑油变来。
-    /// - 关「需要润滑油」：不耗油也就不产粘渣油，进口、出口、排渣、加油全部去掉（「排放粘渣油」开关此时不起作用）。
-    /// - 只关「排放粘渣油」：照常耗油、照常加油，但不产生粘渣油，出口和排渣这一步去掉。
+    /// 勾上时：不耗油也就不产粘渣油（粘渣油只由消耗的润滑油变来），进口、出口、排渣、加油全部去掉。
     /// 改建筑定义只能在启动时生效，所以要重启游戏。
     /// </summary>
     internal static class LubricantOption
     {
+        /// <summary>开着就是原版行为；关掉时进口、出口、耗油、排渣、加油全部去掉。</summary>
         public static bool NeedsLubricant => !PlusOptions.Instance.DockNoLubricant;
 
-        /// <summary>会不会产生粘渣油：要耗油、而且没关排放。</summary>
-        public static bool MakesGunk => NeedsLubricant;
-
-        public static bool IsVanilla => NeedsLubricant && MakesGunk;
-
-        /// <summary>原版每秒耗油量（RemoteWorkerSM.TickResources 里的常数）。</summary>
-        private const float OilPerSecond = 1f / 30f;
-
-        /// <summary>原版每秒耗电（同上）。</summary>
+        /// <summary>原版每秒耗电（RemoteWorkerSM.TickResources 里的常数）。</summary>
         private const float PowerPerSecond = 0.1f;
 
         // ---- 建筑定义 ----
@@ -37,13 +28,7 @@ namespace MultiDockController
             if (!NeedsLubricant)
             {
                 def.InputConduitType = ConduitType.None;
-            }
-            if (!MakesGunk)
-            {
                 def.OutputConduitType = ConduitType.None;
-            }
-            if (def.InputConduitType == ConduitType.None && def.OutputConduitType == ConduitType.None)
-            {
                 def.ViewMode = OverlayModes.Power.ID;
             }
         }
@@ -53,9 +38,6 @@ namespace MultiDockController
             if (!NeedsLubricant)
             {
                 Destroy<ConduitConsumer>(go);
-            }
-            if (!MakesGunk)
-            {
                 Destroy<ConduitDispenser>(go);
             }
             go.AddOrGet<LubricantCleanup>();
@@ -75,7 +57,7 @@ namespace MultiDockController
         /// <summary>RemoteWorkerSM.TickResources 前缀：按开关只做该做的部分。返回 false 表示原版那段不再跑。</summary>
         public static bool TickResources(RemoteWorkerSM worker, float dt)
         {
-            if (IsVanilla)
+            if (NeedsLubricant)
             {
                 return true;
             }
@@ -83,16 +65,6 @@ namespace MultiDockController
             if (power != null)
             {
                 power.ApplyDeltaEnergy(-PowerPerSecond * dt);
-            }
-            if (NeedsLubricant)
-            {
-                // 照常耗油，但不产生粘渣油。
-                Storage storage = worker.GetComponent<Storage>();
-                if (storage != null)
-                {
-                    storage.ConsumeAndGetDisease(GameTags.LubricatingOil, OilPerSecond * dt,
-                        out float _, out var _, out float _);
-                }
             }
             return false;
         }
@@ -108,7 +80,7 @@ namespace MultiDockController
         /// </summary>
         public static void RewireMaintenanceSafely(RemoteWorkerSM.States sm)
         {
-            if (IsVanilla)
+            if (NeedsLubricant)
             {
                 return;
             }
@@ -129,16 +101,8 @@ namespace MultiDockController
         private static void RewireMaintenance(RemoteWorkerSM.States sm)
         {
             var working = sm.uncontrolled.working;
-            GameStateMachine<RemoteWorkerSM.States, RemoteWorkerSM.StatesInstance, RemoteWorkerSM, object>.State afterDrain =
-                NeedsLubricant ? working.fill_oil : sm.uncontrolled.idle;
-            if (!MakesGunk)
-            {
-                SkipTo(working.drain_gunk, afterDrain);
-            }
-            if (!NeedsLubricant)
-            {
-                SkipTo(working.fill_oil, sm.uncontrolled.idle);
-            }
+            SkipTo(working.drain_gunk, sm.uncontrolled.idle);
+            SkipTo(working.fill_oil, sm.uncontrolled.idle);
         }
 
         private static void SkipTo(
@@ -171,7 +135,7 @@ namespace MultiDockController
         protected override void OnSpawn()
         {
             base.OnSpawn();
-            if (!LubricantOption.IsVanilla)
+            if (!LubricantOption.NeedsLubricant)
             {
                 DropUnused(GetComponent<Storage>());
             }
@@ -179,7 +143,7 @@ namespace MultiDockController
 
         public void Sim1000ms(float dt)
         {
-            if (LubricantOption.IsVanilla || dock == null)
+            if (LubricantOption.NeedsLubricant || dock == null)
             {
                 return;
             }
@@ -210,7 +174,7 @@ namespace MultiDockController
                 PrimaryElement element = item.GetComponent<PrimaryElement>();
                 bool oil = id != null && id.HasTag(GameTags.LubricatingOil);
                 bool gunk = element != null && element.ElementID == SimHashes.LiquidGunk;
-                if ((oil && !LubricantOption.NeedsLubricant) || (gunk && !LubricantOption.MakesGunk))
+                if (oil || gunk)
                 {
                     drop.Add(item);
                 }
