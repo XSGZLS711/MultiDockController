@@ -117,7 +117,9 @@ namespace MultiDockController
                 float moved = leftTop - pendingLeftTop;
                 float change = pendingChange;
                 pendingChange = 0f;
-                if (Mathf.Abs(moved) < Mathf.Abs(change * gain) * 0.25f)
+                // 动得太少，或者往反方向动（游戏更新后面板改成往下长？）都算没用：反方向时不能拿它当换算比例，
+                // 不然比例被夹到最小值，下一次一下子调到最高 4000 / 最矮 160 卡住（第二轮审查）。
+                if (moved * change <= 0f || Mathf.Abs(moved) < Mathf.Abs(change * gain) * 0.25f)
                 {
                     if (++failures >= 3)
                     {
