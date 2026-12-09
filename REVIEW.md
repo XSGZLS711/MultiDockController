@@ -15,6 +15,7 @@
 
 - 不在 `static readonly` 初始化里直接 `AccessTools.FieldRefAccess` / `StaticFieldRefAccess` / `MethodDelegate`：改名后这个类每次被用到都抛异常。用 `SafeAccess.Field` / `SafeAccess.Method`，用的地方判空。**lint：`LintRules.L1`**
 - 不用 `Traverse.Create(x).Method("名字")`：找不到时什么都不做也不报错。**lint：`LintRules.L2`**
+- 大肥鱼（WhaleGirlView）改控制器自己的动画只走 `PlayBuilding` / `QueueBuilding`：复制人操作时控制器动画归原版，直接改会让复制人定住。**lint：`LintRules.L3`**
 - 新增按名字反射的成员，要登记进 `RegressionTests.NamedMembers`。**测试：`RegressionTests.R3` 会提醒**
 - `[HarmonyPatch]` 只写方法名的，原版有重载时要写参数类型。游戏更新后先跑 `RegressionTests.R1`（全部补丁能装上）和 `R2`（反射目标都在）。
 
