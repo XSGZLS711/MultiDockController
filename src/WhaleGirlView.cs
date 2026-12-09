@@ -256,7 +256,7 @@ namespace MultiDockController
             }
             state = State.Waking;
             // 机器跟着亮起来（working_pre 的开头 16 帧正好是通电、头盔落位）。
-            building.Play(PreAnim, KAnim.PlayMode.Once);
+            PlayBuilding(PreAnim, KAnim.PlayMode.Once);
         }
 
         private void OnClipDone()
@@ -276,7 +276,7 @@ namespace MultiDockController
                     break;
                 case State.Notice:
                     state = State.HelmetOn;
-                    building.Play(PreAnim, KAnim.PlayMode.Once, 1f, FrameTime(HelmetOnPreFrame));
+                    PlayBuilding(PreAnim, KAnim.PlayMode.Once, FrameTime(HelmetOnPreFrame));
                     PlayClip("helmet_on");
                     break;
                 case State.HelmetOn:
@@ -291,7 +291,7 @@ namespace MultiDockController
                     else
                     {
                         state = State.HelmetOff;
-                        building.Play(PstAnim, KAnim.PlayMode.Once);
+                        PlayBuilding(PstAnim, KAnim.PlayMode.Once);
                         PlayClip("helmet_off");
                     }
                     break;
@@ -316,8 +316,8 @@ namespace MultiDockController
                     break;
                 case State.Exiting:
                     state = State.ExitOrb;
-                    building.Play(PstAnim, KAnim.PlayMode.Once, 1f, FrameTime(LeavePstFrame));
-                    building.Queue(OffAnim, KAnim.PlayMode.Once);
+                    PlayBuilding(PstAnim, KAnim.PlayMode.Once, FrameTime(LeavePstFrame));
+                    QueueBuilding(OffAnim, KAnim.PlayMode.Once);
                     PlayClip("exit_orb");
                     break;
                 case State.ExitOrb:
@@ -417,7 +417,7 @@ namespace MultiDockController
                 n = n % LoopCount + 1;
             }
             lastLoop = n;
-            building.Play(LoopPrefix + n, KAnim.PlayMode.Once);
+            PlayBuilding(LoopPrefix + n, KAnim.PlayMode.Once);
             PlayClip("loop_" + n);
         }
 
@@ -473,11 +473,51 @@ namespace MultiDockController
 
         // ---- 控制器自己的动画 ----
 
+        /// <summary>
+        /// 复制人正在操作这台控制器。这时控制器的动画归原版：原版只在控制器动画播完时给复制人换下一段动作
+        /// （RemoteWorkTerminal.PlayNextWorkingAnim 挂在控制器的 onAnimComplete 上，复制人靠 synchronizeAnims 跟着控制器）。
+        /// </summary>
+        private bool DuplicantOperating => terminal != null && terminal.worker != null;
+
+        /// <summary>
+        /// 她改控制器动画只能走这里（和 QueueBuilding）。有复制人在操作时什么都不做：
+        /// 以前她的动画回调（OnClipDone）在复制人刚接手、下一次 Tick 让开之前到来，会把控制器动画改掉，
+        /// 停在台子那一帧（Paused）时控制器永远播不完，复制人做完手上这段就一动不动直到这单结束。
+        /// </summary>
+        private void PlayBuilding(string anim, KAnim.PlayMode mode, float timeOffset = 0f)
+        {
+            if (DuplicantOperating)
+            {
+                return;
+            }
+            building.Play(anim, mode, 1f, timeOffset);
+        }
+
+        private void QueueBuilding(string anim, KAnim.PlayMode mode)
+        {
+            if (DuplicantOperating)
+            {
+                return;
+            }
+            building.Queue(anim, mode);
+        }
+
+        /// <summary>复制人开始操作这台控制器（原版 WorkableEvent.WorkStarted）：她立刻让开，不等下一次每秒的 Tick。</summary>
+        public void OnDuplicantStartedWork()
+        {
+            if (!available)
+            {
+                return;
+            }
+            Release();
+            UpdateMonitor();
+        }
+
         private void HoldBuildingAtPlatform()
         {
             if (building.currentAnim != PreHash || building.GetMode() != KAnim.PlayMode.Paused)
             {
-                building.Play(PreAnim, KAnim.PlayMode.Paused, 1f, FrameTime(PlatformFrame));
+                PlayBuilding(PreAnim, KAnim.PlayMode.Paused, FrameTime(PlatformFrame));
             }
         }
 

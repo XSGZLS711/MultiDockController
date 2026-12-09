@@ -193,6 +193,9 @@ namespace MultiDockController
         public static void ConfigurePrefab(GameObject go)
         {
             go.AddOrGet<HologramOperator>();
+            // #102：原版控制器没有「复制设置」按钮（RemoteWorkTerminalConfig 不挂 CopyBuildingSettings），
+            // 不加的话上面订阅的 CopySettings 永远收不到。只在同种建筑之间复制（原版 ApplyCopy 比 PrefabID），不存档。
+            go.AddOrGet<CopyBuildingSettings>();
         }
 
         protected override void OnPrefabInit()
@@ -210,6 +213,8 @@ namespace MultiDockController
             delivery = GetComponent<ManualDeliveryKG>();
             // #102：她的画面一直建着（每台控制器能随时开关）；关着时不出来，控制器的动画归原版管（复制人来操作）。
             girl = new WhaleGirlView(terminal, this);
+            // 复制人一开工她就让开（她的动画回调不能再去动控制器动画，否则复制人会定住）。
+            terminal.OnWorkableEventCB += OnTerminalWorkableEvent;
             ApplyDelivery();
         }
 
@@ -229,8 +234,20 @@ namespace MultiDockController
                 // #101（A3-2）：控制器被拆掉，也许没有别的控制器每秒刷新了，这里立刻重算一次。
                 HologramCoverage.Refresh(force: true);
             }
+            if (terminal != null)
+            {
+                terminal.OnWorkableEventCB -= OnTerminalWorkableEvent;
+            }
             girl?.Destroy();
             base.OnCleanUp();
+        }
+
+        private void OnTerminalWorkableEvent(Workable workable, Workable.WorkableEvent ev)
+        {
+            if (ev == Workable.WorkableEvent.WorkStarted)
+            {
+                girl?.OnDuplicantStartedWork();
+            }
         }
 
         public void Sim1000ms(float dt)

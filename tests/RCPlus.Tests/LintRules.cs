@@ -54,5 +54,27 @@ namespace RCPlus.Tests
             }
             Assert.That(hits, Is.Empty, "改用 SafeAccess.Method：" + string.Join(", ", hits));
         }
+
+        [Test]
+        public void L3_大肥鱼改控制器动画只走PlayBuilding和QueueBuilding()
+        {
+            // 控制器动画在复制人操作时归原版（复制人跟着控制器动画换段）。WhaleGirlView 直接 building.Play / Queue
+            // 会在复制人刚接手的那一秒里把控制器动画改掉甚至暂停，复制人就一动不动直到这单结束（3.5.0 审查时游戏里复现）。
+            // 所有改动都要走 PlayBuilding / QueueBuilding，它们在有复制人操作时什么都不做。
+            string text = File.ReadAllText(Path.Combine(Repo.Root, "src", "WhaleGirlView.cs"));
+            var call = new Regex(@"\bbuilding\s*\.\s*(Play|Queue)\s*\(");
+            var method = new Regex(@"(?:private|public|internal)\s+[\w<>\[\]]+\s+(\w+)\s*\(");
+            var hits = new List<string>();
+            foreach (Match m in call.Matches(text))
+            {
+                Match owner = method.Matches(text.Substring(0, m.Index)).Cast<Match>().LastOrDefault();
+                string name = owner != null ? owner.Groups[1].Value : "?";
+                if (name != "PlayBuilding" && name != "QueueBuilding")
+                {
+                    hits.Add($"WhaleGirlView.cs:{LineOf(text, m.Index)} ({name})");
+                }
+            }
+            Assert.That(hits, Is.Empty, "改用 PlayBuilding / QueueBuilding：" + string.Join(", ", hits));
+        }
     }
 }

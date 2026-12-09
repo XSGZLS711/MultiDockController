@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using HarmonyLib;
 using KSerialization;
 using UnityEngine;
@@ -9,8 +10,10 @@ namespace MultiDockController
     /// #102：每台作业坞自己的作业范围（以坞为中心，左右各 X 格、上下各 Y 格）。以前（#90）是模组设置里一个全局值、要重启。
     ///
     /// 范围：左右、上下都是 0–20 格（Lucian 2026-12-09 定的；都是 0 时作业机只管坞那一格）。
-    /// 界面：实现原版的 <see cref="IMultiSliderControl"/>，作业坞的「选项 › 配置」里就会出现原版的多滑条卡片
+    /// 界面：<see cref="DockRangeSliders"/> 实现原版的 IMultiSliderControl，作业坞的「选项 › 配置」里就会出现原版的多滑条卡片
     /// （MultiSliderSideScreen，原版开发者灯调半径用的那张）：每行一条滑条，旁边的框可以直接输数字。
+    /// 滑条单独放一个组件（审查 #103）：原版滑条接口以前改过签名，再改的话只有滑条那个组件加载不了（ConfigurePrefab 里兜住），
+    /// 这里存范围的组件和寻路、接活、范围显示照常工作，存档也照常读。
     ///
     /// 初值：
     /// - 新造的坞：原版范围，左右 12、上下 0（原版 RemoteWorkerDock.canWork：同一行、左右 12 格内）。
@@ -23,7 +26,7 @@ namespace MultiDockController
     /// 范围改小时正在框外干活的作业机照 #101 能走回框里。
     /// </summary>
     [SerializationConfig(MemberSerialization.OptIn)]
-    public sealed class DockRange : KMonoBehaviour, IMultiSliderControl
+    public sealed class DockRange : KMonoBehaviour
     {
         /// <summary>原版：左右 12 格。</summary>
         public const int VanillaX = 12;
@@ -47,8 +50,6 @@ namespace MultiDockController
         private static readonly AccessTools.FieldRef<RemoteWorkerDock, List<IRemoteDockWorkTarget>> ProvidersRef =
             SafeAccess.Field<RemoteWorkerDock, List<IRemoteDockWorkTarget>>("providers", "dock range: refresh work targets");
 
-        private ISliderControl[] sliders;
-
         /// <summary>左右各几格（0–20，Lucian 定的；左右、上下都是 0 时只管坞那一格）。</summary>
         public int X => rangeX >= 0 ? PlusOptions.Clamp(rangeX, 0, PlusOptions.MaxRange) : PlusOptions.Instance.LegacyX;
 
@@ -67,6 +68,24 @@ namespace MultiDockController
         public static void ConfigurePrefab(GameObject go)
         {
             go.AddOrGet<DockRange>();
+            // 原版作业坞没有「复制设置」按钮（RemoteWorkerDockConfig 不挂 CopyBuildingSettings），不加的话 CopySettings 永远收不到。
+            go.AddOrGet<CopyBuildingSettings>();
+            try
+            {
+                AddSliders(go);
+            }
+            catch (System.Exception e)
+            {
+                // 游戏更新改了原版滑条接口：没有滑条卡片（范围停在现有值），别的照常。
+                SafeAccess.WarnOnce("dock range sliders", "dock range: slider card unavailable, ranges stay as they are (" + e.GetType().Name + ": " + e.Message + ")");
+            }
+        }
+
+        /// <summary>单独一个方法：DockRangeSliders 类型加载失败时，异常在调用这里时抛出，上面接得住。</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void AddSliders(GameObject go)
+        {
+            go.AddOrGet<DockRangeSliders>();
         }
 
         protected override void OnPrefabInit()
@@ -144,63 +163,6 @@ namespace MultiDockController
                 {
                     providers.Add(target);
                 }
-            }
-        }
-
-        // ---- 原版多滑条卡片 ----
-
-        public string SidescreenTitleKey => MdcStrings.Key(MdcStrings.UI.RANGE_TITLE);
-
-        public ISliderControl[] sliderControls => sliders ?? (sliders = new ISliderControl[] { new Axis(this, false), new Axis(this, true) });
-
-        public bool SidescreenEnabled() => true;
-
-        /// <summary>一条滑条：左右或上下。</summary>
-        private sealed class Axis : ISliderControl
-        {
-            private readonly DockRange owner;
-            private readonly bool vertical;
-
-            public Axis(DockRange owner, bool vertical)
-            {
-                this.owner = owner;
-                this.vertical = vertical;
-            }
-
-            public string SliderTitleKey => MdcStrings.Key(vertical ? MdcStrings.UI.RANGE_Y : MdcStrings.UI.RANGE_X);
-
-            public string SliderUnits => MdcStrings.UI.RANGE_UNITS;
-
-            public int SliderDecimalPlaces(int index) => 0;
-
-            public float GetSliderMin(int index) => 0f;
-
-            public float GetSliderMax(int index) => PlusOptions.MaxRange;
-
-            public float GetSliderValue(int index) => vertical ? owner.Y : owner.X;
-
-            /// <summary>原版参数名叫 percent，其实传进来的就是滑条上的数值（SliderSet.SetValue）。</summary>
-            public void SetSliderValue(float value, int index)
-            {
-                int v = Mathf.RoundToInt(value);
-                if (vertical)
-                {
-                    owner.Set(owner.X, v);
-                }
-                else
-                {
-                    owner.Set(v, owner.Y);
-                }
-            }
-
-            public string GetSliderTooltipKey(int index) => "";
-
-            public string GetSliderTooltip(int index)
-            {
-                MdcStrings.EnsureLanguage();
-                int v = vertical ? owner.Y : owner.X;
-                string text = vertical ? MdcStrings.UI.RANGE_Y_TOOLTIP : MdcStrings.UI.RANGE_X_TOOLTIP;
-                return text.Replace("{Range}", v.ToString()).Replace("{Size}", (v * 2 + 1).ToString());
             }
         }
     }

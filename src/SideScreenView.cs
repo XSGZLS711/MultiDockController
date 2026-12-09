@@ -579,6 +579,11 @@ namespace MultiDockController
                 Tooltip = on ? MdcStrings.UI.AGENT_TOOLTIP_ON : MdcStrings.UI.AGENT_TOOLTIP_OFF,
                 OnClick = () =>
                 {
+                    // 暂停时控制器被拆掉、面板还开着：点了什么都不做（REVIEW.md 第 2 条）。
+                    if (agent == null)
+                    {
+                        return;
+                    }
                     agent.SetAgentOn(!agent.AgentOn);
                     Render(screen);
                 },
@@ -589,100 +594,30 @@ namespace MultiDockController
 
         // ---- #102 左边面板顶端和右边详情面板顶端对齐 ----
 
-        private static readonly AccessTools.FieldRef<DetailsScreen, GameObject> SidePanelRef =
+        internal static readonly AccessTools.FieldRef<DetailsScreen, GameObject> SidePanelRef =
             SafeAccess.Field<DetailsScreen, GameObject>("sideScreen", "controller panel: align top");
-
-        /// <summary>对不齐（面板不是往上长的、量不出来）时关掉，不反复试。</summary>
-        private static bool alignDisabled;
-        private static bool alignLogged;
-        /// <summary>上一次调了多少（正 = 加高）；下一次量时顶端没跟着动就说明这样调没用。</summary>
-        private static float lastAlignDelta;
-        private static LayoutElement alignedLayout;
-        private static float alignedOriginal = -1f;
-        private const float MinListHeight = 160f;
-        private const float MaxListHeight = 4000f;
 
         /// <summary>
         /// Lucian 要的：控制器的左边面板（选项 › 配置）顶端和右边详情面板顶端对齐，多出来的高度给作业坞列表。
-        /// 原版左边面板贴着屏幕下边、跟内容一样高，列表区域的高度是 prefab 里写死的，所以比右边矮一截。
-        /// 这里量两个面板顶边在屏幕上差多少，把列表区域（滚动框外面那层定高的布局元素）加高 / 减矮这么多。
-        /// 每次重画都量一次（换分辨率、右边面板变高变矮都会跟上），差不到 2 像素不动。
+        /// 真正的对齐在 <see cref="PanelTopAligner"/> 里每帧做（面板开着时才跑）；这里只是把它挂上、告诉它列表在哪。
+        /// 审查 #103（游戏里量到的）：面板刚打开的几帧，左右两边的大小都还在变（原版同一帧里开关好几张侧边栏），
+        /// 在重画时量一次会量错，以前量错一次就把对齐永久关掉了。
         /// </summary>
         private static void AlignPanelTop(RemoteWorkTerminalSidescreen screen, ScrollRect scroll)
         {
-            if (alignDisabled || scroll == null || SidePanelRef == null || DetailsScreen.Instance == null)
+            if (PanelTopAligner.Disabled || scroll == null || SidePanelRef == null)
             {
                 return;
             }
-            GameObject panel = SidePanelRef(DetailsScreen.Instance);
-            RectTransform left = panel != null ? panel.transform as RectTransform : null;
-            RectTransform right = DetailsScreen.Instance.transform as RectTransform;
-            LayoutElement layout = ListHeightLayout(screen, scroll);
-            float scale = scroll.transform.lossyScale.y;
-            if (left == null || right == null || layout == null || scale <= 0f || left.rect.height < 10f || right.rect.height < 10f)
-            {
-                return;
-            }
-            left.GetWorldCorners(Corners);
-            float leftTop = Corners[1].y;
-            right.GetWorldCorners(Corners);
-            float rightTop = Corners[1].y;
-            float delta = (rightTop - leftTop) / scale;
-            if (!alignLogged)
-            {
-                alignLogged = true;
-                Debug.Log("[MultiDockController] panel align: left=" + left.name + " rect=" + left.rect + " anchors=" + left.anchorMin + ".." + left.anchorMax
-                    + " pivot=" + left.pivot + " | right=" + right.name + " rect=" + right.rect + " | list=" + layout.name
-                    + " le=" + layout.minHeight + "/" + layout.preferredHeight + "/" + layout.flexibleHeight + " | delta=" + delta);
-            }
-            if (Mathf.Abs(delta) < 2f)
-            {
-                lastAlignDelta = 0f;
-                return;
-            }
-            if (lastAlignDelta != 0f && Mathf.Abs(delta) > Mathf.Abs(lastAlignDelta) - 1f)
-            {
-                // 上次调了，顶端却没动：这个面板不是往上长的（游戏更新改了界面？）。恢复原样，不再试。
-                alignDisabled = true;
-                RestoreListHeight();
-                Debug.LogWarning("[MultiDockController] panel align: top did not move (delta " + lastAlignDelta + " -> " + delta + "), turned off");
-                return;
-            }
-            if (alignedLayout != layout)
-            {
-                RestoreListHeight();
-                alignedLayout = layout;
-                alignedOriginal = layout.preferredHeight;
-            }
-            float current = layout.preferredHeight > 0f ? layout.preferredHeight : ((RectTransform)layout.transform).rect.height;
-            float target = Mathf.Clamp(current + delta, MinListHeight, MaxListHeight);
-            if (Mathf.Abs(target - current) < 1f)
-            {
-                // 已经到最矮 / 最高了，调不动，不算失败。
-                lastAlignDelta = 0f;
-                return;
-            }
-            layout.minHeight = Mathf.Min(layout.minHeight, target);
-            layout.preferredHeight = target;
-            lastAlignDelta = target - current;
-            LayoutRebuilder.ForceRebuildLayoutImmediate(left);
-        }
-
-        private static void RestoreListHeight()
-        {
-            if (alignedLayout != null && alignedOriginal >= 0f)
-            {
-                alignedLayout.preferredHeight = alignedOriginal;
-            }
-            alignedLayout = null;
-            alignedOriginal = -1f;
+            PanelTopAligner aligner = screen.GetComponent<PanelTopAligner>() ?? screen.gameObject.AddComponent<PanelTopAligner>();
+            aligner.Track(ListHeightLayout(screen, scroll));
         }
 
         /// <summary>
         /// 列表区域的高度由谁定：从滚动框往上找，第一个「上一级是布局组、自己有写了高度的 LayoutElement」的节点
         /// （原版是 ValidContent 下面的 Contents）。找不到返回 null。
         /// </summary>
-        private static LayoutElement ListHeightLayout(RemoteWorkTerminalSidescreen screen, ScrollRect scroll)
+        internal static LayoutElement ListHeightLayout(RemoteWorkTerminalSidescreen screen, ScrollRect scroll)
         {
             for (Transform t = scroll.transform; t != null && t != screen.transform; t = t.parent)
             {
@@ -923,8 +858,12 @@ namespace MultiDockController
         private static LocText FindCaption(RemoteWorkTerminalSidescreen screen, GameObject card)
         {
             Transform rows = screen.rowContainer.transform;
+            // 我们自己加的那一块（大肥鱼头像行、状态区、进度条）都不是原版说明文字（审查 #103：头像行排在最前面后，
+            // 它的字被当成说明文字，改成了「作业坞（N）」）。
+            Transform ours = screen.transform.Find(StatusWrapName);
             return screen.GetComponentsInChildren<LocText>(true).FirstOrDefault(t =>
-                !t.transform.IsChildOf(rows) && (card == null || !t.transform.IsChildOf(card.transform)));
+                !t.transform.IsChildOf(rows) && (ours == null || !t.transform.IsChildOf(ours))
+                && (card == null || !t.transform.IsChildOf(card.transform)));
         }
 
         // ---- 行 ----
