@@ -108,15 +108,27 @@ namespace RCPlus.Tests
                 $"作业机在坞上方 {rangeY + 3} 格（范围只有上下 {rangeY} 格），往下朝坞走一格被拒绝");
         }
 
-        /// <summary>对照（#101 修法的边界）：范围外的作业机不能走得离范围更远；贴着范围外沿横着走可以（绕到梯子那边要用）。</summary>
+        /// <summary>
+        /// A3-1 实际地形：回坞的路常常要先往外绕（游戏里 6 台范围外的作业机，只许「不离框更远」时一台也没回来）。
+        /// 框外的格子之间可以随便走，包括暂时离框更远。
+        /// </summary>
         [Test]
-        public void A3_1_对照_范围外不能越走越远()
+        public void A3_1_复现_范围外的作业机可以先往外绕再回来()
         {
             int fromX = DockX + rangeX + 3;
-            Assert.That(Step(fromX, DockY, fromX + 1, DockY), Is.False, "范围外的作业机还往外走，应当被挡住");
+            Assert.That(Step(fromX, DockY, fromX + 1, DockY), Is.True, "范围外的作业机往外绕一格（去梯子那边）被拒绝");
             int fromY = DockY + rangeY + 3;
-            Assert.That(Step(DockX, fromY, DockX, fromY + 1), Is.False, "范围上方的作业机还往上走，应当被挡住");
-            Assert.That(Step(DockX, fromY, DockX + 1, fromY), Is.True, "离范围一样远的横着走一格应当可以");
+            Assert.That(Step(DockX, fromY, DockX, fromY + 1), Is.True, "范围上方的作业机往上绕一格被拒绝");
+        }
+
+        /// <summary>对照（#101 修法的边界）：框里的作业机照样出不去；框外的也不能走出「范围上限」（坞左右、上下各 20 格）。</summary>
+        [Test]
+        public void A3_1_对照_框里出不去_框外不出上限()
+        {
+            int max = (int)Refl.GetField(Refl.ModType("MultiDockController.PlusOptions", "设置类不在了"), null, "MaxRange");
+            Assert.That(Step(DockX + rangeX, DockY, DockX + rangeX + 1, DockY), Is.False, "框里的作业机往框外走，应当被挡住");
+            Assert.That(Step(DockX + max, DockY, DockX + max + 1, DockY), Is.False, "走出范围上限应当被挡住");
+            Assert.That(Step(DockX, DockY + max, DockX, DockY + max + 1), Is.False, "往上走出范围上限应当被挡住");
         }
 
         // ---- A3-2：大肥鱼全停下后，技能覆盖不能还算着 ----
