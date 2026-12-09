@@ -5,7 +5,7 @@
     <AssemblyName>MultiDockController</AssemblyName>
     <RootNamespace>MultiDockController</RootNamespace>
     <LangVersion>latest</LangVersion>
-    <Version>3.4.3</Version>
+    <Version>3.5.0</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <!-- 游戏的 Managed 目录；装在别处时用 -p:GameManagedDir=... 覆盖 -->
@@ -38,6 +38,12 @@
 
   <ItemGroup>
     <None Include="mod.yaml;mod_info.yaml" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- #102：控制器配置页大肥鱼开关的头像（tools/whale-vec/avatar.mjs 画的），编进 dll，AgentArt 按这个名字读 -->
+    <EmbeddedResource Include="assets\agent_on.png" LogicalName="MultiDockController.assets.agent_on.png" />
+    <EmbeddedResource Include="assets\agent_off.png" LogicalName="MultiDockController.assets.agent_off.png" />
   </ItemGroup>
 
   <ItemGroup>

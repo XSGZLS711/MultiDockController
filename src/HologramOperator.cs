@@ -23,11 +23,12 @@ namespace MultiDockController
     /// 磁盘送到时如果已经有复制人坐在控制器前（或正在走过来），让他把这一单做完，然后全息接手。
     /// 磁盘用完：手上这件活做完再停，控制器回到原版「等复制人」的状态。
     ///
-    /// 和 #7「控制器消耗数据磁盘」的关系：
-    /// - #7 开（原版）：复制人操作时原版照常消耗；全息操作时先暂停原版的磁盘转换器（SetAllConsumedActive(false)），
-    ///   由全息按自己的速度扣，收工后恢复，所以不会扣两次。
-    /// - #7 关：原版的转换器和「有磁盘才运行」条件都去掉（复制人操作免费、不受磁盘限制），
-    ///   但磁盘格和送磁盘保留（DataDiskOption），只有全息操作才扣。
+    /// 磁盘：原版的转换器和「有磁盘才运行」条件都去掉了（复制人操作免费、不受磁盘限制），
+    /// 磁盘格和送磁盘保留（DataDiskOption），只有大肥鱼操作才扣。
+    ///
+    /// #102 每台控制器自己开关大肥鱼（控制器配置页「多端控制器」最上面那一行头像，SideScreenView.RenderAgentCard）：
+    /// 关着时她像控制器被禁用时那样退场（屏幕熄掉），复制人照原版来操作（不吃磁盘），这台不再叫人送磁盘（已有的留着）。
+    /// 新造的控制器默认开；老存档里已有的控制器沿用玩家原来在模组设置里的选择（#90 的全局开关）。
     /// </summary>
     [SerializationConfig(MemberSerialization.OptIn)]
     public sealed class HologramOperator : KMonoBehaviour, ISim1000ms
@@ -65,8 +66,57 @@ namespace MultiDockController
         /// </summary>
         public const float LingerSeconds = 5f;
 
-        /// <summary>#29 起固定开着；#90 起又是设置（默认开）。关着时组件照挂（旧存档里存着它的字段），但什么都不做，也不画大肥鱼。</summary>
-        public static readonly bool Enabled = PlusOptions.Instance.AgentEnabled;
+        /// <summary>
+        /// #102：这台控制器开不开大肥鱼。-1 = 存档里没有（#102 之前的老控制器），按老设置（#90 的全局开关）；0 关；1 开。
+        /// 新造的控制器在 NewBuilding 时设成开。
+        /// </summary>
+        [Serialize]
+        private int agentMode = -1;
+
+        private static readonly EventSystem.IntraObjectHandler<HologramOperator> OnNewBuildingDelegate =
+            new EventSystem.IntraObjectHandler<HologramOperator>((component, data) => component.SetAgentOn(true));
+
+        private static readonly EventSystem.IntraObjectHandler<HologramOperator> OnCopySettingsDelegate =
+            new EventSystem.IntraObjectHandler<HologramOperator>((component, data) => component.OnCopySettings(data));
+
+        /// <summary>原版「禁止送货」是玩家自己点的，存在 userPaused 里；打开大肥鱼恢复送货时照它来，不替玩家改。</summary>
+        private static readonly HarmonyLib.AccessTools.FieldRef<ManualDeliveryKG, bool> UserPausedRef =
+            SafeAccess.Field<ManualDeliveryKG, bool>("userPaused", "agent switch: keep the player's delivery setting");
+
+        /// <summary>#102：这台控制器开着大肥鱼。</summary>
+        public bool AgentOn => agentMode < 0 ? PlusOptions.Instance.LegacyAgentEnabled : agentMode == 1;
+
+        /// <summary>#102：开关大肥鱼（配置页的头像、复制设置）。下一秒 Sim1000ms 里生效（关掉时她退场）。</summary>
+        public void SetAgentOn(bool on)
+        {
+            agentMode = on ? 1 : 0;
+            if (isSpawned)
+            {
+                ApplyDelivery();
+                Sim1000ms(0f);
+            }
+        }
+
+        private void OnCopySettings(object data)
+        {
+            GameObject source = data as GameObject;
+            HologramOperator other = source != null ? source.GetComponent<HologramOperator>() : null;
+            if (other != null && other != this)
+            {
+                SetAgentOn(other.AgentOn);
+            }
+        }
+
+        /// <summary>关着大肥鱼的控制器不叫人送磁盘（磁盘只给她吃）；开着时照玩家自己的「禁止送货」设置。</summary>
+        private void ApplyDelivery()
+        {
+            if (delivery == null)
+            {
+                return;
+            }
+            bool userPaused = UserPausedRef != null && UserPausedRef(delivery);
+            delivery.Pause(!AgentOn || userPaused, AgentOn ? "Agent on" : "Agent off");
+        }
 
 #pragma warning disable CS0649 // 由游戏注入
         [MyCmpReq]
@@ -80,8 +130,8 @@ namespace MultiDockController
 #pragma warning restore CS0649
 
         private Storage diskStorage;
+        private ManualDeliveryKG delivery;
         private WhaleGirlView girl;
-        private ElementConverter vanillaConverter;
         private RemoteWorkerDock activeDock;
         /// <summary>#44：机器人做完上一单后已经原地等了多久（秒）；在干活时为 0。</summary>
         private float lingerTime;
@@ -145,14 +195,22 @@ namespace MultiDockController
             go.AddOrGet<HologramOperator>();
         }
 
+        protected override void OnPrefabInit()
+        {
+            base.OnPrefabInit();
+            Subscribe((int)GameHashes.NewBuilding, OnNewBuildingDelegate);
+            Subscribe((int)GameHashes.CopySettings, OnCopySettingsDelegate);
+        }
+
         protected override void OnSpawn()
         {
             base.OnSpawn();
             // 原版控制器只有一个 Storage，就是放数据磁盘的那个。
             diskStorage = GetComponent<Storage>();
-            vanillaConverter = GetComponent<ElementConverter>();
-            // #90：大肥鱼关着时不创建她的画面，控制器的动画完全归原版管（复制人来操作）。
-            girl = Enabled ? new WhaleGirlView(terminal, this) : null;
+            delivery = GetComponent<ManualDeliveryKG>();
+            // #102：她的画面一直建着（每台控制器能随时开关）；关着时不出来，控制器的动画归原版管（复制人来操作）。
+            girl = new WhaleGirlView(terminal, this);
+            ApplyDelivery();
         }
 
         protected override void OnCleanUp()
@@ -177,15 +235,16 @@ namespace MultiDockController
 
         public void Sim1000ms(float dt)
         {
-            if (!Enabled || diskStorage == null)
+            if (diskStorage == null)
             {
                 return;
             }
-            if (!Usable)
+            if (!Usable || !AgentOn)
             {
                 // 控制器被禁用（或断电）：手上的活不做了，作业机立刻回坞，状态栏不再显示她。
                 // #63：大肥鱼不再突然消失，而是像磁盘吃光时那样（摘头盔 → 挥手 → 化成蓝光飞回屏幕）退场，屏幕随后熄掉。
                 // 重新启用后下一秒照常回来。
+                // #102：这台控制器关掉大肥鱼时也走这里：她退场、屏幕熄掉，复制人照原版来操作（不吃磁盘）。
                 if (activeDock != null)
                 {
                     EndSession(stopDock: true);
@@ -391,7 +450,6 @@ namespace MultiDockController
             {
                 owner.BeginSpeedBoost(dock, HologramAbility.MovementMultiplier(robot.gameObject));
             }
-            SetVanillaConsumption(false);
             Debug.Log($"[RemoteControllerPlus] hologram: {terminal.GetProperName()} -> {dock.GetProperName()} : {DockPool.TaskName(best.chore)}");
         }
 
@@ -399,7 +457,6 @@ namespace MultiDockController
         {
             RemoteWorkerDock dock = activeDock;
             activeDock = null;
-            SetVanillaConsumption(true);
             if (dock == null)
             {
                 return;
@@ -412,15 +469,6 @@ namespace MultiDockController
             if (stopDock)
             {
                 dock.StopWorking(terminal);
-            }
-        }
-
-        /// <summary>全息操作期间暂停原版的磁盘转换器（#7 关时转换器已经被去掉，这里什么都不做）。</summary>
-        private void SetVanillaConsumption(bool active)
-        {
-            if (vanillaConverter != null)
-            {
-                vanillaConverter.SetAllConsumedActive(active);
             }
         }
 

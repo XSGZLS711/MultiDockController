@@ -24,7 +24,7 @@ namespace MultiDockController
             // #93：不用 base.OnLoad（它一次 PatchAll，一个补丁失败整个模组就加载失败），改成逐个装。
             SafeAccess.PatchEach(harmony, assembly);
             PlusOptions o = PlusOptions.Instance;
-            Debug.Log($"[RemoteControllerPlus] loaded. options: noLubricant={o.DockNoLubricant} agent={o.AgentEnabled} disksPerMeal={o.DisksPerMeal} range={o.RangeX}x{o.RangeY}");
+            Debug.Log($"[RemoteControllerPlus] loaded. options: noLubricant={o.DockNoLubricant} disksPerMeal={o.DisksPerMeal} legacy agent={o.LegacyAgentEnabled} range={o.LegacyX}x{o.LegacyY}");
         }
 
         public override void OnAllModsLoaded(Harmony harmony, IReadOnlyList<KMod.Mod> mods)

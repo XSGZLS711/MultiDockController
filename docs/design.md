@@ -256,19 +256,21 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   | 开关 | issue | 默认 |
   |---|---|---|
   | 作业坞不再需要润滑油，也不排放粘渣油 | #5、#29 | 关（原版） |
-  | 大肥鱼代替复制人操作控制器 | #90 | 开（关 = 控制器整个回到原版：复制人操作，照原版耗磁盘） |
   | 大肥鱼每顿吃几张数据磁盘（滑条 1–10） | #90 | 4 |
-  | 作业范围：左右各几格（滑条 1–20） | #90 | 12 |
-  | 作业范围：上下各几格（滑条 0–20，0 = 原版只管一行） | #90 | 12 |
   | 科技提前（不勾 = 控制器、作业坞、信号中转站留在原版科技） | #90 | 勾上（#26 的「远程控制」） |
   | 作业机额外能做的活：研究、任务控制站、地热调谐器、做微芯片、做农用工具、香料研磨机、唱摇篮曲、照顾病人、布置陷阱、收获作物（各一个开关） | #90 | 都开 |
 
 - #90 是 #29 之后又放出来的两组，默认值等于 #29–#89 的固定行为（大肥鱼在、25×25），老玩家不受影响。
-  `HologramOperator.Enabled` / `DisksPerMeal`、`WorkerClimbOption.RangeX` / `RangeY` 在启动时从设置读一次。
+  `HologramOperator.DisksPerMeal` 在启动时从设置读一次（大肥鱼开关、作业范围 #102 起见下面）。
   作业范围同时管：坞收哪些设备的活（`RemoteWorkerDock.canWork` 补丁，`InDockRange`）、作业机寻路（`WorkerClimbAbilities` 的方框）、
   寻路探测窗口（范围的两倍，至少 1）、放置作业坞时的范围显示（`RangeVisualizer` 方框 + `ReachableRangeView`）。
   额外的活：`MoreDevicesOption.Devices` 每台设备带一个开关，`AddToPrefabs` 只给开着的挂 `RemoteOperableDevice`；收获看 `JobHarvest`（`HarvestOption.AddToPrefabs`）。该组件不存档，关掉后读旧档不受影响。
-  大肥鱼关着时 `HologramOperator` 组件照挂（旧存档有它的字段），但不创建 `WhaleGirlView`；`DataDiskOption.Disabled` 也跟着变成 false，控制器建筑一点不改（原版送磁盘、元素转换器、没磁盘不能运行）。
+
+- #102：大肥鱼开关和作业范围挪进游戏里的建筑面板，每台建筑各管各的，模组设置里不再显示（老键 `AgentEnabled` / `WorkRangeX` / `WorkRangeY` 照旧读写，属性改名 `LegacyAgentEnabled` / `LegacyRangeX` / `LegacyRangeY`，只用来给老存档里已有的建筑定初值）。
+  - 作业范围：作业坞上挂 `DockRange`（存档：`rangeX` / `rangeY`，-1 = 老存档没有 → 按老设置），实现原版 `IMultiSliderControl`，配置页出原版多滑条卡片（左右、上下各 0–20）。新造的坞在原版 `BuildingDef.Build` 发的 `NewBuilding` 事件里设成原版范围（左右 12、上下 0）；读档出来的不发这个事件。改了以后：重新筛坞的设备单（原版 `providers` 只在设备登记时用 `canWork` 判一次）、改坞身上 `RangeVisualizer` 的方框；寻路在 `WorkerClimbAbilities.Refresh`（主线程）里读坞的范围。prefab 和建造预览上是原版范围。`CopySettings` 复制范围。
+  - 大肥鱼开关：`HologramOperator.agentMode`（存档；-1 = 老存档 → 按老设置，新造的在 `NewBuilding` 里设成开）。关着时走和「控制器不能运行」同一条路（她退场、屏幕熄掉、放开坞），送磁盘 `ManualDeliveryKG.Pause`（打开时照玩家自己的「禁止送货」）。界面是「多端控制器」侧边栏里状态区上面的一行（`SideScreenView.RenderAgentCard`），头像图编进 dll（`assets/agent_*.png`，`tools/whale-vec/avatar.mjs` 画，`AgentArt` 读）。原版一个配置页只有一条紫色标题（取排在最上面那张侧边栏的 `GetTitle`），所以不另开侧边栏。
+  - 复制人操作一律不耗磁盘：`DataDiskOption.StripFromPrefab` 不再看大肥鱼开关，总是去掉原版的元素转换器和「有磁盘才运行」条件（3.4.0 的「大肥鱼关 = 回原版耗磁盘」作废）。
+  - 控制器左边面板顶端对齐右边详情面板（`SideScreenView.AlignPanelTop`）：量两个面板顶边在屏幕上的差，把列表区域（滚动框外面那层定高的 `LayoutElement`）加高 / 减矮；调了顶端没动就关掉并恢复原高度。
 
 - #29 精简设置：原来的「需要润滑油」「排放粘渣油」合成上面一条（老 config.json 里任一条关着，就迁移成勾上）；下面几样固定，不再是选项：
   - 控制器本身不吃数据磁盘（#7 的「关」）——磁盘只给全息投影当饭。

@@ -1,4 +1,4 @@
-version: "3.4.3"
+version: "3.5.0"
 minimumSupportedBuild: 763796
 APIVersion: 2
 # 远程控制器、远程作业坞、作业机都是仿生增强包的内容：没有这个 DLC 的玩家不能启用（#93）。
