@@ -98,7 +98,25 @@ namespace MultiDockController
         protected override void OnSpawn()
         {
             base.OnSpawn();
+            FreezeLegacy();
             ApplyVisualizer();
+        }
+
+        /// <summary>
+        /// 再审 #104：老存档里的坞（-1）第一次读进来时，把老设置的值写进它自己的字段，下次存档就存进存档里。
+        /// 以前一直是 -1、每次都去读模组设置：存档换了电脑（Steam 云存档不带模组设置）或者设置文件没了，
+        /// 老坞的范围就悄悄变回 12 × 12。新造的坞随后收到 NewBuilding，照样改成原版范围。
+        /// </summary>
+        internal void FreezeLegacy()
+        {
+            if (rangeX < 0)
+            {
+                rangeX = PlusOptions.Instance.LegacyX;
+            }
+            if (rangeY < 0)
+            {
+                rangeY = PlusOptions.Instance.LegacyY;
+            }
         }
 
         private void OnNewBuilding()

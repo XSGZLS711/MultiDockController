@@ -97,6 +97,18 @@ namespace MultiDockController
             }
         }
 
+        /// <summary>
+        /// 再审 #104：老存档里的控制器（-1）第一次读进来时，把老设置的开关写进它自己的字段，下次存档就存进存档里，
+        /// 不再每次读模组设置（存档换了电脑、设置文件没了时不会悄悄变）。新造的控制器随后收到 NewBuilding，照样设成开。
+        /// </summary>
+        internal void FreezeLegacy()
+        {
+            if (agentMode < 0)
+            {
+                agentMode = PlusOptions.Instance.LegacyAgentEnabled ? 1 : 0;
+            }
+        }
+
         private void OnCopySettings(object data)
         {
             GameObject source = data as GameObject;
@@ -211,6 +223,7 @@ namespace MultiDockController
             // 原版控制器只有一个 Storage，就是放数据磁盘的那个。
             diskStorage = GetComponent<Storage>();
             delivery = GetComponent<ManualDeliveryKG>();
+            FreezeLegacy();
             // #102：她的画面一直建着（每台控制器能随时开关）；关着时不出来，控制器的动画归原版管（复制人来操作）。
             girl = new WhaleGirlView(terminal, this);
             // 复制人一开工她就让开（她的动画回调不能再去动控制器动画，否则复制人会定住）。

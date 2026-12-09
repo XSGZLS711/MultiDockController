@@ -29,6 +29,7 @@ namespace MultiDockController
 
         private LayoutElement layout;
         private float original = -1f;
+        private float originalMin = -1f;
         private float lastLeftHeight = -1f;
         private float lastRightHeight = -1f;
         /// <summary>上一次把列表加高了多少（本地单位，0 = 没有待核对的调整），和那时左边顶端在哪（世界坐标）。</summary>
@@ -48,6 +49,7 @@ namespace MultiDockController
             Restore();
             layout = list;
             original = list != null ? list.preferredHeight : -1f;
+            originalMin = list != null ? list.minHeight : -1f;
             gain = 0f;
             pendingChange = 0f;
         }
@@ -159,6 +161,8 @@ namespace MultiDockController
             if (layout != null && original > 0f)
             {
                 layout.preferredHeight = original;
+                // 调矮时 minHeight 也跟着降过，一起还原（再审 #104）。
+                layout.minHeight = originalMin;
             }
         }
     }
