@@ -232,11 +232,4 @@ namespace MultiDockController
     {
         private static void Postfix(WorkerBase worker) => WorkerHatOption.OnDocked(worker);
     }
-
-    /// <summary>P24c（#24）：作业机生成时摘帽子。</summary>
-    [HarmonyPatch(typeof(RemoteWorkerConfig), nameof(RemoteWorkerConfig.OnSpawn))]
-    internal static class RemoteWorkerConfig_OnSpawn_HatPatch
-    {
-        private static void Postfix(GameObject go) => WorkerHatOption.OnSpawn(go);
-    }
 }

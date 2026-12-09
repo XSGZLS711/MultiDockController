@@ -1,5 +1,3 @@
-using HarmonyLib;
-
 namespace MultiDockController
 {
     /// <summary>
@@ -12,7 +10,7 @@ namespace MultiDockController
     /// driver 已经有人时原版 <c>StandardChoreBase.Reserve</c> 报「driver already set」，游戏跳到错误界面。
     /// 原版作业机能做的设备活都不能抢，所以原版碰不到；#57 让作业机收获以后才有。
     ///
-    /// 做法和 P14（Patches.ChorePreconditions_Ctor_Patch）一样：ChorePreconditions 建好时把 IsPreemptable 的检查函数包一层
+    /// 做法和 P14 一样，挂在同一个补丁（Patches.ChorePreconditions_Ctor_Patch）上：ChorePreconditions 建好时把 IsPreemptable 的检查函数包一层
     /// （任务创建时会把前置条件连同检查函数复制进去，所以要在这里换）。不去补 StandardChoreBase.CanPreempt：
     /// 它只有一行，子类 Chore&lt;T&gt;.CanPreempt 用 base 调它，JIT 可能把它内联掉，补丁就不生效。
     ///
@@ -39,14 +37,11 @@ namespace MultiDockController
         }
     }
 
-    [HarmonyPatch(typeof(ChorePreconditions), MethodType.Constructor)]
-    internal static class ChorePreconditions_Ctor_NoPreemptPatch
-    {
-        private static void Postfix(ChorePreconditions __instance)
+        /// <summary>ChorePreconditions 构造后缀（Patches.ChorePreconditions_Ctor_Patch）调用：包一层 IsPreemptable。</summary>
+        public static void WrapPreemptable(ChorePreconditions preconditions)
         {
-            Chore.PreconditionFn original = __instance.IsPreemptable.fn;
-            __instance.IsPreemptable.fn = (ref Chore.Precondition.Context context, object data) =>
-                original(ref context, data) && !WorkerNoPreempt.Blocks(context.chore, context.consumerState);
+            Chore.PreconditionFn original = preconditions.IsPreemptable.fn;
+            preconditions.IsPreemptable.fn = (ref Chore.Precondition.Context context, object data) =>
+                original(ref context, data) && !Blocks(context.chore, context.consumerState);
         }
-    }
 }

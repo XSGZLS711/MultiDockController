@@ -79,11 +79,18 @@ namespace MultiDockController
         }
     }
 
-    /// <summary>P57a：所有实体注册完后，给能收获的植物挂 <see cref="RemoteOperableDevice"/>。</summary>
+    /// <summary>
+    /// 所有实体注册完后：P57a 给能收获的植物挂 <see cref="RemoteOperableDevice"/>；
+    /// P85b（#85）把复制人的工具枪挂点拷给作业机。
+    /// </summary>
     [HarmonyPatch(typeof(EntityConfigManager), nameof(EntityConfigManager.LoadGeneratedEntities))]
     internal static class EntityConfigManager_LoadGeneratedEntities_Patch
     {
-        private static void Postfix() => HarvestOption.AddToPrefabs();
+        private static void Postfix()
+        {
+            HarvestOption.AddToPrefabs();
+            WorkerMultitool.CopyToolPoints();
+        }
     }
 
     /// <summary>P57b：作业机收获时，「回收植物纤维」按操作者的技能判断（原版直接取收获者的 MinionResume，作业机没有）。</summary>
