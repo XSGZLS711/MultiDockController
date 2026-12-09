@@ -594,125 +594,30 @@ namespace MultiDockController
 
         // ---- #102 左边面板顶端和右边详情面板顶端对齐 ----
 
-        private static readonly AccessTools.FieldRef<DetailsScreen, GameObject> SidePanelRef =
+        internal static readonly AccessTools.FieldRef<DetailsScreen, GameObject> SidePanelRef =
             SafeAccess.Field<DetailsScreen, GameObject>("sideScreen", "controller panel: align top");
-
-        /// <summary>对不齐（加高列表顶端却不动）时关掉，不反复试。</summary>
-        private static bool alignDisabled;
-        private static bool alignLogged;
-        /// <summary>上一次把列表加高了多少（本地单位，0 = 没有待核对的调整），和调之前左边面板顶端在哪（世界坐标）。</summary>
-        private static float pendingChange;
-        private static float pendingLeftTop;
-        /// <summary>列表加高 1 个单位，左边面板顶端在屏幕上升高多少（世界坐标）。先按缩放猜，调过一次后按实际量的改。</summary>
-        private static float alignGain;
-        private static LayoutElement alignedLayout;
-        private static float alignedOriginal = -1f;
-        private const float MinListHeight = 160f;
-        private const float MaxListHeight = 4000f;
 
         /// <summary>
         /// Lucian 要的：控制器的左边面板（选项 › 配置）顶端和右边详情面板顶端对齐，多出来的高度给作业坞列表。
-        /// 原版左边面板贴着屏幕下边、跟内容一样高，列表区域的高度是 prefab 里写死的，所以比右边矮一截。
-        /// 这里量两个面板顶边在屏幕上差多少，把列表区域（滚动框外面那层定高的布局元素）加高 / 减矮这么多。
-        /// 每次重画都量一次（换分辨率、右边面板变高变矮都会跟上），差不到 2 像素不动。
-        /// 审查 #103（游戏里量到的）：面板刚打开那一帧还没排版，量出来的高度是旧的；而且列表加高 1 个单位，顶端不一定只升 1 个单位。
-        /// 所以先强制排版再量，并按上一次调整实际升了多少来换算（自校准）；只有顶端完全不动时才关掉。
+        /// 真正的对齐在 <see cref="PanelTopAligner"/> 里每帧做（面板开着时才跑）；这里只是把它挂上、告诉它列表在哪。
+        /// 审查 #103（游戏里量到的）：面板刚打开的几帧，左右两边的大小都还在变（原版同一帧里开关好几张侧边栏），
+        /// 在重画时量一次会量错，以前量错一次就把对齐永久关掉了。
         /// </summary>
         private static void AlignPanelTop(RemoteWorkTerminalSidescreen screen, ScrollRect scroll)
         {
-            if (alignDisabled || scroll == null || SidePanelRef == null || DetailsScreen.Instance == null)
+            if (PanelTopAligner.Disabled || scroll == null || SidePanelRef == null)
             {
                 return;
             }
-            GameObject panel = SidePanelRef(DetailsScreen.Instance);
-            RectTransform left = panel != null ? panel.transform as RectTransform : null;
-            RectTransform right = DetailsScreen.Instance.transform as RectTransform;
-            LayoutElement layout = ListHeightLayout(screen, scroll);
-            if (left == null || right == null || layout == null || right.rect.height < 10f)
-            {
-                return;
-            }
-            float scale = layout.transform.lossyScale.y;
-            if (scale <= 0f)
-            {
-                return;
-            }
-            if (alignedLayout != layout)
-            {
-                RestoreListHeight();
-                alignedLayout = layout;
-                alignedOriginal = layout.preferredHeight;
-                alignGain = scale;
-                pendingChange = 0f;
-            }
-            // 先排好版再量（刚打开、刚换了内容时，面板的大小还是上一帧的）。
-            LayoutRebuilder.ForceRebuildLayoutImmediate(left);
-            if (left.rect.height < 10f)
-            {
-                return;
-            }
-            left.GetWorldCorners(Corners);
-            float leftTop = Corners[1].y;
-            right.GetWorldCorners(Corners);
-            float rightTop = Corners[1].y;
-            float delta = rightTop - leftTop;
-            if (!alignLogged)
-            {
-                alignLogged = true;
-                Debug.Log("[MultiDockController] panel align: left=" + left.name + " rect=" + left.rect + " anchors=" + left.anchorMin + ".." + left.anchorMax
-                    + " pivot=" + left.pivot + " | right=" + right.name + " rect=" + right.rect + " | list=" + layout.name
-                    + " le=" + layout.minHeight + "/" + layout.preferredHeight + "/" + layout.flexibleHeight + " | delta=" + (delta / scale) + " scale=" + scale);
-            }
-            if (pendingChange != 0f)
-            {
-                // 上一次调整让左边顶端实际升了多少（只看左边，右边面板这期间变高变矮不影响）：
-                // 顶端不动就说明这样调没用（游戏更新改了界面？），恢复原样不再试；动了就按实际比例换算。
-                float moved = leftTop - pendingLeftTop;
-                float expected = pendingChange * alignGain;
-                pendingChange = 0f;
-                if (Mathf.Abs(moved) < Mathf.Abs(expected) * 0.25f)
-                {
-                    alignDisabled = true;
-                    RestoreListHeight();
-                    LayoutRebuilder.ForceRebuildLayoutImmediate(left);
-                    Debug.LogWarning("[MultiDockController] panel align: top did not move (expected " + expected + ", moved " + moved + "), turned off");
-                    return;
-                }
-                alignGain = Mathf.Clamp(moved / (expected / alignGain), scale * 0.1f, scale * 10f);
-            }
-            if (Mathf.Abs(delta) < 2f * scale)
-            {
-                return;
-            }
-            float current = layout.preferredHeight > 0f ? layout.preferredHeight : ((RectTransform)layout.transform).rect.height;
-            float target = Mathf.Clamp(current + delta / alignGain, MinListHeight, MaxListHeight);
-            if (Mathf.Abs(target - current) < 1f)
-            {
-                // 已经到最矮 / 最高了，调不动，不算失败。
-                return;
-            }
-            layout.minHeight = Mathf.Min(layout.minHeight, target);
-            layout.preferredHeight = target;
-            pendingChange = target - current;
-            pendingLeftTop = leftTop;
-            LayoutRebuilder.ForceRebuildLayoutImmediate(left);
-        }
-
-        private static void RestoreListHeight()
-        {
-            if (alignedLayout != null && alignedOriginal >= 0f)
-            {
-                alignedLayout.preferredHeight = alignedOriginal;
-            }
-            alignedLayout = null;
-            alignedOriginal = -1f;
+            PanelTopAligner aligner = screen.GetComponent<PanelTopAligner>() ?? screen.gameObject.AddComponent<PanelTopAligner>();
+            aligner.Track(ListHeightLayout(screen, scroll));
         }
 
         /// <summary>
         /// 列表区域的高度由谁定：从滚动框往上找，第一个「上一级是布局组、自己有写了高度的 LayoutElement」的节点
         /// （原版是 ValidContent 下面的 Contents）。找不到返回 null。
         /// </summary>
-        private static LayoutElement ListHeightLayout(RemoteWorkTerminalSidescreen screen, ScrollRect scroll)
+        internal static LayoutElement ListHeightLayout(RemoteWorkTerminalSidescreen screen, ScrollRect scroll)
         {
             for (Transform t = scroll.transform; t != null && t != screen.transform; t = t.parent)
             {
