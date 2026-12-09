@@ -38,11 +38,11 @@ namespace MultiDockController
         [Serialize]
         private int rangeY = -1;
 
-        private static readonly EventSystem.IntraObjectHandler<DockRange> OnNewBuildingDelegate =
-            new EventSystem.IntraObjectHandler<DockRange>((component, data) => component.OnNewBuilding());
+        private static readonly System.Action<object, object> OnNewBuildingDelegate =
+            (component, data) => ((DockRange)component).OnNewBuilding();
 
-        private static readonly EventSystem.IntraObjectHandler<DockRange> OnCopySettingsDelegate =
-            new EventSystem.IntraObjectHandler<DockRange>((component, data) => component.OnCopySettings(data));
+        private static readonly System.Action<object, object> OnCopySettingsDelegate =
+            (component, data) => ((DockRange)component).OnCopySettings(data);
 
         private static readonly AccessTools.FieldRef<RemoteWorkerDock, List<IRemoteDockWorkTarget>> ProvidersRef =
             SafeAccess.Field<RemoteWorkerDock, List<IRemoteDockWorkTarget>>("providers", "dock range: refresh work targets");
@@ -72,8 +72,8 @@ namespace MultiDockController
         protected override void OnPrefabInit()
         {
             base.OnPrefabInit();
-            Subscribe((int)GameHashes.NewBuilding, OnNewBuildingDelegate);
-            Subscribe((int)GameHashes.CopySettings, OnCopySettingsDelegate);
+            Subscribe((int)GameHashes.NewBuilding, OnNewBuildingDelegate, this);
+            Subscribe((int)GameHashes.CopySettings, OnCopySettingsDelegate, this);
         }
 
         protected override void OnSpawn()
@@ -138,7 +138,7 @@ namespace MultiDockController
                 return;
             }
             providers.Clear();
-            foreach (IRemoteDockWorkTarget target in Components.RemoteDockWorkTargets.GetItems(dock.GetMyWorldId()))
+            foreach (IRemoteDockWorkTarget target in global::Components.RemoteDockWorkTargets.GetItems(dock.GetMyWorldId()))
             {
                 if (target != null && WorkerClimbOption.InDockRange(dock, target))
                 {

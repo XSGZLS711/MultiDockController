@@ -73,11 +73,11 @@ namespace MultiDockController
         [Serialize]
         private int agentMode = -1;
 
-        private static readonly EventSystem.IntraObjectHandler<HologramOperator> OnNewBuildingDelegate =
-            new EventSystem.IntraObjectHandler<HologramOperator>((component, data) => component.SetAgentOn(true));
+        private static readonly System.Action<object, object> OnNewBuildingDelegate =
+            (component, data) => ((HologramOperator)component).SetAgentOn(true);
 
-        private static readonly EventSystem.IntraObjectHandler<HologramOperator> OnCopySettingsDelegate =
-            new EventSystem.IntraObjectHandler<HologramOperator>((component, data) => component.OnCopySettings(data));
+        private static readonly System.Action<object, object> OnCopySettingsDelegate =
+            (component, data) => ((HologramOperator)component).OnCopySettings(data);
 
         /// <summary>原版「禁止送货」是玩家自己点的，存在 userPaused 里；打开大肥鱼恢复送货时照它来，不替玩家改。</summary>
         private static readonly HarmonyLib.AccessTools.FieldRef<ManualDeliveryKG, bool> UserPausedRef =
@@ -198,8 +198,8 @@ namespace MultiDockController
         protected override void OnPrefabInit()
         {
             base.OnPrefabInit();
-            Subscribe((int)GameHashes.NewBuilding, OnNewBuildingDelegate);
-            Subscribe((int)GameHashes.CopySettings, OnCopySettingsDelegate);
+            Subscribe((int)GameHashes.NewBuilding, OnNewBuildingDelegate, this);
+            Subscribe((int)GameHashes.CopySettings, OnCopySettingsDelegate, this);
         }
 
         protected override void OnSpawn()
