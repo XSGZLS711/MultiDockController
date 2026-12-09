@@ -82,18 +82,19 @@ namespace MultiDockController
                 {
                     continue;
                 }
-                foreach (AttributeConverter converter in Db.Get().AttributeConverters.resources)
+                // 只看属性换算（工作速度等）用到的属性。原版 attrs.Get 按名字逐条找，这里反过来把复制人的属性表过一遍。
+                HashSet<string> wanted = ConverterAttributeIds();
+                foreach (AttributeInstance instance in attrs.AttributeTable)
                 {
-                    Attribute attribute = converter.attribute;
-                    AttributeInstance instance = attribute != null ? attrs.Get(attribute) : null;
-                    if (instance == null)
+                    string id = instance?.Attribute?.Id;
+                    if (id == null || !wanted.Contains(id))
                     {
                         continue;
                     }
                     float value = instance.GetTotalValue();
-                    if (!next.TryGetValue(attribute.Id, out float old) || value > old)
+                    if (!next.TryGetValue(id, out float old) || value > old)
                     {
-                        next[attribute.Id] = value;
+                        next[id] = value;
                     }
                 }
             }
@@ -117,6 +118,26 @@ namespace MultiDockController
                     Profiles.Remove(go);
                 }
             }
+        }
+
+        private static HashSet<string> converterAttributeIds;
+
+        /// <summary>所有属性换算（AttributeConverter）用到的属性 Id。数据库启动后不再变，第一次用到时收一次。</summary>
+        private static HashSet<string> ConverterAttributeIds()
+        {
+            if (converterAttributeIds == null)
+            {
+                HashSet<string> ids = new HashSet<string>();
+                foreach (AttributeConverter converter in Db.Get().AttributeConverters.resources)
+                {
+                    if (converter.attribute != null)
+                    {
+                        ids.Add(converter.attribute.Id);
+                    }
+                }
+                converterAttributeIds = ids;
+            }
+            return converterAttributeIds;
         }
 
         /// <summary>原版 MinionResume 的私有字段：仿生人技能包等额外授予的技能许可。改名时退回逐个技能问 HasPerk 的慢办法。</summary>
