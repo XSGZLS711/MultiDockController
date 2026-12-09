@@ -378,6 +378,7 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   - P14 `ChorePreconditions` 构造函数：`HasSkillPerk` 认全息的技能。对象有两种：正在被全息操作的机器人（`HologramRegistry.Contains`），以及有磁盘的控制器所在星球上、没有复制人在操作的机器人（`HologramRegistry.IsHologramCandidate`，#32）。后一种是给调度器用的：它在会话开始前就替每个坞挑活，之前机器人还没登记，要技能的活在这一步就被筛掉了。
     #87：复制人操作（没有磁盘）的控制器也有同样的问题。`DockPool.TryFindBest` 扫描前把作业机的履历换成「正坐在用这个坞的控制器上的复制人」的；没人坐着就置空并标记 `DockPool.IsScanningForDuplicant`，这时 `HasSkillPerk` 按全体复制人技能合集（`HologramAbility.HasPerk`）、`IsNotARobot` 直接放行；扫完恢复原来的履历。原版里会这个技能的复制人才会来领，所以和原版派人的结果一致。
     #75 同一个补丁里把 `IsNotARobot` 也放宽给这两种机器人：原版这条只看 `consumerState.resume != null`，复制人操作时作业机借他的履历能过，大肥鱼操作时履历被清空过不了。原版登记成远程任务、又带这条的只有熏炉清空（`FoodSmoker`）。
+  - P16（#98）`ChorePreconditions` 构造函数（`WorkerNoPreempt`）：把 `IsPreemptable` 包一层，来挑活的是作业机（`consumerState.worker is RemoteWorker`）、活已经有别人（`driver` 不是它自己）时不算可以抢。原版收获是可以抢的活（复制人抢时 `ChoreDriver.BeginChore` 先让对方 `Fail`），作业机接活却用 `RemoteWorkerSM.SetNextChore` → `Reserve`，不抢，`driver` 已有人就报错。大肥鱼（`DockPool.TryFindBest`）和复制人（原版 `RemoteChore` 收坞的活，开工前在主线程重跑子活前置条件）两条路都经过这一步。
   - P15 `RemoteChore` 构造函数后缀：加前置条件「大肥鱼代理中」，全息接管的控制器复制人领不了任务。
   - 注册表都是写时复制，后台线程读也安全。
 - **状态栏**：「大肥鱼：操作中 / 待命 / 缺少大白饭」，都是中性信息（2026-11-13 Lucian 让把「全息投影」改成「大肥鱼」、去掉括号里的磁盘数；磁盘数挪到悬停提示里）。

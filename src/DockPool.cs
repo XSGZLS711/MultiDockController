@@ -345,6 +345,7 @@ namespace MultiDockController
                 {
                     // #93：这件活已经被别的作业机（或复制人）预约 / 正在做。原版远程作业机预约时不会抢，
                     // 再预约一次就是 Chore.Reserve「driver already set」报错（游戏跳到错误界面）。
+                    // #98 起原版前置条件这一步就挡住了（WorkerNoPreempt，复制人那一路也管）；这里是派活前最后一道确认。
                     continue;
                 }
                 if (!found || ctx.CompareTo(best) > 0)

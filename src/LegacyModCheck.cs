@@ -37,21 +37,49 @@ namespace MultiDockController
             }
         }
 
+        /// <summary>
+        /// 主菜单要提醒玩家的话；没有就返回 null。
+        /// #93：旧版也启用着。#98：游戏更新后有补丁没装上（以前只写日志，玩家只看到「某个功能不灵了」）。
+        /// </summary>
+        internal static string NoticeText()
+        {
+            List<string> parts = new List<string>();
+            if (Conflict)
+            {
+                parts.Add(MdcStrings.LEGACY.CONFLICT);
+            }
+            int failed;
+            lock (SafeAccess.FailedPatches)
+            {
+                failed = SafeAccess.FailedPatches.Count;
+            }
+            if (failed > 0)
+            {
+                parts.Add(string.Format(MdcStrings.LEGACY.PATCH_FAILED, failed));
+            }
+            return parts.Count > 0 ? string.Join("\n\n", parts) : null;
+        }
+
         public static void ShowIfNeeded(GameObject parent)
         {
-            if (!Conflict || shown || parent == null || ScreenPrefabs.Instance == null)
+            if (shown || parent == null || ScreenPrefabs.Instance == null)
+            {
+                return;
+            }
+            MdcStrings.EnsureLanguage();
+            string text = NoticeText();
+            if (text == null)
             {
                 return;
             }
             shown = true;
-            MdcStrings.EnsureLanguage();
             ConfirmDialogScreen dialog = Util.KInstantiateUI<ConfirmDialogScreen>(
                 ScreenPrefabs.Instance.ConfirmDialogScreen.gameObject, parent, true);
-            dialog.PopupConfirmDialog(MdcStrings.LEGACY.CONFLICT, null, null);
+            dialog.PopupConfirmDialog(text, null, null);
         }
     }
 
-    /// <summary>#93：主菜单出来时弹旧版冲突提醒（只弹一次）。</summary>
+    /// <summary>#93 / #98：主菜单出来时弹提醒（旧版冲突、补丁没装上），只弹一次。</summary>
     [HarmonyPatch(typeof(MainMenu), "OnSpawn")]
     internal static class MainMenu_OnSpawn_LegacyCheckPatch
     {

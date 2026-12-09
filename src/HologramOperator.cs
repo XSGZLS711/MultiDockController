@@ -368,10 +368,9 @@ namespace MultiDockController
             HologramRegistry.Add(consumer);
             // 用全息自己的技能挑活：清掉上一个复制人留在机器人身上的履历。
             robot.ConsumerState.resume = null;
-            if (!DockPool.TryFindBest(dock, out Chore.Precondition.Context best)
-                || DockPool.IsReservedByOther(best.chore, robot.ConsumerState.choreDriver))
+            // #98：别人已经接下的活在原版前置条件里就被挡住了（WorkerNoPreempt），TryFindBest 也会再跳过一次，这里不用再查。
+            if (!DockPool.TryFindBest(dock, out Chore.Precondition.Context best))
             {
-                // #93：同一秒里别的大肥鱼可能刚预约了这件活，开工前再确认一次没人接。
                 HologramRegistry.Remove(consumer);
                 return;
             }

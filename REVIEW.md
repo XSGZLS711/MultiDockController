@@ -26,8 +26,9 @@
 
 ### 3. 几台作业机 / 控制器抢同一样东西（出过 3 次：严重 A、一对多同时挂同一个坞、第二轮 R2-1）
 
-- 原版 `RemoteWorkerSM.SetNextChore` 直接 `chore.Reserve`，不走复制人那套「抢活」逻辑：活的 `driver` 已经是别人时就报错（游戏跳到错误界面）。给作业机派活前确认 `chore.driver` 为空或就是它自己。
-- 注意原版复制人操作那一路（`RemoteChore.PrepareChore` → `dock.SetNextChore`）也会派活，只在大肥鱼那一路拦不够。
+- 原版 `RemoteWorkerSM.SetNextChore` 直接 `chore.Reserve`，不走复制人那套「抢活」逻辑：活的 `driver` 已经是别人时就报错（游戏跳到错误界面）。
+- #98 起统一在原版前置条件 `IsPreemptable` 这一步挡（`WorkerNoPreempt`）：来挑活的是作业机时，别人接了的活不算「可以抢」。大肥鱼和复制人两条路都经过它。新加「作业机能做的活」时，如果原版那件活是 `is_preemptable: true`（收获就是），靠的就是这一条，别在别处另加拦截。
+- 原版复制人操作那一路（`RemoteChore.PrepareChore` → `dock.SetNextChore`）也会派活，只在大肥鱼那一路拦不够（3.4.1 就漏了这一路）。
 - 多台控制器共用的状态（认领、每轮缓存）要想清楚「同一秒里另一台先动了」会怎样。
 
 ## 其它约定

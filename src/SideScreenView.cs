@@ -776,8 +776,6 @@ namespace MultiDockController
             public Sprite Badge;
             /// <summary>图标右下角的小圆点（外星分组标题上表示中转站状态）；null = 不画。</summary>
             public UnityEngine.Color? Dot;
-            /// <summary>文字上下一共留多少空；0 = 用默认的 12。</summary>
-            public float PadY;
             /// <summary>行最左边空出多少（分组里的作业坞往右缩）。</summary>
             public float Indent;
             /// <summary>行右边靠右对齐的一小段字（分组标题上的数量标签）；空 = 没有。</summary>
@@ -812,7 +810,7 @@ namespace MultiDockController
                 .Append('|').Append(spec.Badge != null ? spec.Badge.GetInstanceID() : 0)
                 .Append('|').Append(spec.SideText)
                 .Append('|').Append(spec.Indent)
-                .Append('|').Append(spec.Dot.HasValue ? ((Color32)spec.Dot.Value).ToString() : "-").Append('|').Append(spec.PadY)
+                .Append('|').Append(spec.Dot.HasValue ? ((Color32)spec.Dot.Value).ToString() : "-")
                 .ToString();
             RowState state = row.GetComponent<RowState>() ?? row.AddComponent<RowState>();
             MultiToggle toggle = row.GetComponent<MultiToggle>();
@@ -862,7 +860,7 @@ namespace MultiDockController
                     row.SetActive(true);
                 }
                 float sideWidth = SetSideText(row, label, spec.SideText);
-                FitHeight(row, panelWidth, spec.Chrome + sideWidth, spec.MinHeight, spec.PadY > 0f ? spec.PadY : DefaultPadY);
+                FitHeight(row, panelWidth, spec.Chrome + sideWidth, spec.MinHeight, DefaultPadY);
             }
 
             // 回调每次都换：同样的文字也可能对应另一个坞。
