@@ -35,7 +35,6 @@ namespace MultiDockController
             // 作业机身上的 WorkerBase 是原版 RemoteWorker（RemoteWorkerConfig 加的），复制人是 StandardWorker。
             return state.worker is RemoteWorker;
         }
-    }
 
         /// <summary>ChorePreconditions 构造后缀（Patches.ChorePreconditions_Ctor_Patch）调用：包一层 IsPreemptable。</summary>
         public static void WrapPreemptable(ChorePreconditions preconditions)
@@ -44,4 +43,5 @@ namespace MultiDockController
             preconditions.IsPreemptable.fn = (ref Chore.Precondition.Context context, object data) =>
                 original(ref context, data) && !Blocks(context.chore, context.consumerState);
         }
+    }
 }
