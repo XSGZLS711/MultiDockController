@@ -597,11 +597,14 @@ namespace MultiDockController
         private static readonly AccessTools.FieldRef<DetailsScreen, GameObject> SidePanelRef =
             SafeAccess.Field<DetailsScreen, GameObject>("sideScreen", "controller panel: align top");
 
-        /// <summary>对不齐（面板不是往上长的、量不出来）时关掉，不反复试。</summary>
+        /// <summary>对不齐（加高列表顶端却不动）时关掉，不反复试。</summary>
         private static bool alignDisabled;
         private static bool alignLogged;
-        /// <summary>上一次调了多少（正 = 加高）；下一次量时顶端没跟着动就说明这样调没用。</summary>
-        private static float lastAlignDelta;
+        /// <summary>上一次把列表加高了多少（本地单位，0 = 没有待核对的调整），和调之前左边面板顶端在哪（世界坐标）。</summary>
+        private static float pendingChange;
+        private static float pendingLeftTop;
+        /// <summary>列表加高 1 个单位，左边面板顶端在屏幕上升高多少（世界坐标）。先按缩放猜，调过一次后按实际量的改。</summary>
+        private static float alignGain;
         private static LayoutElement alignedLayout;
         private static float alignedOriginal = -1f;
         private const float MinListHeight = 160f;
@@ -612,6 +615,8 @@ namespace MultiDockController
         /// 原版左边面板贴着屏幕下边、跟内容一样高，列表区域的高度是 prefab 里写死的，所以比右边矮一截。
         /// 这里量两个面板顶边在屏幕上差多少，把列表区域（滚动框外面那层定高的布局元素）加高 / 减矮这么多。
         /// 每次重画都量一次（换分辨率、右边面板变高变矮都会跟上），差不到 2 像素不动。
+        /// 审查 #103（游戏里量到的）：面板刚打开那一帧还没排版，量出来的高度是旧的；而且列表加高 1 个单位，顶端不一定只升 1 个单位。
+        /// 所以先强制排版再量，并按上一次调整实际升了多少来换算（自校准）；只有顶端完全不动时才关掉。
         /// </summary>
         private static void AlignPanelTop(RemoteWorkTerminalSidescreen screen, ScrollRect scroll)
         {
@@ -623,34 +628,13 @@ namespace MultiDockController
             RectTransform left = panel != null ? panel.transform as RectTransform : null;
             RectTransform right = DetailsScreen.Instance.transform as RectTransform;
             LayoutElement layout = ListHeightLayout(screen, scroll);
-            float scale = scroll.transform.lossyScale.y;
-            if (left == null || right == null || layout == null || scale <= 0f || left.rect.height < 10f || right.rect.height < 10f)
+            if (left == null || right == null || layout == null || right.rect.height < 10f)
             {
                 return;
             }
-            left.GetWorldCorners(Corners);
-            float leftTop = Corners[1].y;
-            right.GetWorldCorners(Corners);
-            float rightTop = Corners[1].y;
-            float delta = (rightTop - leftTop) / scale;
-            if (!alignLogged)
+            float scale = layout.transform.lossyScale.y;
+            if (scale <= 0f)
             {
-                alignLogged = true;
-                Debug.Log("[MultiDockController] panel align: left=" + left.name + " rect=" + left.rect + " anchors=" + left.anchorMin + ".." + left.anchorMax
-                    + " pivot=" + left.pivot + " | right=" + right.name + " rect=" + right.rect + " | list=" + layout.name
-                    + " le=" + layout.minHeight + "/" + layout.preferredHeight + "/" + layout.flexibleHeight + " | delta=" + delta);
-            }
-            if (Mathf.Abs(delta) < 2f)
-            {
-                lastAlignDelta = 0f;
-                return;
-            }
-            if (lastAlignDelta != 0f && Mathf.Abs(delta) > Mathf.Abs(lastAlignDelta) - 1f)
-            {
-                // 上次调了，顶端却没动：这个面板不是往上长的（游戏更新改了界面？）。恢复原样，不再试。
-                alignDisabled = true;
-                RestoreListHeight();
-                Debug.LogWarning("[MultiDockController] panel align: top did not move (delta " + lastAlignDelta + " -> " + delta + "), turned off");
                 return;
             }
             if (alignedLayout != layout)
@@ -658,18 +642,59 @@ namespace MultiDockController
                 RestoreListHeight();
                 alignedLayout = layout;
                 alignedOriginal = layout.preferredHeight;
+                alignGain = scale;
+                pendingChange = 0f;
+            }
+            // 先排好版再量（刚打开、刚换了内容时，面板的大小还是上一帧的）。
+            LayoutRebuilder.ForceRebuildLayoutImmediate(left);
+            if (left.rect.height < 10f)
+            {
+                return;
+            }
+            left.GetWorldCorners(Corners);
+            float leftTop = Corners[1].y;
+            right.GetWorldCorners(Corners);
+            float rightTop = Corners[1].y;
+            float delta = rightTop - leftTop;
+            if (!alignLogged)
+            {
+                alignLogged = true;
+                Debug.Log("[MultiDockController] panel align: left=" + left.name + " rect=" + left.rect + " anchors=" + left.anchorMin + ".." + left.anchorMax
+                    + " pivot=" + left.pivot + " | right=" + right.name + " rect=" + right.rect + " | list=" + layout.name
+                    + " le=" + layout.minHeight + "/" + layout.preferredHeight + "/" + layout.flexibleHeight + " | delta=" + (delta / scale) + " scale=" + scale);
+            }
+            if (pendingChange != 0f)
+            {
+                // 上一次调整让左边顶端实际升了多少（只看左边，右边面板这期间变高变矮不影响）：
+                // 顶端不动就说明这样调没用（游戏更新改了界面？），恢复原样不再试；动了就按实际比例换算。
+                float moved = leftTop - pendingLeftTop;
+                float expected = pendingChange * alignGain;
+                pendingChange = 0f;
+                if (Mathf.Abs(moved) < Mathf.Abs(expected) * 0.25f)
+                {
+                    alignDisabled = true;
+                    RestoreListHeight();
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(left);
+                    Debug.LogWarning("[MultiDockController] panel align: top did not move (expected " + expected + ", moved " + moved + "), turned off");
+                    return;
+                }
+                alignGain = Mathf.Clamp(moved / (expected / alignGain), scale * 0.1f, scale * 10f);
+            }
+            if (Mathf.Abs(delta) < 2f * scale)
+            {
+                return;
             }
             float current = layout.preferredHeight > 0f ? layout.preferredHeight : ((RectTransform)layout.transform).rect.height;
-            float target = Mathf.Clamp(current + delta, MinListHeight, MaxListHeight);
+            float target = Mathf.Clamp(current + delta / alignGain, MinListHeight, MaxListHeight);
             if (Mathf.Abs(target - current) < 1f)
             {
                 // 已经到最矮 / 最高了，调不动，不算失败。
-                lastAlignDelta = 0f;
                 return;
             }
             layout.minHeight = Mathf.Min(layout.minHeight, target);
             layout.preferredHeight = target;
-            lastAlignDelta = target - current;
+            pendingChange = target - current;
+            pendingLeftTop = leftTop;
             LayoutRebuilder.ForceRebuildLayoutImmediate(left);
         }
 
@@ -928,8 +953,12 @@ namespace MultiDockController
         private static LocText FindCaption(RemoteWorkTerminalSidescreen screen, GameObject card)
         {
             Transform rows = screen.rowContainer.transform;
+            // 我们自己加的那一块（大肥鱼头像行、状态区、进度条）都不是原版说明文字（审查 #103：头像行排在最前面后，
+            // 它的字被当成说明文字，改成了「作业坞（N）」）。
+            Transform ours = screen.transform.Find(StatusWrapName);
             return screen.GetComponentsInChildren<LocText>(true).FirstOrDefault(t =>
-                !t.transform.IsChildOf(rows) && (card == null || !t.transform.IsChildOf(card.transform)));
+                !t.transform.IsChildOf(rows) && (ours == null || !t.transform.IsChildOf(ours))
+                && (card == null || !t.transform.IsChildOf(card.transform)));
         }
 
         // ---- 行 ----
