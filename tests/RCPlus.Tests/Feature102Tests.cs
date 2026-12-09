@@ -170,6 +170,31 @@ namespace RCPlus.Tests
         }
 
         [Test]
+        public void R9_老存档的值读进来后写进存档_之后不再跟着模组设置变()
+        {
+            // 再审 #104：存档换了电脑（Steam 云存档不带模组设置）或设置文件没了，老坞 / 老控制器不能悄悄变。
+            PlusOptions.Instance.LegacyRangeX = 7;
+            PlusOptions.Instance.LegacyRangeY = 3;
+            PlusOptions.Instance.LegacyAgentEnabled = false;
+            DockRange dock = Dock(-1, -1);
+            dock.FreezeLegacy();
+            HologramOperator op = Fakes.Plain<HologramOperator>();
+            Refl.SetField(typeof(HologramOperator), op, "agentMode", -1);
+            op.FreezeLegacy();
+
+            Refl.SetField(typeof(PlusOptions), null, "instance", new PlusOptions());
+            Assert.That(dock.X, Is.EqualTo(7), "左右范围应已写进坞自己的字段");
+            Assert.That(dock.Y, Is.EqualTo(3), "上下范围应已写进坞自己的字段");
+            Assert.That(op.AgentOn, Is.False, "大肥鱼开关应已写进控制器自己的字段");
+
+            // 已经有值的（新造的、玩家调过的）不动。
+            DockRange set = Dock(5, 0);
+            set.FreezeLegacy();
+            Assert.That(set.X, Is.EqualTo(5));
+            Assert.That(set.Y, Is.EqualTo(0));
+        }
+
+        [Test]
         public void R7_复制人操作不再耗磁盘_不再看大肥鱼开关()
         {
             // 3.4.0 时「大肥鱼关 = 控制器回原版、复制人照原版吃磁盘」（DataDiskOption.Disabled）；#102 起复制人一律不吃。
