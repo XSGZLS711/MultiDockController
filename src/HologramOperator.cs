@@ -166,6 +166,11 @@ namespace MultiDockController
             SetStatus(null);
             HologramRegistry.SetControlled(terminal, false);
             HologramRegistry.SetEligible(terminal, null);
+            if (!App.IsExiting && !KMonoBehaviour.isLoadingScene)
+            {
+                // #101（A3-2）：控制器被拆掉，也许没有别的控制器每秒刷新了，这里立刻重算一次。
+                HologramCoverage.Refresh(force: true);
+            }
             girl?.Destroy();
             base.OnCleanUp();
         }
@@ -187,6 +192,8 @@ namespace MultiDockController
                 }
                 HologramRegistry.SetControlled(terminal, false);
                 HologramRegistry.SetEligible(terminal, null);
+                // #101（A3-2）：这台不再接管了，大肥鱼照看的星球要跟着变（全停下时清空），否则「缺少技能」提示一直按她会的算。
+                HologramCoverage.Refresh();
                 SetStatus(null);
                 girl?.Tick(false, false, usable: false);
                 return;

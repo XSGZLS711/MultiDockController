@@ -99,13 +99,35 @@ namespace MultiDockController
 
         // ---- 回坞保养：跳过排渣 / 加油 ----
 
-        /// <summary>RemoteWorkerSM.States.InitializeStates 后缀：在要跳过的保养状态最前面插一个「直接跳走」。</summary>
-        public static void RewireMaintenance(RemoteWorkerSM.States sm)
+        /// <summary>
+        /// RemoteWorkerSM.States.InitializeStates 后缀调用。
+        /// #101（A3-4）：下面按名字用到原版的状态字段（uncontrolled.working.drain_gunk 之类）。游戏更新改了名字时，
+        /// 出错发生在原版作业机状态机初始化的半路上，逐个装补丁（SafeAccess.PatchEach）管不到，所有作业机都会坏掉。
+        /// 所以在这里兜住：出错只关掉「跳过保养」这一项（作业机照原版回坞排渣 / 加油），记一条警告。
+        /// 真正碰原版字段的代码放在单独的方法里（不内联），字段对不上时 JIT 编译那个方法才抛错，这里接得住。
+        /// </summary>
+        public static void RewireMaintenanceSafely(RemoteWorkerSM.States sm)
         {
             if (IsVanilla)
             {
                 return;
             }
+            try
+            {
+                RewireMaintenance(sm);
+            }
+            catch (System.Exception e)
+            {
+                SafeAccess.WarnOnce("lubricant:rewire",
+                    "skipping the dock's drain / refill steps failed (game updated?), robots do the vanilla maintenance: "
+                    + e.GetType().Name + ": " + e.Message);
+            }
+        }
+
+        /// <summary>在要跳过的保养状态最前面插一个「直接跳走」。</summary>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static void RewireMaintenance(RemoteWorkerSM.States sm)
+        {
             var working = sm.uncontrolled.working;
             GameStateMachine<RemoteWorkerSM.States, RemoteWorkerSM.StatesInstance, RemoteWorkerSM, object>.State afterDrain =
                 NeedsLubricant ? working.fill_oil : sm.uncontrolled.idle;

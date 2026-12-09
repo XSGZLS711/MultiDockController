@@ -263,16 +263,35 @@ namespace MultiDockController
             }
             if (!ownGrid)
             {
-                return !hasDock || InBox(path.cell, dockX, dockY);
+                return !hasDock || BoxAllows(from_cell, path.cell, dockX, dockY);
             }
             return CanStep(navigator.NavGrid, from_cell, path.cell, transition_id, hasDock, dockX, dockY);
         }
 
-        private static bool InBox(int cell, int dockX, int dockY)
+        /// <summary>这一格在范围框外面差几格（左右差的 + 上下差的）；在框里是 0。</summary>
+        private static int OutsideBy(int cell, int dockX, int dockY)
         {
             Grid.CellToXY(cell, out int x, out int y);
-            return x >= dockX - WorkerClimbOption.RangeX && x <= dockX + WorkerClimbOption.RangeX
-                && y >= dockY - WorkerClimbOption.RangeY && y <= dockY + WorkerClimbOption.RangeY;
+            int dx = System.Math.Max(0, System.Math.Abs(x - dockX) - WorkerClimbOption.RangeX);
+            int dy = System.Math.Max(0, System.Math.Abs(y - dockY) - WorkerClimbOption.RangeY);
+            return dx + dy;
+        }
+
+        /// <summary>
+        /// 范围框允不允许从 from_cell 走到 to_cell：落在框里总可以；落在框外，只有本来就站在框外、而且这一步不离框更远才行。
+        /// #101（A3-1）：游戏中途把作业范围改小（重启生效）后，读档时正在外面干活的作业机站在新框外面。
+        /// 以前要求每一步都落在框里，它一步都走不了，原版判它「到不了坞」一直求救；现在它能一路走回框里再回坞。
+        /// 从框里往外走照样不行，所以作业范围的本意不变（#31 的范围显示从坞出发，结果也不变）。
+        /// </summary>
+        private static bool BoxAllows(int from_cell, int to_cell, int dockX, int dockY)
+        {
+            int to = OutsideBy(to_cell, dockX, dockY);
+            if (to == 0)
+            {
+                return true;
+            }
+            int from = Grid.IsValidCell(from_cell) ? OutsideBy(from_cell, dockX, dockY) : 0;
+            return from > 0 && to <= from;
         }
 
         /// <summary>
@@ -281,7 +300,7 @@ namespace MultiDockController
         /// </summary>
         internal static bool CanStep(NavGrid grid, int from_cell, int to_cell, int transition_id, bool hasDock, int dockX, int dockY)
         {
-            if (hasDock && !InBox(to_cell, dockX, dockY))
+            if (hasDock && !BoxAllows(from_cell, to_cell, dockX, dockY))
             {
                 return false;
             }

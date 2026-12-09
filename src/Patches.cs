@@ -92,7 +92,7 @@ namespace MultiDockController
     [HarmonyPatch(typeof(RemoteWorkerSM.States), nameof(RemoteWorkerSM.States.InitializeStates))]
     internal static class RemoteWorkerSM_States_InitializeStates_Patch
     {
-        private static void Postfix(RemoteWorkerSM.States __instance) => LubricantOption.RewireMaintenance(__instance);
+        private static void Postfix(RemoteWorkerSM.States __instance) => LubricantOption.RewireMaintenanceSafely(__instance);
     }
 
     /// <summary>P10（#5）：不需要润滑油时，机器人的「缺油」状态不再出现。</summary>

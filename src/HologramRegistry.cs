@@ -48,6 +48,9 @@ namespace MultiDockController
 
         public static bool IsControlled(RemoteWorkTerminal terminal) => terminal != null && controlled.Contains(terminal);
 
+        /// <summary>现在有没有任何控制器由大肥鱼接管。</summary>
+        public static bool AnyControlled => controlled.Count > 0;
+
         public static void SetControlled(RemoteWorkTerminal terminal, bool on)
         {
             if (terminal == null || controlled.Contains(terminal) == on)
