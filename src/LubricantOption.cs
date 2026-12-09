@@ -15,8 +15,13 @@ namespace MultiDockController
     /// </summary>
     internal static class LubricantOption
     {
-        /// <summary>开着就是原版行为；关掉时进口、出口、耗油、排渣、加油全部去掉。</summary>
-        public static bool NeedsLubricant => !PlusOptions.Instance.DockNoLubricant;
+        /// <summary>
+        /// 开着就是原版行为；关掉时进口、出口、耗油、排渣、加油全部去掉。
+        /// 设置要重启才生效（建筑定义启动时就定了），所以第一次读到就记住：作业机每帧都要问（TickResources）。
+        /// </summary>
+        public static bool NeedsLubricant => needsLubricant ?? (needsLubricant = !PlusOptions.Instance.DockNoLubricant).Value;
+
+        private static bool? needsLubricant;
 
         /// <summary>原版每秒耗电（RemoteWorkerSM.TickResources 里的常数）。</summary>
         private const float PowerPerSecond = 0.1f;

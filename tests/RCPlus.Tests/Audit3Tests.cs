@@ -247,10 +247,13 @@ namespace RCPlus.Tests
             Type patch = Refl.ModType("MultiDockController.RemoteWorkerSM_States_InitializeStates_Patch", "保养改造补丁类不在了");
             MethodInfo postfix = Refl.ModMethod(patch, "Postfix", "保养改造补丁不在了");
             PropertyInfo noLube = options.GetProperty("DockNoLubricant");
+            // 设置读一次就记在 LubricantOption 里（要重启才生效），改设置前后都清掉记住的值。
+            Type lube = Refl.ModType("MultiDockController.LubricantOption", "润滑油类不在了");
             bool saved = (bool)noLube.GetValue(opts);
             try
             {
                 noLube.SetValue(opts, true);
+                Refl.SetField(lube, null, "needsLubricant", null);
                 LogCapture.Clear();
                 Assert.DoesNotThrow(() => Refl.Invoke(postfix, null, new object[] { null }),
                     "跳过保养那一步出错直接抛给了原版作业机状态机初始化：游戏更新改名时所有作业机都会坏掉");
@@ -259,6 +262,7 @@ namespace RCPlus.Tests
             finally
             {
                 noLube.SetValue(opts, saved);
+                Refl.SetField(lube, null, "needsLubricant", null);
             }
         }
     }
