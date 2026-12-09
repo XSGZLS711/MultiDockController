@@ -86,6 +86,9 @@ namespace RCPlus.Tests
             (typeof(AccessControlSideScreen), "ConfigureRow"),
             (typeof(AccessControlSideScreen), "robotRows"),
             (typeof(AudioSheets), "CreateSound"),                          // CrossWorld：中转站音效
+            (typeof(RemoteWorkerDock), "providers"),                       // DockRange：改范围后重扫设备
+            (typeof(ManualDeliveryKG), "userPaused"),                      // HologramOperator：大肥鱼开关不改玩家的禁止送货
+            (typeof(DetailsScreen), "sideScreen"),                         // SideScreenView：左右面板顶端对齐
         };
 
         [Test]
@@ -101,10 +104,10 @@ namespace RCPlus.Tests
         [Test]
         public void R3_源码里按名字找的私有成员都登记在R2里()
         {
-            // 防止以后新增按名字反射的地方却忘了加进 R2。
+            // 防止以后新增按名字反射的地方却忘了加进 R2。泛型参数可以套一层（如 Field<A, List<B>>）。
             var registered = new HashSet<string>(NamedMembers.Select(m => m.member));
             var pattern = new Regex(
-                @"(?:FieldRefAccess<[^>]+>|StaticFieldRefAccess<[^>]+>|AccessTools\.(?:Field|Method|Property)|SafeAccess\.(?:Field<[^>]+>|Method)|\.Field|\.Method)\(\s*(?:typeof\([^)]*\)\s*,\s*)?""([A-Za-z_][A-Za-z0-9_]*)""");
+                @"(?:FieldRefAccess<(?:[^<>]|<[^<>]*>)+>|StaticFieldRefAccess<(?:[^<>]|<[^<>]*>)+>|AccessTools\.(?:Field|Method|Property)|SafeAccess\.(?:Field<(?:[^<>]|<[^<>]*>)+>|Method)|\.Field|\.Method)\(\s*(?:typeof\([^)]*\)\s*,\s*)?""([A-Za-z_][A-Za-z0-9_]*)""");
             var unregistered = new List<string>();
             foreach (string file in Directory.GetFiles(Path.Combine(Repo.Root, "src"), "*.cs", SearchOption.AllDirectories))
             {
