@@ -1,4 +1,4 @@
-# 把设计稿 G13（docs/art-preview/rig3/G13-body34.png）里的头按颜色分块，逐块描成矢量多边形，生成 head_g13.js。
+# 把设计稿 G13（src-art/G13-body34.png）里的头按颜色分块，逐块描成矢量多边形，生成 head_g13.js。
 #   python3 trace.py        （在 tools/whale-vec 目录下运行；需要 opencv-python-headless、numpy、scipy）
 # 做法：放大 4 倍 → 按颜色把每个像素归到 墨线/头发/皮肤/白/蓝/其他 → 取连通块 → 轮廓平滑后化简成多边形。
 # 墨线也是一层填色，所以线的粗细和设计稿一致。眼睛的虹膜、瞳孔、高光用拟合出来的椭圆，保证干净。
@@ -6,7 +6,7 @@
 import cv2, numpy as np, json, os, math
 from scipy import ndimage as ndi
 HERE=os.path.dirname(os.path.abspath(__file__))
-im=cv2.imread(os.path.join(HERE,'../../docs/art-preview/rig3/G13-body34.png'))
+im=cv2.imread(os.path.join(HERE,'src-art/G13-body34.png'))
 
 # ---------- 1. 按颜色分类 ----------
 X0,Y0,X1,Y1=60,60,480,500; S=4
@@ -196,7 +196,7 @@ HAND_KS = 0.72
 VF = {0: (2.0, 16.45, 66, 50), 1: (3.38, 14.6, 47, 51), 2: (6.6, 16.35, 49, 53), 10: (2.6, 11.77, 52, 42), 11: (3.3, 10.99, 53, 44), 12: (-3.67, 12.75, 51, 45),
       20: (-1.55, 8.92, 62, 46), 22: (2.95, 15.2, 58, 40), 52: (7.28, 15.79, 65, 57), 61: (5.02, 18.48, 61, 62)}
 HB = [(105,137,305,295),(508,143,641,302),(852,136,1006,304),(1213,158,1363,282),(1579,154,1740,286),(130,565,287,703),(473,573,673,710),(838,582,1029,692),(1200,525,1392,723),(1575,538,1746,730)]
-g7=cv2.imread(os.path.join(HERE,'../../docs/art-preview/rig3/G7-hands.png'))
+g7=cv2.imread(os.path.join(HERE,'src-art/G7-hands.png'))
 HS=4; PAD=3; HANDS={}
 for n,(x0,y0,x1,y1) in zip([0,1,2,10,11,12,20,22,52,61],HB):
     c=g7[y0-PAD:y1+PAD,x0-PAD:x1+PAD]; imw,imh=c.shape[1],c.shape[0]
