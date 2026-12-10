@@ -12,10 +12,23 @@ namespace MultiDockController
 
         public static bool Contains(ChoreConsumer consumer) => consumer != null && robots.Contains(consumer);
 
-        public static bool ContainsRobot(UnityEngine.GameObject robot)
+        /// <summary>同一批机器人的 GameObject，属性补丁每次查工作速度都问，省掉一次 GetComponent。和 robots 一起换。</summary>
+        private static volatile HashSet<UnityEngine.GameObject> robotObjects = new HashSet<UnityEngine.GameObject>();
+
+        public static bool ContainsRobot(UnityEngine.GameObject robot) => robot != null && robotObjects.Contains(robot);
+
+        private static void SetRobots(HashSet<ChoreConsumer> next)
         {
-            ChoreConsumer c = robot != null ? robot.GetComponent<ChoreConsumer>() : null;
-            return Contains(c);
+            HashSet<UnityEngine.GameObject> objects = new HashSet<UnityEngine.GameObject>();
+            foreach (ChoreConsumer c in next)
+            {
+                if (c != null)
+                {
+                    objects.Add(c.gameObject);
+                }
+            }
+            robotObjects = objects;
+            robots = next;
         }
 
         public static void Add(ChoreConsumer consumer)
@@ -24,8 +37,7 @@ namespace MultiDockController
             {
                 return;
             }
-            HashSet<ChoreConsumer> next = new HashSet<ChoreConsumer>(robots) { consumer };
-            robots = next;
+            SetRobots(new HashSet<ChoreConsumer>(robots) { consumer });
         }
 
         public static void Remove(ChoreConsumer consumer)
@@ -36,7 +48,7 @@ namespace MultiDockController
             }
             HashSet<ChoreConsumer> next = new HashSet<ChoreConsumer>(robots);
             next.Remove(consumer);
-            robots = next;
+            SetRobots(next);
         }
     
         // ---- 由全息接管的控制器（有磁盘时复制人不来领它的远程任务）----

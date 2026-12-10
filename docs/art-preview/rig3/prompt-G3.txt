@@ -1,8 +1,0 @@
-Now make a cut-out puppet PARTS SHEET of the FRONT-view character for 2D skeletal animation. Separate pieces laid out in a grid with clear green gaps between them, no piece touching or overlapping another, each piece drawn complete including the areas normally hidden behind other parts. All pieces at the same scale as in the full-body front image, same line weight, same colours, same flat cel style. Flat pure green (#00FF00) background, no labels, no numbers, no text, no shadows. The pieces:
-1. HEAD: face with eyes open and small smile, bangs, the side locks only down to chin length, headband, ahoge, both whale-fin ornaments, ears. NO long back hair on this piece. The bottom of the chin is complete.
-2. BACK HAIR: the long back hair alone as one single piece, from the top of the crown down to the wavy blue tips, the full width, completely filled in the middle (no hole where the head and body were).
-3. BODY: dress bodice with collar and bow, puff sleeves, apron and skirt as one piece, with a short neck stub on top. No head, no arms, no legs. The sleeve openings are closed and clean.
-4. One whole bare ARM, completely straight, hanging straight down: rounded shoulder end at the top, open hand with fingers pointing down at the bottom.
-5. The same straight arm, but ending in a closed FIST.
-6. One LEG, straight down, drawn complete up to a rounded hip end: bare thigh, white frilly sock, navy shoe, seen from the front.
-Square image.
