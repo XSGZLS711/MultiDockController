@@ -41,13 +41,15 @@ MAXSIDE = 4096
 
 
 RING_COLORS = 16   # 调色板里留给「边缘外一圈全透明像素」的颜色数
+COLORS = 128       # 看得见的像素用多少种颜色
+SMOOTH = {'flow', 'mon'}   # 这些 kanim 有柔光，压缩时保留抖动（见 quantize）
 
 
-def quantize(png, atlas):
-    """用 pngquant 把图集压成调色板 PNG（文件约小四分之三，肉眼看不出差别；游戏读进来照样是 RGBA，不省运行内存）。
+def quantize(png, atlas, smooth=False):
+    """用 pngquant 把图集压成调色板 PNG（文件约小五分之四，肉眼看不出差别；游戏读进来照样是 RGBA，不省运行内存）。
 
     pngquant 会把所有全透明像素并成一种颜色，bleed() 抹进边缘外的颜色就没了，放大取样时边缘会泛出那种颜色。
-    所以只让它用 256 - RING_COLORS 种颜色，再把边缘外那一圈（alpha 0）的颜色聚成 RING_COLORS 种、
+    所以只让它用 COLORS 种颜色（不超过 256 - RING_COLORS），再把边缘外那一圈（alpha 0）的颜色聚成 RING_COLORS 种、
     作为 alpha 0 的调色板项补回去。没装 pngquant 就留无损的。
     """
     exe = shutil.which('pngquant')
@@ -55,7 +57,11 @@ def quantize(png, atlas):
         print('  没有 pngquant，图集不压缩')
         return
     tmp = png + '.q.png'
-    r = subprocess.run([exe, str(256 - RING_COLORS), '--quality=70-100', '--speed', '1', '--strip', '--force', '--output', tmp, png])
+    # 128 色、不抖动：比 240 色带抖动的文件小约两成，放大 3 倍和它基本分不出（2026-12-10 Lucian 看对比图选的）。
+    # 抖动的噪点很难压；--quality 下限放到 0，不然色数少时 pngquant 会嫌质量不够直接不出图。
+    # smooth：有大片柔光的图集（蓝光球、屏幕上的小鲸鱼）不抖动会出一圈一圈的色带，仍用 240 色带抖动。
+    how = [str(256 - RING_COLORS), '--quality=70-100'] if smooth else [str(COLORS), '--quality=0-100', '--nofs']
+    r = subprocess.run([exe, *how, '--speed', '1', '--strip', '--force', '--output', tmp, png])
     if r.returncode != 0:
         print(f'  pngquant 返回 {r.returncode}，保留无损图集')
         if os.path.exists(tmp):
@@ -102,6 +108,11 @@ def quantize(png, atlas):
     out.putpalette(pal)
     out.save(png, optimize=True, transparency=bytes(alpha))
     os.remove(tmp)
+    try:
+        import oxipng   # pip install pyoxipng：无损再压约 5%，没装就跳过
+        oxipng.optimize(png, level=6)
+    except ImportError:
+        print('  没有 pyoxipng，跳过无损再压')
 
 
 def khash(s):
@@ -285,7 +296,7 @@ def main(src, dst):
         os.makedirs(out, exist_ok=True)
         png = os.path.join(out, name + '_0.png')
         Image.fromarray(atlas).save(png, optimize=True)
-        quantize(png, atlas)
+        quantize(png, atlas, smooth=gname in SMOOTH)
         open(os.path.join(out, name + '_build.bytes'), 'wb').write(write_build(name, symbols))
         open(os.path.join(out, name + '_anim.bytes'), 'wb').write(write_anim(anims, [s for s, _ in symbols]))
         kb = os.path.getsize(os.path.join(out, name + '_0.png')) // 1024
