@@ -12,23 +12,38 @@ namespace MultiDockController
 
         public static bool Contains(ChoreConsumer consumer) => consumer != null && robots.Contains(consumer);
 
-        /// <summary>同一批机器人的 GameObject，属性补丁每次查工作速度都问，省掉一次 GetComponent。和 robots 一起换。</summary>
-        private static volatile HashSet<UnityEngine.GameObject> robotObjects = new HashSet<UnityEngine.GameObject>();
+        /// <summary>
+        /// 同一批机器人的 GameObject，属性补丁每次查工作速度都问，省掉一次 GetComponent。
+        /// robots 换了就作废（null），下次问到时照 robots 重建。
+        /// </summary>
+        private static volatile HashSet<UnityEngine.GameObject> robotObjects;
 
-        public static bool ContainsRobot(UnityEngine.GameObject robot) => robot != null && robotObjects.Contains(robot);
+        public static bool ContainsRobot(UnityEngine.GameObject robot)
+        {
+            if (robot == null)
+            {
+                return false;
+            }
+            HashSet<UnityEngine.GameObject> objects = robotObjects;
+            if (objects == null)
+            {
+                objects = new HashSet<UnityEngine.GameObject>();
+                foreach (ChoreConsumer c in robots)
+                {
+                    if (c != null)
+                    {
+                        objects.Add(c.gameObject);
+                    }
+                }
+                robotObjects = objects;
+            }
+            return objects.Contains(robot);
+        }
 
         private static void SetRobots(HashSet<ChoreConsumer> next)
         {
-            HashSet<UnityEngine.GameObject> objects = new HashSet<UnityEngine.GameObject>();
-            foreach (ChoreConsumer c in next)
-            {
-                if (c != null)
-                {
-                    objects.Add(c.gameObject);
-                }
-            }
-            robotObjects = objects;
             robots = next;
+            robotObjects = null;
         }
 
         public static void Add(ChoreConsumer consumer)
