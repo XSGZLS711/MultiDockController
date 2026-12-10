@@ -10,7 +10,7 @@
 import sys, os, json
 import numpy as np
 from PIL import Image
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'whale-vec'))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kanim_render as KR
 from pack_kanim import GROUPS, PREFIX, HALF_RATE
 

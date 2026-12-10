@@ -14,9 +14,15 @@ namespace MultiDockController
 
         /// <summary>
         /// 同一批机器人的 GameObject，属性补丁每次查工作速度都问，省掉一次 GetComponent。
-        /// robots 换了就作废（null），下次问到时照 robots 重建。
+        /// 记着它是照哪一份 robots 建的：robots 换了（引用不同）就重建，所以不会留下过期的一份，哪个线程来问都一样。
         /// </summary>
-        private static volatile HashSet<UnityEngine.GameObject> robotObjects;
+        private sealed class RobotObjects
+        {
+            public HashSet<ChoreConsumer> Source;
+            public readonly HashSet<UnityEngine.GameObject> Objects = new HashSet<UnityEngine.GameObject>();
+        }
+
+        private static volatile RobotObjects robotObjects;
 
         public static bool ContainsRobot(UnityEngine.GameObject robot)
         {
@@ -24,26 +30,25 @@ namespace MultiDockController
             {
                 return false;
             }
-            HashSet<UnityEngine.GameObject> objects = robotObjects;
-            if (objects == null)
+            HashSet<ChoreConsumer> source = robots;
+            if (source.Count == 0)
             {
-                objects = new HashSet<UnityEngine.GameObject>();
-                foreach (ChoreConsumer c in robots)
+                return false;
+            }
+            RobotObjects cache = robotObjects;
+            if (cache == null || cache.Source != source)
+            {
+                cache = new RobotObjects { Source = source };
+                foreach (ChoreConsumer c in source)
                 {
                     if (c != null)
                     {
-                        objects.Add(c.gameObject);
+                        cache.Objects.Add(c.gameObject);
                     }
                 }
-                robotObjects = objects;
+                robotObjects = cache;
             }
-            return objects.Contains(robot);
-        }
-
-        private static void SetRobots(HashSet<ChoreConsumer> next)
-        {
-            robots = next;
-            robotObjects = null;
+            return cache.Objects.Contains(robot);
         }
 
         public static void Add(ChoreConsumer consumer)
@@ -52,7 +57,7 @@ namespace MultiDockController
             {
                 return;
             }
-            SetRobots(new HashSet<ChoreConsumer>(robots) { consumer });
+            robots = new HashSet<ChoreConsumer>(robots) { consumer };
         }
 
         public static void Remove(ChoreConsumer consumer)
@@ -63,7 +68,7 @@ namespace MultiDockController
             }
             HashSet<ChoreConsumer> next = new HashSet<ChoreConsumer>(robots);
             next.Remove(consumer);
-            SetRobots(next);
+            robots = next;
         }
     
         // ---- 由全息接管的控制器（有磁盘时复制人不来领它的远程任务）----
