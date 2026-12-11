@@ -98,9 +98,9 @@ namespace MultiDockController
                     }
                 }
             }
+            bool sameValues = SameValues(best, next);
             best = next;
             perks = nextPerks;
-
             List<GameObject> dead = null;
             foreach (KeyValuePair<GameObject, Profile> pair in Profiles)
             {
@@ -109,7 +109,11 @@ namespace MultiDockController
                     (dead ?? (dead = new List<GameObject>())).Add(pair.Key);
                     continue;
                 }
-                Apply(pair.Value);
+                if (!sameValues)
+                {
+                    // 最高值变了才把修正拆了重装（新机器人在 ProfileFor 里自己装）。
+                    Apply(pair.Value);
+                }
             }
             if (dead != null)
             {
@@ -118,6 +122,22 @@ namespace MultiDockController
                     Profiles.Remove(go);
                 }
             }
+        }
+
+        private static bool SameValues(Dictionary<string, float> a, Dictionary<string, float> b)
+        {
+            if (a.Count != b.Count)
+            {
+                return false;
+            }
+            foreach (KeyValuePair<string, float> pair in a)
+            {
+                if (!b.TryGetValue(pair.Key, out float other) || other != pair.Value)
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
         private static HashSet<string> converterAttributeIds;
@@ -190,14 +210,34 @@ namespace MultiDockController
                 {
                     continue;
                 }
-                foreach (Database.SkillPerk perk in Db.Get().Skills.Get(mastery.Key).perks)
+                foreach (HashedString id in PerksOfSkill(mastery.Key))
+                {
+                    into.Add(id);
+                }
+            }
+        }
+
+        private static readonly Dictionary<string, HashedString[]> perksBySkill = new Dictionary<string, HashedString[]>();
+
+        /// <summary>
+        /// 一个技能带的许可（只留数据库里有的）。原版 Skills.Get 按名字逐条找，技能表启动后不变，所以每个技能只找一次。
+        /// 只在主线程用（Refresh）。
+        /// </summary>
+        private static HashedString[] PerksOfSkill(string skillId)
+        {
+            if (!perksBySkill.TryGetValue(skillId, out HashedString[] ids))
+            {
+                List<HashedString> list = new List<HashedString>();
+                foreach (Database.SkillPerk perk in Db.Get().Skills.Get(skillId).perks)
                 {
                     if (allPerkIds.Contains(perk.IdHash))
                     {
-                        into.Add(perk.IdHash);
+                        list.Add(perk.IdHash);
                     }
                 }
+                perksBySkill[skillId] = ids = list.ToArray();
             }
+            return ids;
         }
 
         /// <summary>给每台机器人建一套属性表（只建一次，之后由 Refresh 更新数值）。</summary>

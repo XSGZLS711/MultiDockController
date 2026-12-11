@@ -5,7 +5,7 @@
 """
 import sys, os
 from PIL import Image, ImageDraw
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'build-kanim', 'skin'))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'whale-vec'))
 import kanim_render as KR
 NAME = 'rcplus_signal_relay'
 

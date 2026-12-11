@@ -15,7 +15,7 @@ import numpy as np
 from PIL import Image
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'whale-vec'))
 from pack_kanim import khash, kstr, write_build, pack, bleed
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'build-kanim', 'skin'))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'whale-vec'))
 import kanim_render as KR
 
 NAME = 'rcplus_signal_relay'
