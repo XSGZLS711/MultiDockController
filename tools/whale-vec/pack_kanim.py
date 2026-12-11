@@ -33,9 +33,10 @@ BODY, TOP, HELMET, SPRING = 'jj', 'jj_top', 'helmet_int', 'spring2'
 HELMET_FRAMES = [(0, 1), (1, 1), (2, 1)]   # (sourceFrameNum, duration)
 SPRING_FRAMES = [(0, 2)]
 FPS = 30.0
-# 慢动作每两帧留一帧、按每秒 15 帧播（时长不变，图集小一半左右）。快的（「！」、甩头发、流程、干活）仍是 30 帧。
-# WhaleGirlView.Clips 里的帧数仍按 30 帧计时长，不用跟着改。
-HALF_RATE = {'idle_breathe', 'idle_look', 'idle_hum', 'idle_wave', 'idle_stretch', 'idle_doze', 'eat', 'mon_sleep'}
+# 这里列的段每两帧留一帧、按每秒 15 帧播（时长不变，图集小一些）。WhaleGirlView.Clips 里的帧数仍按 30 帧计时长，不用跟着改。
+# 2026-11-16（#71）慢动作都放进来过；2026-12-11 Lucian 进游戏看觉得卡顿，全部恢复 30 帧，所以现在是空的。
+# 代价：图集 31.8 → 47.4 M 像素，9 张 PNG 约 7.3 → 10.0 MB。
+HALF_RATE = set()
 GAP = 2
 MAXSIDE = 4096
 
