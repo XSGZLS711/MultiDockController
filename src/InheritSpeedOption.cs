@@ -12,9 +12,6 @@ namespace MultiDockController
     /// </summary>
     internal static class InheritSpeedOption
     {
-        /// <summary>#29 起固定开着（不再是选项）。</summary>
-        public static bool Enabled => true;
-
         /// <summary>机器人原版的导航速度（RemoteWorkerConfig 里写死的 1）。</summary>
         public const float VanillaSpeed = 1f;
 

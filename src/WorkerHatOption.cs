@@ -19,9 +19,6 @@ namespace MultiDockController
     /// </summary>
     internal static class WorkerHatOption
     {
-        /// <summary>#29 起固定开着（不再是选项）。</summary>
-        public static bool Enabled => true;
-
         private static Dictionary<string, string> hatByPerk;
 
         /// <summary>#55：每台作业机现在戴着的帽子（null = 没戴），用来判断要不要换，避免重复换同一顶。</summary>
@@ -53,7 +50,7 @@ namespace MultiDockController
         /// </summary>
         public static void OnStartWork(Workable workable, WorkerBase worker)
         {
-            if (!Enabled || workable == null || !IsRemoteWorker(worker))
+            if (workable == null || !IsRemoteWorker(worker))
             {
                 return;
             }
@@ -78,7 +75,7 @@ namespace MultiDockController
         /// <summary>#55：作业机接到下一件活、准备往那边走时（原版 RemoteWorkerSM.StartNextChore），按新活换帽子。</summary>
         public static void OnStartNextChore(RemoteWorkerSM robot)
         {
-            if (!Enabled || robot == null)
+            if (robot == null)
             {
                 return;
             }
@@ -93,7 +90,7 @@ namespace MultiDockController
         /// <summary>#55：进坞动画播完、作业机完全进坞（原版 EnterableDock.OnCompleteWork 把 Docked 设为 true）后摘帽子。</summary>
         public static void OnDocked(WorkerBase worker)
         {
-            if (Enabled && IsRemoteWorker(worker))
+            if (IsRemoteWorker(worker))
             {
                 Set(worker, null);
             }
@@ -102,7 +99,7 @@ namespace MultiDockController
         /// <summary>作业机生成（包括读档）时摘掉帽子；读档后作业机会重新回坞、出坞，那时再按活戴上。</summary>
         public static void OnSpawn(GameObject go)
         {
-            if (Enabled && go != null)
+            if (go != null)
             {
                 KBatchedAnimController anim = go.GetComponent<KBatchedAnimController>();
                 if (anim != null)
@@ -234,12 +231,5 @@ namespace MultiDockController
     internal static class EnterableDock_OnCompleteWork_HatPatch
     {
         private static void Postfix(WorkerBase worker) => WorkerHatOption.OnDocked(worker);
-    }
-
-    /// <summary>P24c（#24）：作业机生成时摘帽子。</summary>
-    [HarmonyPatch(typeof(RemoteWorkerConfig), nameof(RemoteWorkerConfig.OnSpawn))]
-    internal static class RemoteWorkerConfig_OnSpawn_HatPatch
-    {
-        private static void Postfix(GameObject go) => WorkerHatOption.OnSpawn(go);
     }
 }

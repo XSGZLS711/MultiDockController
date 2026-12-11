@@ -22,15 +22,14 @@ namespace MultiDockController
     /// </summary>
     internal static class WorkerClimbOption
     {
-        /// <summary>#29 起固定开着（不再是选项）。</summary>
-        public static bool Enabled => true;
-
         public const string GridId = "RcPlusRemoteWorkerNavGrid";
 
         /// <summary>
         /// 每个 cell 最多存多少条走法。原版机器人网格（地面 + 梯子）是 22；
         /// 滑竿和梯子不会在同一格，走法条数和梯子对称，这里留了余量。
         /// 不够时原版会在日志里报「Out of nav links on grid」，照它说的数字调大。
+        /// 3.5.1 试过按走法表算上限（从地面出发的 + 从梯子 / 滑竿出发的）：算出来是 67，比 32 还大，
+        /// 实际一格最多只用到 8 条，但没有能证明「一定够」的更小的数，所以照旧用 32。
         /// </summary>
         private const int MaxLinksPerCell = 32;
 
@@ -59,7 +58,7 @@ namespace MultiDockController
         /// <summary>GameNavGrids 构造完之后调用：建我们的网格并登记。</summary>
         public static void CreateGrid(GameNavGrids grids, Pathfinding pathfinding)
         {
-            if (!Enabled || grids == null || grids.DuplicantGrid == null || pathfinding == null)
+            if (grids == null || grids.DuplicantGrid == null || pathfinding == null)
             {
                 return;
             }
@@ -99,7 +98,7 @@ namespace MultiDockController
         /// <summary>作业机 prefab：换网格、放大探测窗口、补滑竿动画。</summary>
         public static void AdjustPrefab(GameObject prefab)
         {
-            if (!Enabled || prefab == null)
+            if (prefab == null)
             {
                 return;
             }
@@ -129,7 +128,7 @@ namespace MultiDockController
 
         public static void SetAbilities(GameObject go)
         {
-            if (!Enabled || go == null)
+            if (go == null)
             {
                 return;
             }
@@ -142,7 +141,7 @@ namespace MultiDockController
 
         public static void AddTransitionLayer(GameObject go)
         {
-            if (!Enabled || go == null)
+            if (go == null)
             {
                 return;
             }
@@ -183,7 +182,7 @@ namespace MultiDockController
         /// </summary>
         public static void AdjustVisualizer(GameObject prefab)
         {
-            if (!Enabled || prefab == null)
+            if (prefab == null)
             {
                 return;
             }

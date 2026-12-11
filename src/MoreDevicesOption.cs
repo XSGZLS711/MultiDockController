@@ -18,9 +18,6 @@ namespace MultiDockController
     /// </summary>
     internal static class MoreDevicesOption
     {
-        /// <summary>#29 起固定开着（不再是选项）。</summary>
-        public static bool Enabled => true;
-
         /// <summary>名单里的一台设备：交给作业机的活的类型（只有这些类型的活会记下来；拆除、维修等不算），和管它的那个设置开关（#90）。</summary>
         private sealed class Device
         {
@@ -62,10 +59,6 @@ namespace MultiDockController
         /// <summary>所有建筑都注册完之后调用：给名单里的设备挂组件。</summary>
         public static void AddToPrefabs()
         {
-            if (!Enabled)
-            {
-                return;
-            }
             int added = 0;
             foreach (BuildingDef def in Assets.BuildingDefs)
             {
@@ -93,7 +86,7 @@ namespace MultiDockController
         /// <summary>每件 chore 新建完调用（主线程）。只有名单里设备的指定类型的活才记下来。</summary>
         public static void OnChoreCreated(Chore chore)
         {
-            if (!Enabled || chore == null || chore.choreType == null)
+            if (chore == null || chore.choreType == null)
             {
                 return;
             }

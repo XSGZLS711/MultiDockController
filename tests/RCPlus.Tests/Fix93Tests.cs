@@ -259,6 +259,7 @@ namespace RCPlus.Tests
             using (var stubs = new Stubs())
             {
                 Type c = typeof(MultiDockControllerComponent);
+                stubs.Skip(AccessTools.Method(typeof(DockPool), "BeginRound"));
                 stubs.Skip(AccessTools.Method(c, "RestoreSpeedOnceDocked"));
                 // 「有没有人在操作」只用来记运行时间（BuildingUptime），没人坐着时它会去问大肥鱼的组件（要引擎）。
                 stubs.Skip(AccessTools.PropertyGetter(c, "Operating"));
@@ -276,7 +277,7 @@ namespace RCPlus.Tests
                 StubBodies.EvaluateResult = new DockPool.Snapshot { SessionActive = true };
                 StubBodies.CurrentDock = Fakes.Alive<RemoteWorkerDock>();
                 StubBodies.Connected = relayConnected;
-                Refl.Invoke(AccessTools.Method(c, "Tick"), controller);
+                Refl.Invoke(AccessTools.Method(c, "Sim1000ms"), controller, 1f);
                 return StubBodies.Calls.ToList();
             }
         }

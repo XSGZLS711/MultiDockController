@@ -176,7 +176,6 @@ namespace MultiDockController
                 e.Remote = e.WorldId != snap.HomeWorldId;
                 e.State = StateOf(owner, terminal, dock, e.IsCurrent);
                 // #67：这里不找活。谁用到（选坞、面板、大肥鱼排下一单）谁才问，见 Entry.HasTopTask。
-                PollStats.OldLogicWouldScan(dock);
                 snap.Entries.Add(e);
             }
             snap.StatusText = BuildStatus(terminal, snap);
@@ -269,7 +268,6 @@ namespace MultiDockController
             roundFrame = frame;
             roundRealTime = now;
             RoundCache.Clear();
-            PollStats.Flush(now);
         }
 
         /// <summary>这个坞这一轮「最该做的活」：这一轮里已经问过就直接用，没问过才扫一次。</summary>
@@ -302,7 +300,6 @@ namespace MultiDockController
             {
                 return false;
             }
-            PollStats.ScanBegin();
             ListPool<Chore.Precondition.Context, Entry>.PooledList succeeded = ListPool<Chore.Precondition.Context, Entry>.Allocate();
             ListPool<Chore.Precondition.Context, Entry>.PooledList failed = ListPool<Chore.Precondition.Context, Entry>.Allocate();
             ChoreConsumerState state = robot.ConsumerState;
@@ -356,7 +353,6 @@ namespace MultiDockController
             }
             succeeded.Recycle();
             failed.Recycle();
-            PollStats.ScanEnd();
             return found;
         }
 
@@ -463,19 +459,6 @@ namespace MultiDockController
         }
 
         // ---- 控制器状态栏文字（空字符串 = 不显示） ----
-
-        /// <summary>本星球有没有这个控制器可以用的作业坞（自动模式：任何坞；指定模式：勾选的坞）。</summary>
-        public static bool HasAnyAllowedDock(MultiDockControllerComponent owner)
-        {
-            foreach (RemoteWorkerDock dock in WorldDocks(owner.Terminal))
-            {
-                if (dock != null && owner.IsAllowed(dock))
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
 
         /// <summary>选坞之后重新算一遍状态文字（选坞会改 CurrentDock）。</summary>
         public static void RefreshStatus(RemoteWorkTerminal terminal, Snapshot snap, bool panel)

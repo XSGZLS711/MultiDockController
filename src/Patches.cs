@@ -118,11 +118,15 @@ namespace MultiDockController
         private static void Postfix(GameNavGrids __instance, Pathfinding pathfinding) => WorkerClimbOption.CreateGrid(__instance, pathfinding);
     }
 
-    /// <summary>#20：作业机 prefab 换寻路网格、放大探测窗口、补滑竿动画。</summary>
+    /// <summary>#20：作业机 prefab 换寻路网格、放大探测窗口、补滑竿动画；P85a（#85）：补工具枪动作、SnapOn 和光束。</summary>
     [HarmonyPatch(typeof(RemoteWorkerConfig), nameof(RemoteWorkerConfig.CreatePrefab))]
     internal static class RemoteWorkerConfig_CreatePrefab_Patch
     {
-        private static void Postfix(GameObject __result) => WorkerClimbOption.AdjustPrefab(__result);
+        private static void Postfix(GameObject __result)
+        {
+            WorkerClimbOption.AdjustPrefab(__result);
+            WorkerMultitool.AdjustPrefab(__result);
+        }
     }
 
     /// <summary>#20：作业机的寻路能力（方框范围、滑竿只能往下、锁住的门不过）。</summary>
@@ -132,11 +136,15 @@ namespace MultiDockController
         private static void Postfix(GameObject go) => WorkerClimbOption.SetAbilities(go);
     }
 
-    /// <summary>#20：作业机爬 / 跳时额外扣电，梯子和滑竿上的速度按复制人的比例；#40：会开门。</summary>
+    /// <summary>#20：作业机爬 / 跳时额外扣电，梯子和滑竿上的速度按复制人的比例；#40：会开门；P24c（#24）：生成时摘帽子。</summary>
     [HarmonyPatch(typeof(RemoteWorkerConfig), nameof(RemoteWorkerConfig.OnSpawn))]
     internal static class RemoteWorkerConfig_OnSpawn_Patch
     {
-        private static void Postfix(GameObject go) => WorkerClimbOption.AddTransitionLayer(go);
+        private static void Postfix(GameObject go)
+        {
+            WorkerClimbOption.AddTransitionLayer(go);
+            WorkerHatOption.OnSpawn(go);
+        }
     }
 
     /// <summary>#20：作业坞的范围显示改成和活动范围一样的方框（建造预览、施工中、建成后都走这个方法；#102 起 prefab 上是原版范围，建成的坞按自己的范围改）。</summary>
@@ -156,10 +164,6 @@ namespace MultiDockController
     {
         private static bool Prefix(RemoteWorkerDock __instance, IRemoteDockWorkTarget provider, ref bool __result)
         {
-            if (!WorkerClimbOption.Enabled)
-            {
-                return true;
-            }
             __result = WorkerClimbOption.InDockRange(__instance, provider);
             return false;
         }
@@ -171,10 +175,6 @@ namespace MultiDockController
     {
         private static bool Prefix(int cell, ref bool __result)
         {
-            if (!WorkerClimbOption.Enabled)
-            {
-                return true;
-            }
             __result = ReachableRangeView.IsBlocked(cell);
             return false;
         }
@@ -220,6 +220,9 @@ namespace MultiDockController
     {
         private static void Postfix(ChorePreconditions __instance)
         {
+            // #98：作业机不抢别人已接的活（WorkerNoPreempt）。
+            WorkerNoPreempt.WrapPreemptable(__instance);
+
             Chore.PreconditionFn original = __instance.HasSkillPerk.fn;
             __instance.HasSkillPerk.fn = (ref Chore.Precondition.Context context, object data) =>
             {

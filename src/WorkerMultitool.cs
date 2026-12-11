@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using HarmonyLib;
 using UnityEngine;
 
 namespace MultiDockController
@@ -92,19 +91,5 @@ namespace MultiDockController
             }
             Debug.Log($"[RemoteControllerPlus] multitool: remote worker got {copied} tool point(s).");
         }
-    }
-
-    /// <summary>P85a（#85）：作业机 prefab 补工具枪动作、<see cref="SnapOn"/> 和光束。</summary>
-    [HarmonyPatch(typeof(RemoteWorkerConfig), nameof(RemoteWorkerConfig.CreatePrefab))]
-    internal static class RemoteWorkerConfig_CreatePrefab_MultitoolPatch
-    {
-        private static void Postfix(GameObject __result) => WorkerMultitool.AdjustPrefab(__result);
-    }
-
-    /// <summary>P85b（#85）：所有实体注册完后，把复制人的工具枪挂点拷给作业机。</summary>
-    [HarmonyPatch(typeof(EntityConfigManager), nameof(EntityConfigManager.LoadGeneratedEntities))]
-    internal static class EntityConfigManager_LoadGeneratedEntities_MultitoolPatch
-    {
-        private static void Postfix() => WorkerMultitool.CopyToolPoints();
     }
 }

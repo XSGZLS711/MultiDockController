@@ -5,7 +5,7 @@
 对照的代码：
 
 - 原版：游戏 buildid 24423041 的 `Assembly-CSharp.dll`，用 ilspycmd 反编译了 `RemoteWorkTerminal`、`RemoteWorkTerminalSM`、`RemoteChore`、`RemoteWorkerDock`、`RemoteWorkerSM`、`RemoteWorker`、`RemoteWorkTerminalSidescreen`、`RemoteWorkTerminalConfig` 等。反编译结果放在仓库外（`D:\Projects\_vanilla_decomp`），不进仓库。
-- 旧版：仓库里的 `legacy/v1.0.0`。
+- 旧版：v1.0.0 反编译源码，原来放在仓库 `legacy/v1.0.0`，3.5.1 起删了（Git 历史里还有：`git show ee6f45e:legacy/...`）。
 
 下文的「控制器」指远程工作终端（RemoteWorkTerminal），「工作坞」指远程工作者坞（RemoteWorkerDock），「机器人」指坞里的远程工作者（RemoteWorker / RemoteWorkerSM），「复制人」指坐在控制器前操作的小人。
 
@@ -125,7 +125,6 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
    - **谁用到谁才问（#67）**：`DockPool.Evaluate` 只列坞、判状态，不找活。`Entry.HasTopTask / HasWork` 第一次被读到时才调 `DockPool.TopTask(dock)`。会读它的只有三处：选坞（控制器不在会话中时，只问「允许 + 空闲」的坞）、面板（开着的那台控制器把所有坞问全，列表要显示）、大肥鱼原地等下一单时（`HologramOperator.TryQueueNext`，看别的坞有没有同样或更高优先级的活）。所以控制器都在会话中、面板也没开时，一次都不扫。
    - **一轮只扫一次**：结果和是哪台控制器问的无关，放在 `DockPool.RoundCache` 里所有控制器、大肥鱼、面板共用。一轮 = 控制器的一次 `Sim1000ms` 到下一次为止（`DockPool.BeginRound`）。原版 `SimAndRenderScheduler` 按组件类型分桶（`KMonoBehaviour.simRenderLoadBalance` 默认 false 时一个类型一个桶），所以所有控制器的 `Sim1000ms` 在同一帧里跑，第一台开新一轮。面板上的点击（`ReevaluateNow`）不开新一轮，除非离这一轮开始已经超过 1 秒真实时间（暂停时）。
    - 大肥鱼开工、给原地等着的机器人排下一单时，对自己那个坞照旧现扫一次（`DockPool.TryFindBest`），因为马上要按结果派活。
-   - 测试版用 `-p:RcpPerf=true` 编译会每 30 秒往日志记一行找活开销（`PollStats`）。
 4. **选坞**：
    - 在所有有活的坞里取「最好的活」最高的那个。
    - **优先级一样时**：从 `roundRobinIndex` 开始，按坞列表顺序轮流。每次会话结束（`Workable.WorkableEvent.WorkStopped`），把下标推到刚用过的坞的下一个。
@@ -327,8 +326,8 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   - P57c `SeedProducer.CropPickedInternal(WorkerBase, bool)` 前缀：收获者是作业机时，照原版逻辑重算，属性用 `RemoteWorker.GetAttributeConverter`（已按大肥鱼 / 操作者给），`canMutate` 原样传给 `ProduceSeed`。U60-763796 起原版有两个同名重载，单参数的只是转调，所以补丁要写明参数类型（#80：只写名字时 Harmony 报 Ambiguous match，整个模组加载失败）。
 - 只做收获，不做照料作物（Lucian 选定）。
 - **拿工具枪的活（#85）**：原版干活分两种。操作建筑的活 `Workable.GetAnim` 只给覆盖动画，原版作业机只做这种；`multitoolContext` 有值的活（收获、挖、建……）会新建 `MultitoolController`，一进来就 `root.ToggleSnapOn("dig")`，到干活的人身上找 `SnapOn` 把工具枪挂到右手，再播 `dig_*` 动作。作业机没有 `SnapOn`，原版 `Debug.LogError`（「RemoteWorker does not have component SnapOn」）后空引用，游戏崩溃——收获从 #57 起就会崩，当时没进游戏验证。`src/WorkerMultitool.cs`：
-  - P85a `RemoteWorkerConfig.CreatePrefab` 后缀：补 `anim_construction_default_kanim` / `anim_construction_firepole_kanim`（工具枪动作），挂 `SnapOn`，调原版 `BaseMinionConfig.SetupLaserEffects` 建光束。
-  - P85b `EntityConfigManager.LoadGeneratedEntities` 后缀：把复制人 prefab 上 `pointName == "dig"` 的挂点原样拷给作业机（这时复制人 prefab 一定建好了；不自己抄表）。
+  - P85a `RemoteWorkerConfig.CreatePrefab` 后缀（3.5.1 起和 P20b 合在 `Patches.RemoteWorkerConfig_CreatePrefab_Patch`）：补 `anim_construction_default_kanim` / `anim_construction_firepole_kanim`（工具枪动作），挂 `SnapOn`，调原版 `BaseMinionConfig.SetupLaserEffects` 建光束。
+  - P85b `EntityConfigManager.LoadGeneratedEntities` 后缀（3.5.1 起和 P57a 合在一个补丁类）：把复制人 prefab 上 `pointName == "dig"` 的挂点原样拷给作业机（这时复制人 prefab 一定建好了；不自己抄表）。
   - 以后再把别的拿工具枪的活交给作业机，不用再补这些。`ArmTrapWorkable` 只有 `CanBeArmedAtLongDistance` 时才用工具枪，原版没有陷阱开这个，所以 #22 的陷阱不受影响。
 
 ### 7.4 #24 作业机戴技能帽
@@ -341,7 +340,7 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   - P24a `Workable.StartWork` 后缀：出坞（`RemoteWorkerDock.ExitableDock`）时按排着的第一件活（`RemoteWorkerSM.nextChore`）戴帽子；坞里的其它动作不动帽子；真正开工时按这件活兜底更新。
   - P24b `RemoteWorkerSM.StartNextChore` 前缀：接到新活时按新活换帽子（一样不动，不需要技能就摘）。原来 #24 的 `Workable.StopWork` 后缀（收工就摘）已删掉。
   - P24d `RemoteWorkerDock.EnterableDock.OnCompleteWork` 后缀：进坞完成（`Docked = true`）后摘帽子。
-  - P24c `RemoteWorkerConfig.OnSpawn` 后缀：作业机生成 / 读档时摘帽子，免得存档时戴着。
+  - P24c `RemoteWorkerConfig.OnSpawn` 后缀（3.5.1 起和 P20d 合在 `Patches.RemoteWorkerConfig_OnSpawn_Patch`）：作业机生成 / 读档时摘帽子，免得存档时戴着。
 - 开关关着时三个补丁第一行就返回。
 ### 7.6 #26 新科技「远程控制」
 
@@ -380,7 +379,7 @@ v1 的思路是：`CurrentDock` 平时保持原样，到 `CollectChores` 时**�
   - P14 `ChorePreconditions` 构造函数：`HasSkillPerk` 认全息的技能。对象有两种：正在被全息操作的机器人（`HologramRegistry.Contains`），以及有磁盘的控制器所在星球上、没有复制人在操作的机器人（`HologramRegistry.IsHologramCandidate`，#32）。后一种是给调度器用的：它在会话开始前就替每个坞挑活，之前机器人还没登记，要技能的活在这一步就被筛掉了。
     #87：复制人操作（没有磁盘）的控制器也有同样的问题。`DockPool.TryFindBest` 扫描前把作业机的履历换成「正坐在用这个坞的控制器上的复制人」的；没人坐着就置空并标记 `DockPool.IsScanningForDuplicant`，这时 `HasSkillPerk` 按全体复制人技能合集（`HologramAbility.HasPerk`）、`IsNotARobot` 直接放行；扫完恢复原来的履历。原版里会这个技能的复制人才会来领，所以和原版派人的结果一致。
     #75 同一个补丁里把 `IsNotARobot` 也放宽给这两种机器人：原版这条只看 `consumerState.resume != null`，复制人操作时作业机借他的履历能过，大肥鱼操作时履历被清空过不了。原版登记成远程任务、又带这条的只有熏炉清空（`FoodSmoker`）。
-  - P16（#98）`ChorePreconditions` 构造函数（`WorkerNoPreempt`）：把 `IsPreemptable` 包一层，来挑活的是作业机（`consumerState.worker is RemoteWorker`）、活已经有别人（`driver` 不是它自己）时不算可以抢。原版收获是可以抢的活（复制人抢时 `ChoreDriver.BeginChore` 先让对方 `Fail`），作业机接活却用 `RemoteWorkerSM.SetNextChore` → `Reserve`，不抢，`driver` 已有人就报错。大肥鱼（`DockPool.TryFindBest`）和复制人（原版 `RemoteChore` 收坞的活，开工前在主线程重跑子活前置条件）两条路都经过这一步。
+  - P16（#98）`ChorePreconditions` 构造函数（`WorkerNoPreempt`，3.5.1 起和 P14 合在同一个补丁类）：把 `IsPreemptable` 包一层，来挑活的是作业机（`consumerState.worker is RemoteWorker`）、活已经有别人（`driver` 不是它自己）时不算可以抢。原版收获是可以抢的活（复制人抢时 `ChoreDriver.BeginChore` 先让对方 `Fail`），作业机接活却用 `RemoteWorkerSM.SetNextChore` → `Reserve`，不抢，`driver` 已有人就报错。大肥鱼（`DockPool.TryFindBest`）和复制人（原版 `RemoteChore` 收坞的活，开工前在主线程重跑子活前置条件）两条路都经过这一步。
   - P15 `RemoteChore` 构造函数后缀：加前置条件「大肥鱼代理中」，全息接管的控制器复制人领不了任务。
   - 注册表都是写时复制，后台线程读也安全。
 - **状态栏**：「大肥鱼：操作中 / 待命 / 缺少大白饭」，都是中性信息（2026-11-13 Lucian 让把「全息投影」改成「大肥鱼」、去掉括号里的磁盘数；磁盘数挪到悬停提示里）。

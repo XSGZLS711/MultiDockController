@@ -5,15 +5,13 @@
     <AssemblyName>MultiDockController</AssemblyName>
     <RootNamespace>MultiDockController</RootNamespace>
     <LangVersion>latest</LangVersion>
-    <Version>3.5.0</Version>
+    <Version>3.5.1</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <!-- 游戏的 Managed 目录；装在别处时用 -p:GameManagedDir=... 覆盖 -->
     <GameManagedDir Condition="'$(GameManagedDir)' == ''">E:\steam\steamapps\common\OxygenNotIncluded\OxygenNotIncluded_Data\Managed</GameManagedDir>
     <!-- 编译结果拷到这个 Dev 目录（远程控制器 Plus 开发版），不碰原来的 Dev\MultiDockController 和 MultiDockController_v2 -->
     <ModDeployDir Condition="'$(ModDeployDir)' == ''">G:\Documents\Klei\OxygenNotIncluded\mods\Dev\RemoteControllerPlus_dev</ModDeployDir>
-    <!-- #67：-p:RcpPerf=true 编出带找活开销统计的测试版（每 30 秒往日志记一行，见 src/PollStats.cs）；正式版不要带 -->
-    <DefineConstants Condition="'$(RcpPerf)' == 'true'">$(DefineConstants);RCP_PERF</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
@@ -30,8 +28,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- legacy/ 只是旧版反编译源码，供对照，不参与编译 -->
-    <Compile Remove="legacy/**" />
     <!-- tests/ 是单独的测试工程（tests/RCPlus.Tests），不编进模组 -->
     <Compile Remove="tests/**" />
   </ItemGroup>

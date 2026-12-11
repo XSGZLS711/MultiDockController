@@ -89,6 +89,7 @@ namespace RCPlus.Tests
             (typeof(RemoteWorkerDock), "providers"),                       // DockRange：改范围后重扫设备
             (typeof(ManualDeliveryKG), "userPaused"),                      // HologramOperator：大肥鱼开关不改玩家的禁止送货
             (typeof(DetailsScreen), "sideScreen"),                         // SideScreenView：左右面板顶端对齐
+            (typeof(MinionResume), "AdditionalGrantedSkillPerkIDs"),       // HologramAbility：大肥鱼技能合集（改名时退回慢办法）
         };
 
         [Test]
